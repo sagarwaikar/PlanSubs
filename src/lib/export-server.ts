@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
+import type { Prisma } from "@prisma/client";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { allowLocalFallback } from "@/lib/security";
 import { sanitizePublicEmail } from "@/lib/auth-username";
@@ -71,6 +73,28 @@ export async function recordExportLog(
   const created_at = new Date().toISOString();
   const fullRecord: ExportLogRecord = { ...entry, id, created_at };
 
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (prisma) {
+      await prisma.exportLog.create({
+        data: {
+          id,
+          scope: entry.scope,
+          businessId: entry.scope === "business" ? entry.business_id : null,
+          module: entry.module,
+          reportName: entry.report_name,
+          fileName: entry.file_name,
+          fileFormat: entry.file_format,
+          recordCount: entry.record_count,
+          filtersApplied: (entry.filters_applied ?? {}) as Prisma.InputJsonValue,
+          exportedByUserId: entry.exported_by_user_id || null,
+          exportedByName: entry.exported_by_name,
+        },
+      });
+    }
+    return fullRecord;
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     await admin.from("export_logs").insert({
@@ -103,6 +127,39 @@ export async function listExportLogs(params: {
   limit?: number;
 }): Promise<ExportLogRecord[]> {
   const limit = Math.min(Math.max(params.limit || 50, 1), 200);
+
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) return [];
+    const rows = await prisma.exportLog.findMany({
+      where: {
+        scope: params.scope,
+        ...(params.scope === "business" && params.businessId
+          ? { businessId: params.businessId }
+          : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      scope: r.scope as ExportScope,
+      business_id: r.businessId,
+      module: r.module as ExportLogRecord["module"],
+      report_name: r.reportName,
+      file_name: r.fileName,
+      file_format: r.fileFormat as ExportFormat,
+      record_count: r.recordCount,
+      filters_applied:
+        r.filtersApplied && typeof r.filtersApplied === "object" && !Array.isArray(r.filtersApplied)
+          ? (r.filtersApplied as ExportLogRecord["filters_applied"])
+          : {},
+      exported_by_user_id: r.exportedByUserId,
+      exported_by_name: r.exportedByName,
+      created_at: r.createdAt.toISOString(),
+    }));
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin
@@ -314,6 +371,150 @@ export async function loadBusinessDataForExport(
   businessId: string,
   localData?: BusinessLocalExportSnapshot
 ): Promise<BusinessReportData> {
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (prisma) {
+      const [biz, plans, memberRows, membershipRows, paymentRows, leadRows] = await Promise.all([
+        prisma.business.findUnique({
+          where: { id: businessId },
+          select: { name: true, timezone: true, gracePeriodEnabled: true, gracePeriodEnabledAt: true },
+        }),
+        prisma.membershipPlan.findMany({
+          where: { businessId },
+          select: { id: true, name: true },
+        }),
+        prisma.member.findMany({
+          where: { businessId },
+          orderBy: { createdAt: "desc" },
+          take: MAX_EXPORT_ROWS,
+        }),
+        prisma.membership.findMany({
+          where: { businessId },
+          orderBy: { createdAt: "desc" },
+          take: MAX_EXPORT_ROWS,
+        }),
+        prisma.memberPayment.findMany({
+          where: { businessId },
+          orderBy: { paidAt: "desc" },
+          take: MAX_EXPORT_ROWS,
+        }),
+        prisma.lead.findMany({
+          where: { businessId },
+          orderBy: { createdAt: "desc" },
+          take: MAX_EXPORT_ROWS,
+        }),
+      ]);
+
+      const planNameById = new Map<string, string>(plans.map((p) => [p.id, p.name]));
+      const toDateStr = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : "");
+
+      const memberships: Membership[] = membershipRows.map((ms) => ({
+        id: ms.id,
+        business_id: businessId,
+        member_id: ms.memberId,
+        plan_id: ms.planId,
+        plan_name: planNameById.get(ms.planId) || "Membership Plan",
+        start_date: toDateStr(ms.startDate),
+        end_date: toDateStr(ms.endDate),
+        grace_until_date: toDateStr(ms.graceUntilDate),
+        plan_fee: Number(ms.planFee || 0),
+        discount: Number(ms.discount || 0),
+        final_amount: Number(ms.finalAmount || 0),
+        paid_amount: Number(ms.paidAmount || 0),
+        balance_amount: Number(ms.balanceAmount || 0),
+        status: (ms.status === "cancelled" ? "expired" : ms.status) as Membership["status"],
+        action_type: (ms.actionType as Membership["action_type"]) || undefined,
+        data_source: ms.dataSource === "import" ? "import" : "manual",
+        notes: ms.notes || undefined,
+        created_at: ms.createdAt.toISOString(),
+      }));
+
+      const latestMsByMember = new Map<string, Membership>();
+      for (const ms of memberships) {
+        if (!latestMsByMember.has(ms.member_id)) latestMsByMember.set(ms.member_id, ms);
+      }
+
+      const timezone = biz?.timezone || DEFAULT_BUSINESS_TIMEZONE;
+      const today = getBusinessLocalDateString(new Date(), timezone);
+      const members: Member[] = memberRows.map((m) => {
+        const currentMembership = latestMsByMember.get(m.id);
+        return {
+          id: m.id,
+          business_id: businessId,
+          member_code: m.memberCode,
+          full_name: m.fullName,
+          phone: m.phone,
+          email: m.email ? sanitizePublicEmail(m.email) : undefined,
+          gender: (m.gender as Member["gender"]) || undefined,
+          date_of_birth: m.dateOfBirth ? toDateStr(m.dateOfBirth) : undefined,
+          blood_group: (m.bloodGroup as Member["blood_group"]) || undefined,
+          address: m.address || undefined,
+          city: m.city || undefined,
+          emergency_contact_name: m.emergencyContactName || undefined,
+          emergency_contact_phone: m.emergencyContactPhone || undefined,
+          join_date: toDateStr(m.joinDate),
+          status: resolveCurrentMembershipStatus({
+            memberStatus: m.status as Member["status"],
+            membership: currentMembership,
+            today,
+            gracePeriodEnabled: biz?.gracePeriodEnabled === true,
+            gracePeriodEnabledAt: biz?.gracePeriodEnabledAt
+              ? biz.gracePeriodEnabledAt.toISOString()
+              : null,
+          }),
+          lifecycle_status: (m.lifecycleStatus as Member["lifecycle_status"]) || "active",
+          notes: m.notes || undefined,
+          created_at: m.createdAt.toISOString(),
+          current_membership: currentMembership,
+        };
+      });
+
+      const memberNameById = new Map(members.map((m) => [m.id, m.full_name]));
+      const msById = new Map(memberships.map((ms) => [ms.id, ms]));
+
+      const payments: MemberPayment[] = paymentRows.map((p) => ({
+        id: p.id,
+        business_id: businessId,
+        membership_id: p.membershipId,
+        member_id: p.memberId,
+        member_name: memberNameById.get(p.memberId) || "",
+        plan_name: msById.get(p.membershipId)?.plan_name || "",
+        amount: Number(p.amount || 0),
+        payment_mode: (p.paymentMode as MemberPayment["payment_mode"]) || "cash",
+        transaction_ref: p.transactionRef || undefined,
+        status: (p.status as MemberPayment["status"]) || "paid",
+        data_source: p.dataSource === "import" ? "import" : "manual",
+        notes: p.notes || undefined,
+        paid_at: p.paidAt.toISOString(),
+      }));
+
+      const leads: Lead[] = leadRows.map((l) => ({
+        id: l.id,
+        business_id: businessId,
+        full_name: l.fullName,
+        phone: l.phone,
+        email: l.email ? sanitizePublicEmail(l.email) : undefined,
+        source: (l.source as Lead["source"]) || "walk_in",
+        status: (l.status as Lead["status"]) || "new",
+        interested_plan_id: l.interestedPlanId || undefined,
+        interested_service: l.interestedService || undefined,
+        latest_enquiry_at: l.latestEnquiryAt ? l.latestEnquiryAt.toISOString() : undefined,
+        next_followup_date: l.nextFollowupDate ? toDateStr(l.nextFollowupDate) : undefined,
+        notes: l.notes || undefined,
+        created_at: l.createdAt.toISOString(),
+      }));
+
+      return {
+        businessName: biz?.name || "Business",
+        timezone,
+        members,
+        memberships,
+        payments,
+        leads,
+      };
+    }
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     const [

@@ -2,7 +2,7 @@ import { Suspense, cache } from "react";
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Camera, Globe2, MapPinned, Phone } from "lucide-react";
+import { Phone } from "lucide-react";
 import { getPublicBusinessBySlug } from "@/lib/public-enquiry-server";
 import { buildBrandThemeCssVars } from "@/lib/brand-themes";
 import PublicEnquiryForm from "./public-enquiry-form";
@@ -119,10 +119,55 @@ async function PublicBusinessEnquiryContent({
           </header>
 
           {(business.instagram_url || business.facebook_url || business.google_business_url) && (
-            <nav aria-label="Business social links" className="flex justify-center gap-3">
-              {business.instagram_url && <a href={business.instagram_url} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid h-10 w-10 place-items-center rounded-full border border-[#EAE5EF] text-[#581C87] transition hover:bg-[#F3EFF7]"><Camera className="h-5 w-5" /></a>}
-              {business.facebook_url && <a href={business.facebook_url} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid h-10 w-10 place-items-center rounded-full border border-[#EAE5EF] text-[#581C87] transition hover:bg-[#F3EFF7]"><Globe2 className="h-5 w-5" /></a>}
-              {business.google_business_url && <a href={business.google_business_url} target="_blank" rel="noopener noreferrer" aria-label="Google Business Profile" className="grid h-10 w-10 place-items-center rounded-full border border-[#EAE5EF] text-[#581C87] transition hover:bg-[#F3EFF7]"><MapPinned className="h-5 w-5" /></a>}
+            <nav aria-label="Business social links" className="flex flex-wrap justify-center gap-2.5">
+              {business.instagram_url && (
+                <a
+                  href={business.instagram_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Instagram"
+                  style={{ color: "var(--brand-primary, #581C87)" }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#EAE5EF] bg-white px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition hover:border-[var(--brand-soft-border,#E5DAF1)] hover:bg-[var(--brand-soft,#F3EFF7)]"
+                >
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                  </svg>
+                  <span>Instagram</span>
+                </a>
+              )}
+              {business.facebook_url && (
+                <a
+                  href={business.facebook_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Facebook"
+                  style={{ color: "var(--brand-primary, #581C87)" }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#EAE5EF] bg-white px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition hover:border-[var(--brand-soft-border,#E5DAF1)] hover:bg-[var(--brand-soft,#F3EFF7)]"
+                >
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z" />
+                  </svg>
+                  <span>Facebook</span>
+                </a>
+              )}
+              {business.google_business_url && (
+                <a
+                  href={business.google_business_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Google Business Profile"
+                  style={{ color: "var(--brand-primary, #581C87)" }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#EAE5EF] bg-white px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition hover:border-[var(--brand-soft-border,#E5DAF1)] hover:bg-[var(--brand-soft,#F3EFF7)]"
+                >
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  <span>Google Profile</span>
+                </a>
+              )}
             </nav>
           )}
 

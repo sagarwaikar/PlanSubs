@@ -1047,6 +1047,18 @@ class DataStore {
       ),
       ...snapshot.logs,
     ];
+    if (Array.isArray(snapshot.templates)) {
+      this.state.templates = [
+        ...this.state.templates.filter((tmpl) => !belongsToBusiness(tmpl)),
+        ...snapshot.templates,
+      ];
+    }
+    this.saveState();
+  }
+
+  public prependLeadFromServer(lead: Lead) {
+    if (this.state.leads.some((l) => l.id === lead.id)) return;
+    this.state.leads = [lead, ...this.state.leads];
     this.saveState();
   }
 

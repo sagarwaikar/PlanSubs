@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { generateImportTemplateBuffer } from "@/lib/import-server";
 import { logAndBuildSafeError, noStoreJson } from "@/lib/security";
@@ -28,15 +29,27 @@ export async function GET(request: NextRequest) {
 
   // Pull real configured plan names for this business so sample template matches their workspace
   let samplePlanNames: string[] = [];
-  const admin = createSupabaseAdminClient();
-  if (admin) {
-    const { data: plans } = await admin
-      .from("membership_plans")
-      .select("name")
-      .eq("business_id", businessId)
-      .eq("is_active", true)
-      .limit(2);
-    samplePlanNames = (plans ?? []).map((p: { name: string }) => p.name);
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (prisma) {
+      const plans = await prisma.membershipPlan.findMany({
+        where: { businessId, isActive: true },
+        select: { name: true },
+        take: 2,
+      });
+      samplePlanNames = plans.map((p) => p.name);
+    }
+  } else {
+    const admin = createSupabaseAdminClient();
+    if (admin) {
+      const { data: plans } = await admin
+        .from("membership_plans")
+        .select("name")
+        .eq("business_id", businessId)
+        .eq("is_active", true)
+        .limit(2);
+      samplePlanNames = (plans ?? []).map((p: { name: string }) => p.name);
+    }
   }
   const plansParam = request.nextUrl.searchParams.get("plans");
   if (samplePlanNames.length === 0 && plansParam) {

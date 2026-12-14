@@ -7,6 +7,8 @@ import {
   updateAdminPlatformSettings,
 } from "@/lib/admin-server";
 import { isDevAuthEnabled } from "@/lib/dev-auth";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
+import type { PlatformGlobalFeatures } from "@/types";
 import {
   noStoreJson,
   readJsonBodyWithLimit,
@@ -30,6 +32,7 @@ export async function GET() {
     security: {
       demoAuthEnabled: isDevAuthEnabled(),
       signedSessionCookies: true,
+      mysqlConfigured: isMysqlConfigured(),
       supabaseConfigured: Boolean(
         process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
       ),
@@ -99,6 +102,36 @@ export async function PATCH(request: NextRequest) {
     Number.isFinite(body.session_timeout_days)
   ) {
     updates.session_timeout_days = Math.min(90, Math.max(1, Math.round(body.session_timeout_days)));
+  }
+  if (body.global_features && typeof body.global_features === "object" && !Array.isArray(body.global_features)) {
+    const gf = body.global_features as Record<string, unknown>;
+    const attendanceEnabled = gf.attendance_enabled !== false;
+    const normalized: PlatformGlobalFeatures = {
+      attendance_enabled: attendanceEnabled,
+      qr_attendance_enabled: attendanceEnabled && gf.qr_attendance_enabled === true,
+      manual_attendance_enabled: attendanceEnabled && gf.manual_attendance_enabled !== false,
+      membership_pause_enabled: gf.membership_pause_enabled === true,
+      grace_period_enabled: gf.grace_period_enabled === true,
+      leads_management_enabled: gf.leads_management_enabled !== false,
+    };
+    updates.global_features = normalized;
+
+    if (body.apply_global_features_to_all === true && isMysqlConfigured()) {
+      const prisma = getPrismaClient();
+      if (prisma) {
+        await prisma.business.updateMany({
+          where: { accountLifecycleStatus: { not: "archived" } },
+          data: {
+            attendanceEnabled: normalized.attendance_enabled,
+            qrAttendanceEnabled: normalized.qr_attendance_enabled,
+            manualAttendanceEnabled: normalized.manual_attendance_enabled,
+            membershipPauseEnabled: normalized.membership_pause_enabled,
+            gracePeriodEnabled: normalized.grace_period_enabled,
+            leadsManagementEnabled: normalized.leads_management_enabled,
+          },
+        });
+      }
+    }
   }
 
   const updated = await updateAdminPlatformSettings(

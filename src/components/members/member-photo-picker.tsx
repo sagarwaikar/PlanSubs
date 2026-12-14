@@ -91,6 +91,10 @@ export function MemberPhotoPicker({
   async function startCamera() {
     setError("");
     if (cameraOpen) return;
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      setError("Camera requires HTTPS or localhost. Choose a photo from your device instead.");
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("Camera is unavailable in this browser. Choose a photo from your device instead.");
       return;
@@ -106,8 +110,15 @@ export function MemberPhotoPicker({
       }
       streamRef.current = stream;
       setCameraOpen(true);
-    } catch {
-      setError("Camera permission was denied or no camera is available. You can still choose a photo.");
+    } catch (err: unknown) {
+      const name = err instanceof Error ? err.name : "";
+      if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        setError("No camera device was detected. Choose a photo from your gallery instead.");
+      } else if (name === "NotReadableError" || name === "TrackStartError") {
+        setError("Camera is currently in use by another app. Close it and try again, or choose from gallery.");
+      } else {
+        setError("Camera permission was denied. Allow camera access in your browser site settings or choose a photo from gallery.");
+      }
     }
   }
 

@@ -1,0 +1,725 @@
+// WAIKORA Membership & Renewal Manager — MySQL Schema (Prisma v6)
+// Mirrors all 26 audited PostgreSQL domain tables plus application-managed auth tables.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// 1. AUTHENTICATION, SESSIONS, PASSWORD RESETS & RATE LIMITS (MySQL App Auth)
+// ============================================================================
+
+enum UserRole {
+  super_admin
+  business_admin
+}
+
+model User {
+  id                  String    @id @default(uuid()) @db.Char(36)
+  username            String    @unique @db.VarChar(64)
+  email               String    @unique @db.VarChar(191)
+  passwordHash        String    @map("password_hash") @db.VarChar(255)
+  fullName            String    @map("full_name") @db.VarChar(160)
+  phone               String?   @db.VarChar(32)
+  role                UserRole  @default(business_admin)
+  businessId          String?   @map("business_id") @db.Char(36)
+  // Surrogate unique column ensuring max 1 active business_admin per business (NULL for super_admin)
+  activeAdminBizId    String?   @unique @map("active_admin_business_id") @db.Char(36)
+  lastLoginAt         DateTime? @map("last_login_at") @db.DateTime(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  business            Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+
+  attendanceRecorded  MemberAttendance[]         @relation("AttendanceRecordedBy")
+  attendanceUpdated   MemberAttendance[]         @relation("AttendanceUpdatedBy")
+  attendanceAuditLogs MemberAttendanceAuditLog[] @relation("AttendanceAuditPerformedBy")
+  followupsRecorded   MemberFollowup[]           @relation("FollowupRecordedBy")
+  importJobs          ImportJob[]                @relation("ImportJobActor")
+  exportLogs          ExportLog[]                @relation("ExportLogActor")
+  pausesStarted       MembershipPause[]          @relation("PauseStartedBy")
+  pausesResumed       MembershipPause[]          @relation("PauseResumedBy")
+  locationAudits      BusinessLocationAudit[]    @relation("LocationAuditActor")
+
+  @@index([businessId])
+  @@index([role])
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Char(36)
+  userId     String    @map("user_id") @db.Char(36)
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  rememberMe Boolean   @default(false) @map("remember_me")
+  expiresAt  DateTime  @map("expires_at") @db.DateTime(3)
+  revokedAt  DateTime? @map("revoked_at") @db.DateTime(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @map("user_id") @db.Char(36)
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.DateTime(3)
+  usedAt    DateTime? @map("used_at") @db.DateTime(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model RateLimit {
+  id        BigInt   @id @default(autoincrement())
+  scope     String   @db.VarChar(40)
+  rateKey   String   @map("rate_key") @db.VarChar(128)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@index([scope, rateKey, createdAt])
+  @@index([createdAt])
+  @@map("rate_limits")
+}
+
+// ============================================================================
+// 2. TENANT ROOT & PLATFORM SETTINGS
+// ============================================================================
+
+model Business {
+  id                          String    @id @default(uuid()) @db.Char(36)
+  businessCode                String    @unique @map("business_code") @db.VarChar(64)
+  name                        String    @db.VarChar(191)
+  ownerName                   String    @map("owner_name") @db.VarChar(160)
+  category                    String    @db.VarChar(32)
+  phone                       String    @db.VarChar(32)
+  email                       String?   @db.VarChar(191)
+  address                     String?   @db.Text
+  upiId                       String    @default("") @map("upi_id") @db.VarChar(128)
+  upiName                     String    @default("") @map("upi_name") @db.VarChar(160)
+  upiQrUrl                    String?   @map("upi_qr_url") @db.LongText
+  status                      String    @default("active") @db.VarChar(24)
+  accountStatus               String    @default("active") @map("account_status") @db.VarChar(24)
+  accountLifecycleStatus      String    @default("active") @map("account_lifecycle_status") @db.VarChar(24)
+  currency                    String    @default("INR") @db.VarChar(10)
+  timezone                    String    @default("Asia/Kolkata") @db.VarChar(64)
+  subscriptionPlan            String    @default("Starter") @map("subscription_plan") @db.VarChar(120)
+  subscriptionStartDate       DateTime  @default(now()) @map("subscription_start_date") @db.Date
+  subscriptionEndDate         DateTime? @map("subscription_end_date") @db.Date
+  subscriptionStatus          String    @default("active") @map("subscription_status") @db.VarChar(24)
+  memberLimitOverride         Int?      @map("member_limit_override")
+
+  // Public Enquiry & Branding
+  publicEnquirySlug           String?   @unique @map("public_enquiry_slug") @db.VarChar(128)
+  publicEnquiryEnabled        Boolean   @default(false) @map("public_enquiry_enabled")
+  businessDescription         String?   @map("business_description") @db.Text
+  logoUrl                     String?   @map("logo_url") @db.LongText
+  publicPhoneEnabled          Boolean   @default(false) @map("public_phone_enabled")
+  publicEmailEnabled          Boolean   @default(false) @map("public_email_enabled")
+  publicEnquiryOptions        Json?     @map("public_enquiry_options")
+  brandTheme                  Json?     @map("brand_theme")
+  instagramUrl                String?   @map("instagram_url") @db.VarChar(500)
+  facebookUrl                 String?   @map("facebook_url") @db.VarChar(500)
+  googleBusinessUrl           String?   @map("google_business_url") @db.VarChar(500)
+
+  // Feature Entitlements & Attendance GPS
+  attendanceEnabled           Boolean   @default(true) @map("attendance_enabled")
+  qrAttendanceEnabled         Boolean   @default(false) @map("qr_attendance_enabled")
+  manualAttendanceEnabled     Boolean   @default(true) @map("manual_attendance_enabled")
+  attendanceQrToken           String?   @unique @map("attendance_qr_token") @db.VarChar(128)
+  attendanceLatitude          Decimal?  @map("attendance_latitude") @db.Decimal(9, 6)
+  attendanceLongitude         Decimal?  @map("attendance_longitude") @db.Decimal(9, 6)
+  attendanceLocationAccuracyM Decimal?  @map("attendance_location_accuracy_m") @db.Decimal(8, 2)
+  attendanceLocationUpdatedAt DateTime? @map("attendance_location_updated_at") @db.DateTime(3)
+  attendanceLocationAddress   String?   @map("attendance_location_address") @db.VarChar(500)
+  membershipPauseEnabled      Boolean   @default(false) @map("membership_pause_enabled")
+  membershipPauseSettings     Json?     @map("membership_pause_settings")
+  gracePeriodEnabled          Boolean   @default(false) @map("grace_period_enabled")
+  gracePeriodEnabledAt        DateTime? @map("grace_period_enabled_at") @db.DateTime(3)
+  gracePeriodDays             Int       @default(3) @map("grace_period_days")
+  leadsManagementEnabled      Boolean   @default(true) @map("leads_management_enabled")
+
+  // Archive / Lifecycle Audit Fields
+  deletedAt                   DateTime? @map("deleted_at") @db.DateTime(3)
+  deletedBy                   String?   @map("deleted_by") @db.VarChar(160)
+  deletionReason              String?   @map("deletion_reason") @db.Text
+  previousAccountStatus       String?   @map("previous_account_status") @db.VarChar(24)
+  previousSubscriptionStatus  String?   @map("previous_subscription_status") @db.VarChar(24)
+  previousFeatureConfig       Json?     @map("previous_feature_configuration")
+  restoredAt                  DateTime? @map("restored_at") @db.DateTime(3)
+  restoredBy                  String?   @map("restored_by") @db.VarChar(160)
+
+  createdAt                   DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt                   DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  users                  User[]
+  saasSubscriptions      SaasSubscription[]
+  saasPayments           SaasPayment[]
+  membershipPlans        MembershipPlan[]
+  members                Member[]
+  memberships            Membership[]
+  memberPayments         MemberPayment[]
+  membershipPauses       MembershipPause[]
+  memberFollowups        MemberFollowup[]
+  leads                  Lead[]
+  publicEnquiryLogs      PublicEnquirySubmission[]
+  messageTemplates       MessageTemplate[]
+  activityLogs           ActivityLog[]
+  attendanceRecords      MemberAttendance[]
+  attendanceAuditLogs    MemberAttendanceAuditLog[]
+  importJobs             ImportJob[]
+  exportLogs             ExportLog[]
+  locationAudits         BusinessLocationAudit[]
+  notifications          Notification[]
+
+  @@index([accountLifecycleStatus])
+  @@index([accountStatus, subscriptionStatus])
+  @@map("businesses")
+}
+
+model PlatformSetting {
+  key       String   @id @db.VarChar(120)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("platform_settings")
+}
+
+model PlatformBusinessLifecycleAudit {
+  id                   String   @id @default(uuid()) @db.Char(36)
+  businessId           String?  @map("business_id") @db.Char(36)
+  businessName         String   @map("business_name") @db.VarChar(191)
+  action               String   @db.VarChar(40)
+  reason               String   @db.Text
+  actorUserId          String?  @map("actor_user_id") @db.Char(36)
+  actorName            String   @map("actor_name") @db.VarChar(160)
+  permissionUsed       String?  @map("permission_used") @db.VarChar(64)
+  validationResult     Json?    @map("validation_result")
+  retainedRecordSummary Json?   @map("retained_record_summary")
+  removedRecordSummary Json?    @map("removed_record_summary")
+  removedFileSummary   Json?    @map("removed_file_summary")
+  createdAt            DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@index([businessId, createdAt])
+  @@map("platform_business_lifecycle_audit")
+}
+
+// ============================================================================
+// 3. PLATFORM SAAS BILLING (Super Admin Isolated)
+// ============================================================================
+
+model SaasPlan {
+  id               String   @id @default(uuid()) @db.Char(36)
+  name             String   @db.VarChar(120)
+  price            Decimal  @db.Decimal(10, 2)
+  billingCycle     String   @map("billing_cycle") @db.VarChar(32)
+  customCycleLabel String?  @map("custom_cycle_label") @db.VarChar(64)
+  durationDays     Int      @default(30) @map("duration_days")
+  maxMembers       Int?     @map("max_members")
+  maxStaff         Int      @default(5) @map("max_staff")
+  isPopular        Boolean  @default(false) @map("is_popular")
+  features         Json?
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  subscriptions SaasSubscription[]
+
+  @@index([name])
+  @@map("saas_plans")
+}
+
+model SaasSubscription {
+  id                String   @id @default(uuid()) @db.Char(36)
+  businessId        String   @map("business_id") @db.Char(36)
+  saasPlanId        String   @map("saas_plan_id") @db.Char(36)
+  planName          String?  @map("plan_name") @db.VarChar(120)
+  startDate         DateTime @map("start_date") @db.Date
+  currentPeriodEnd  DateTime @map("current_period_end") @db.Date
+  billingAmount     Decimal  @map("billing_amount") @db.Decimal(10, 2)
+  status            String   @default("active") @db.VarChar(24)
+  actionType        String   @default("initial") @map("action_type") @db.VarChar(24)
+  renewedIntoId     String?  @map("renewed_into_id") @db.Char(36)
+  notes             String?  @db.Text
+  createdAt         DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  business     Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  saasPlan     SaasPlan           @relation(fields: [saasPlanId], references: [id], onDelete: Restrict)
+  renewedInto  SaasSubscription?  @relation("SaasSubRenewal", fields: [renewedIntoId], references: [id], onDelete: SetNull)
+  renewedFrom  SaasSubscription[] @relation("SaasSubRenewal")
+  payments     SaasPayment[]
+
+  @@index([businessId, currentPeriodEnd, status])
+  @@map("saas_subscriptions")
+}
+
+model SaasPayment {
+  id             String   @id @default(uuid()) @db.Char(36)
+  subscriptionId String   @map("subscription_id") @db.Char(36)
+  businessId     String   @map("business_id") @db.Char(36)
+  planName       String?  @map("plan_name") @db.VarChar(120)
+  amount         Decimal  @db.Decimal(10, 2)
+  paymentMethod  String   @map("payment_method") @db.VarChar(32)
+  referenceNo    String   @default("") @map("reference_no") @db.VarChar(128)
+  invoiceNumber  String   @unique @map("invoice_number") @db.VarChar(64)
+  status         String   @default("completed") @db.VarChar(24)
+  notes          String?  @db.Text
+  paidAt         DateTime @default(now()) @map("paid_at") @db.DateTime(3)
+
+  subscription SaasSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  business     Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, paidAt])
+  @@index([status, paidAt])
+  @@map("saas_payments")
+}
+
+// ============================================================================
+// 4. TENANT MEMBERSHIP PLANS, MEMBERS, RENEWALS, PAYMENTS & PAUSES
+// ============================================================================
+
+model MembershipPlan {
+  id              String   @id @default(uuid()) @db.Char(36)
+  businessId      String   @map("business_id") @db.Char(36)
+  name            String   @db.VarChar(120)
+  durationDays    Int      @map("duration_days")
+  price           Decimal  @db.Decimal(10, 2)
+  gracePeriodDays Int      @default(3) @map("grace_period_days")
+  description     String?  @db.Text
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  memberships Membership[]
+  leads       Lead[]
+
+  @@index([businessId, isActive])
+  @@map("membership_plans")
+}
+
+model Member {
+  id                    String    @id @default(uuid()) @db.Char(36)
+  businessId            String    @map("business_id") @db.Char(36)
+  memberCode            String    @map("member_code") @db.VarChar(64)
+  fullName              String    @map("full_name") @db.VarChar(160)
+  phone                 String    @db.VarChar(32)
+  phoneDigits           String    @default("") @map("phone_digits") @db.VarChar(24)
+  email                 String?   @db.VarChar(191)
+  gender                String?   @db.VarChar(16)
+  dateOfBirth           DateTime? @map("date_of_birth") @db.Date
+  joinDate              DateTime  @default(now()) @map("join_date") @db.Date
+  status                String    @default("active") @db.VarChar(24)
+  lifecycleStatus       String    @default("active") @map("lifecycle_status") @db.VarChar(24)
+  archivedAt            DateTime? @map("archived_at") @db.DateTime(3)
+  archivedByName        String?   @map("archived_by_name") @db.VarChar(160)
+  photoUrl              String?   @map("photo_url") @db.LongText
+  photoStoragePath      String?   @map("photo_storage_path") @db.VarChar(255)
+  bloodGroup            String?   @map("blood_group") @db.VarChar(8)
+  address               String?   @db.Text
+  city                  String?   @db.VarChar(120)
+  emergencyContactName  String?   @map("emergency_contact_name") @db.VarChar(160)
+  emergencyContactPhone String?   @map("emergency_contact_phone") @db.VarChar(32)
+  notes                 String?   @db.Text
+  importJobId           String?   @map("import_job_id") @db.Char(36)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  business            Business                   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  importJob           ImportJob?                 @relation(fields: [importJobId], references: [id], onDelete: SetNull)
+  memberships         Membership[]
+  payments            MemberPayment[]
+  pauses              MembershipPause[]
+  followups           MemberFollowup[]
+  attendanceRecords   MemberAttendance[]
+  attendanceAudits    MemberAttendanceAuditLog[]
+  convertedFromLeads  Lead[]                     @relation("ConvertedLeadMember")
+
+  @@unique([businessId, memberCode])
+  @@index([businessId, status])
+  @@index([businessId, lifecycleStatus])
+  @@index([businessId, phone])
+  @@index([businessId, phoneDigits])
+  @@map("members")
+}
+
+model Membership {
+  id              String   @id @default(uuid()) @db.Char(36)
+  businessId      String   @map("business_id") @db.Char(36)
+  memberId        String   @map("member_id") @db.Char(36)
+  planId          String   @map("plan_id") @db.Char(36)
+  startDate       DateTime @map("start_date") @db.Date
+  endDate         DateTime @map("end_date") @db.Date
+  graceUntilDate  DateTime @map("grace_until_date") @db.Date
+  planFee         Decimal  @map("plan_fee") @db.Decimal(10, 2)
+  discount        Decimal  @default(0.00) @db.Decimal(10, 2)
+  finalAmount     Decimal  @map("final_amount") @db.Decimal(10, 2)
+  paidAmount      Decimal  @default(0.00) @map("paid_amount") @db.Decimal(10, 2)
+  balanceAmount   Decimal  @default(0.00) @map("balance_amount") @db.Decimal(10, 2)
+  status          String   @default("active") @db.VarChar(24)
+  actionType      String?  @default("initial") @map("action_type") @db.VarChar(24)
+  renewedIntoId   String?  @map("renewed_into_id") @db.Char(36)
+  dataSource      String   @default("manual") @map("data_source") @db.VarChar(16)
+  importJobId     String?  @map("import_job_id") @db.Char(36)
+  notes           String?  @db.Text
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  business     Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  member       Member            @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  plan         MembershipPlan    @relation(fields: [planId], references: [id], onDelete: Restrict)
+  renewedInto  Membership?       @relation("MembershipRenewal", fields: [renewedIntoId], references: [id], onDelete: SetNull)
+  renewedFrom  Membership[]      @relation("MembershipRenewal")
+  importJob    ImportJob?        @relation(fields: [importJobId], references: [id], onDelete: SetNull)
+  payments     MemberPayment[]
+  pauses       MembershipPause[]
+
+  @@index([businessId, endDate, status])
+  @@index([memberId, createdAt])
+  @@map("memberships")
+}
+
+model MemberPayment {
+  id             String   @id @default(uuid()) @db.Char(36)
+  businessId     String   @map("business_id") @db.Char(36)
+  membershipId   String   @map("membership_id") @db.Char(36)
+  memberId       String   @map("member_id") @db.Char(36)
+  amount         Decimal  @db.Decimal(10, 2)
+  paymentMode    String   @map("payment_mode") @db.VarChar(24)
+  transactionRef String?  @map("transaction_ref") @db.VarChar(128)
+  status         String   @default("paid") @db.VarChar(24)
+  dataSource     String   @default("manual") @map("data_source") @db.VarChar(16)
+  importJobId    String?  @map("import_job_id") @db.Char(36)
+  notes          String?  @db.Text
+  paidAt         DateTime @default(now()) @map("paid_at") @db.DateTime(3)
+
+  business   Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  member     Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  importJob  ImportJob? @relation(fields: [importJobId], references: [id], onDelete: SetNull)
+
+  @@index([membershipId])
+  @@index([businessId, dataSource, paidAt])
+  @@index([memberId, paidAt])
+  @@map("member_payments")
+}
+
+model MembershipPause {
+  id                      String    @id @default(uuid()) @db.Char(36)
+  businessId              String    @map("business_id") @db.Char(36)
+  memberId                String    @map("member_id") @db.Char(36)
+  membershipId            String    @map("membership_id") @db.Char(36)
+  // Surrogate unique column set to membershipId only while status='paused' (NULL after resume)
+  activePauseMembershipId String?   @unique @map("active_pause_membership_id") @db.Char(36)
+  status                  String    @default("paused") @db.VarChar(16)
+  pauseStartDate          DateTime  @map("pause_start_date") @db.Date
+  expectedResumeDate      DateTime? @map("expected_resume_date") @db.Date
+  actualResumeDate        DateTime? @map("actual_resume_date") @db.Date
+  pausedDays              Int?      @map("paused_days")
+  originalEndDate         DateTime  @map("original_end_date") @db.Date
+  adjustedEndDate         DateTime? @map("adjusted_end_date") @db.Date
+  originalGraceUntilDate  DateTime  @map("original_grace_until_date") @db.Date
+  adjustedGraceUntilDate  DateTime? @map("adjusted_grace_until_date") @db.Date
+  reason                  String?   @db.Text
+  pausedByUserId          String?   @map("paused_by_user_id") @db.Char(36)
+  pausedByName            String    @map("paused_by_name") @db.VarChar(160)
+  resumedByUserId         String?   @map("resumed_by_user_id") @db.Char(36)
+  resumedByName           String?   @map("resumed_by_name") @db.VarChar(160)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  resumedAt               DateTime? @map("resumed_at") @db.DateTime(3)
+
+  business      Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  member        Member     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  membership    Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  pausedByUser  User?      @relation("PauseStartedBy", fields: [pausedByUserId], references: [id], onDelete: SetNull)
+  resumedByUser User?      @relation("PauseResumedBy", fields: [resumedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, memberId, createdAt])
+  @@index([membershipId, status])
+  @@map("membership_pauses")
+}
+
+model MemberFollowup {
+  id               String    @id @default(uuid()) @db.Char(36)
+  businessId       String    @map("business_id") @db.Char(36)
+  memberId         String    @map("member_id") @db.Char(36)
+  note             String    @db.Text
+  followupDate     DateTime? @map("followup_date") @db.Date
+  status           String    @default("pending") @db.VarChar(16)
+  recordedByUserId String?   @map("recorded_by_user_id") @db.Char(36)
+  recordedByName   String    @map("recorded_by_name") @db.VarChar(160)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  member         Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  recordedByUser User?    @relation("FollowupRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, memberId])
+  @@map("member_followups")
+}
+
+// ============================================================================
+// 5. LEADS, PUBLIC ENQUIRIES & TEMPLATES
+// ============================================================================
+
+model Lead {
+  id                String    @id @default(uuid()) @db.Char(36)
+  businessId        String    @map("business_id") @db.Char(36)
+  fullName          String    @map("full_name") @db.VarChar(160)
+  phone             String    @db.VarChar(32)
+  phoneDigits       String    @default("") @map("phone_digits") @db.VarChar(24)
+  email             String?   @db.VarChar(191)
+  source            String    @default("walk_in") @db.VarChar(32)
+  status            String    @default("new") @db.VarChar(24)
+  interestedPlanId  String?   @map("interested_plan_id") @db.Char(36)
+  interestedService String?   @map("interested_service") @db.VarChar(160)
+  nextFollowupDate  DateTime? @map("next_followup_date") @db.DateTime(3)
+  latestEnquiryAt   DateTime? @map("latest_enquiry_at") @db.DateTime(3)
+  convertedMemberId String?   @map("converted_member_id") @db.Char(36)
+  notes             String?   @db.Text
+  importJobId       String?   @map("import_job_id") @db.Char(36)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  business        Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  interestedPlan  MembershipPlan?           @relation(fields: [interestedPlanId], references: [id], onDelete: SetNull)
+  convertedMember Member?                   @relation("ConvertedLeadMember", fields: [convertedMemberId], references: [id], onDelete: SetNull)
+  importJob       ImportJob?                @relation(fields: [importJobId], references: [id], onDelete: SetNull)
+  submissions     PublicEnquirySubmission[]
+
+  @@index([businessId, status])
+  @@index([businessId, phoneDigits])
+  @@map("leads")
+}
+
+model PublicEnquirySubmission {
+  id                String   @id @default(uuid()) @db.Char(36)
+  businessId        String   @map("business_id") @db.Char(36)
+  leadId            String   @map("lead_id") @db.Char(36)
+  fullName          String   @map("full_name") @db.VarChar(160)
+  phone             String   @db.VarChar(32)
+  email             String?  @db.VarChar(191)
+  interestedService String?  @map("interested_service") @db.VarChar(160)
+  message           String?  @db.Text
+  consentAt         DateTime @default(now()) @map("consent_at") @db.DateTime(3)
+  submittedAt       DateTime @default(now()) @map("submitted_at") @db.DateTime(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, submittedAt])
+  @@index([leadId, submittedAt])
+  @@map("public_enquiry_submissions")
+}
+
+model MessageTemplate {
+  id          String  @id @default(uuid()) @db.Char(36)
+  businessId  String  @map("business_id") @db.Char(36)
+  templateKey String  @map("template_key") @db.VarChar(64)
+  title       String  @db.VarChar(160)
+  content     String  @db.Text
+  isDefault   Boolean @default(false) @map("is_default")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, templateKey])
+  @@map("message_templates")
+}
+
+// ============================================================================
+// 6. ATTENDANCE, GPS VERIFICATION & AUDITS
+// ============================================================================
+
+model MemberAttendance {
+  id                    String    @id @default(uuid()) @db.Char(36)
+  businessId            String    @map("business_id") @db.Char(36)
+  memberId              String    @map("member_id") @db.Char(36)
+  attendanceDate        DateTime  @map("attendance_date") @db.Date
+  checkInTime           DateTime? @map("check_in_time") @db.DateTime(3)
+  checkOutTime          DateTime? @map("check_out_time") @db.DateTime(3)
+  status                String    @default("present") @db.VarChar(16)
+  source                String    @default("manual") @db.VarChar(16)
+  gpsVerificationStatus String?   @map("gps_verification_status") @db.VarChar(24)
+  gpsDistanceM          Decimal?  @map("gps_distance_m") @db.Decimal(10, 2)
+  gpsAccuracyM          Decimal?  @map("gps_accuracy_m") @db.Decimal(8, 2)
+  gpsVerifiedAt         DateTime? @map("gps_verified_at") @db.DateTime(3)
+  notes                 String?   @db.Text
+  recordedByUserId      String?   @map("recorded_by_user_id") @db.Char(36)
+  recordedByName        String    @map("recorded_by_name") @db.VarChar(160)
+  updatedByUserId       String?   @map("updated_by_user_id") @db.Char(36)
+  updatedByName         String?   @map("updated_by_name") @db.VarChar(160)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  business       Business                   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  member         Member                     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  recordedByUser User?                      @relation("AttendanceRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
+  updatedByUser  User?                      @relation("AttendanceUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  auditLogs      MemberAttendanceAuditLog[]
+
+  @@unique([businessId, memberId, attendanceDate])
+  @@index([businessId, attendanceDate])
+  @@index([memberId, attendanceDate])
+  @@index([businessId, status, attendanceDate])
+  @@map("member_attendance")
+}
+
+model MemberAttendanceAuditLog {
+  id                   String    @id @default(uuid()) @db.Char(36)
+  businessId           String    @map("business_id") @db.Char(36)
+  attendanceId         String    @map("attendance_id") @db.Char(36)
+  memberId             String    @map("member_id") @db.Char(36)
+  action               String    @db.VarChar(24)
+  previousStatus       String?   @map("previous_status") @db.VarChar(16)
+  newStatus            String    @map("new_status") @db.VarChar(16)
+  previousCheckInTime  DateTime? @map("previous_check_in_time") @db.DateTime(3)
+  newCheckInTime       DateTime? @map("new_check_in_time") @db.DateTime(3)
+  previousCheckOutTime DateTime? @map("previous_check_out_time") @db.DateTime(3)
+  newCheckOutTime      DateTime? @map("new_check_out_time") @db.DateTime(3)
+  reason               String?   @db.Text
+  performedByUserId    String?   @map("performed_by_user_id") @db.Char(36)
+  performedByName      String    @map("performed_by_name") @db.VarChar(160)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  business        Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  attendance      MemberAttendance @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
+  member          Member           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  performedByUser User?            @relation("AttendanceAuditPerformedBy", fields: [performedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, memberId])
+  @@index([attendanceId])
+  @@map("member_attendance_audit_logs")
+}
+
+model BusinessLocationAudit {
+  id                String   @id @default(uuid()) @db.Char(36)
+  businessId        String   @map("business_id") @db.Char(36)
+  actorUserId       String?  @map("actor_user_id") @db.Char(36)
+  actorName         String   @map("actor_name") @db.VarChar(160)
+  previousLatitude  Decimal? @map("previous_latitude") @db.Decimal(9, 6)
+  previousLongitude Decimal? @map("previous_longitude") @db.Decimal(9, 6)
+  newLatitude       Decimal  @map("new_latitude") @db.Decimal(9, 6)
+  newLongitude      Decimal  @map("new_longitude") @db.Decimal(9, 6)
+  createdAt         DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  business  Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  actorUser User?    @relation("LocationAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@map("business_location_audit")
+}
+
+// ============================================================================
+// 7. ACTIVITY LOGS, IMPORTS, EXPORTS & NOTIFICATIONS
+// ============================================================================
+
+model ActivityLog {
+  id          String   @id @default(uuid()) @db.Char(36)
+  businessId  String?  @map("business_id") @db.Char(36)
+  userName    String   @map("user_name") @db.VarChar(160)
+  entityType  String   @map("entity_type") @db.VarChar(48)
+  entityId    String   @map("entity_id") @db.Char(36)
+  action      String   @db.VarChar(120)
+  description String   @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+  @@map("activity_logs")
+}
+
+model ImportJob {
+  id               String    @id @default(uuid()) @db.Char(36)
+  businessId       String    @map("business_id") @db.Char(36)
+  importType       String    @map("import_type") @db.VarChar(32)
+  fileName         String    @map("file_name") @db.VarChar(255)
+  fileSizeBytes    Int       @default(0) @map("file_size_bytes")
+  status           String    @default("processing") @db.VarChar(32)
+  duplicateMode    String    @default("skip") @map("duplicate_mode") @db.VarChar(32)
+  idempotencyKey   String    @map("idempotency_key") @db.VarChar(128)
+  totalRows        Int       @default(0) @map("total_rows")
+  validRows        Int       @default(0) @map("valid_rows")
+  importedRows     Int       @default(0) @map("imported_rows")
+  updatedRows      Int       @default(0) @map("updated_rows")
+  skippedRows      Int       @default(0) @map("skipped_rows")
+  failedRows       Int       @default(0) @map("failed_rows")
+  columnMapping    Json?     @map("column_mapping")
+  errorReport      Json?     @map("error_report")
+  importedByUserId String?   @map("imported_by_user_id") @db.Char(36)
+  importedByName   String    @map("imported_by_name") @db.VarChar(160)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  completedAt      DateTime? @map("completed_at") @db.DateTime(3)
+
+  business       Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  importedByUser User?           @relation("ImportJobActor", fields: [importedByUserId], references: [id], onDelete: SetNull)
+  members        Member[]
+  memberships    Membership[]
+  memberPayments MemberPayment[]
+  leads          Lead[]
+
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, createdAt])
+  @@index([businessId, importType, createdAt])
+  @@map("import_jobs")
+}
+
+model ExportLog {
+  id               String   @id @default(uuid()) @db.Char(36)
+  scope            String   @db.VarChar(24)
+  businessId       String?  @map("business_id") @db.Char(36)
+  module           String   @db.VarChar(48)
+  reportName       String   @map("report_name") @db.VarChar(191)
+  fileName         String   @map("file_name") @db.VarChar(255)
+  fileFormat       String   @map("file_format") @db.VarChar(16)
+  recordCount      Int      @default(0) @map("record_count")
+  filtersApplied   Json?    @map("filters_applied")
+  exportedByUserId String?  @map("exported_by_user_id") @db.Char(36)
+  exportedByName   String   @map("exported_by_name") @db.VarChar(160)
+  createdAt        DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  exportedByUser User?     @relation("ExportLogActor", fields: [exportedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([scope, createdAt])
+  @@map("export_logs")
+}
+
+model Notification {
+  id               String    @id @default(uuid()) @db.Char(36)
+  recipientRole    String    @map("recipient_role") @db.VarChar(24)
+  businessId       String?   @map("business_id") @db.Char(36)
+  // Set to "platform" when super_admin (businessId is null), or businessId when business_admin
+  businessScopeKey String    @map("business_scope_key") @db.VarChar(36)
+  eventType        String    @map("event_type") @db.VarChar(48)
+  severity         String    @default("info") @db.VarChar(16)
+  title            String    @db.VarChar(160)
+  message          String    @db.Text
+  actionUrl        String    @map("action_url") @db.VarChar(255)
+  entityType       String?   @map("entity_type") @db.VarChar(48)
+  entityId         String?   @map("entity_id") @db.Char(36)
+  dedupeKey        String?   @map("dedupe_key") @db.VarChar(191)
+  metadata         Json?
+  isRead           Boolean   @default(false) @map("is_read")
+  readAt           DateTime? @map("read_at") @db.DateTime(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([recipientRole, businessScopeKey, dedupeKey])
+  @@index([recipientRole, businessId, createdAt])
+  @@index([recipientRole, businessId, isRead, createdAt])
+  @@map("notifications")
+}

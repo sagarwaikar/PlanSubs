@@ -3,7 +3,9 @@ import "server-only";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { Prisma } from "@prisma/client";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
 import { allowLocalFallback } from "@/lib/security";
 import { DEFAULT_BUSINESS_TIMEZONE, getBusinessLocalDateString } from "@/lib/attendance-utils";
 import {
@@ -202,6 +204,51 @@ function mapSupabaseNotificationRow(row: Record<string, unknown>): AppNotificati
   };
 }
 
+function mapPrismaNotificationRow(row: {
+  id: string;
+  recipientRole: string;
+  businessId: string | null;
+  eventType: string;
+  severity: string;
+  title: string;
+  message: string;
+  actionUrl: string;
+  entityType: string | null;
+  entityId: string | null;
+  dedupeKey: string | null;
+  metadata: unknown;
+  isRead: boolean;
+  readAt: Date | null;
+  createdAt: Date;
+}): AppNotification {
+  const role: NotificationRecipientRole =
+    row.recipientRole === "super_admin" ? "super_admin" : "business_admin";
+  return {
+    id: row.id,
+    recipient_role: role,
+    business_id: row.businessId,
+    event_type: row.eventType as NotificationEventType,
+    severity: (row.severity === "warning" ||
+    row.severity === "success" ||
+    row.severity === "danger"
+      ? row.severity
+      : "info") as NotificationSeverity,
+    title: row.title || "",
+    message: row.message || "",
+    action_url: sanitizeNotificationActionUrl(role, row.actionUrl || ""),
+    entity_type: row.entityType,
+    entity_id: row.entityId,
+    dedupe_key: row.dedupeKey,
+    metadata:
+      row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+        ? (row.metadata as Record<string, string | number | boolean | null>)
+        : {},
+    is_read: Boolean(row.isRead),
+    read_at: row.readAt ? row.readAt.toISOString() : null,
+    created_at: row.createdAt ? row.createdAt.toISOString() : new Date().toISOString(),
+  };
+}
+
 export async function createNotificationsBatch(
   inputs: CreateNotificationInput[]
 ): Promise<{ insertedCount: number }> {
@@ -221,7 +268,7 @@ export async function createNotificationsBatch(
         action_url: sanitizeNotificationActionUrl(item.recipient_role, item.action_url),
         entity_type: item.entity_type || null,
         entity_id: item.entity_id || null,
-        dedupe_key: item.dedupe_key ? item.dedupe_key.trim().slice(0, 200) : null,
+        dedupe_key: item.dedupe_key ? item.dedupe_key.trim().slice(0, 191) : null,
         metadata: item.metadata || {},
         created_at: item.created_at || new Date().toISOString(),
       };
@@ -229,6 +276,38 @@ export async function createNotificationsBatch(
     .filter((item): item is NonNullable<typeof item> => Boolean(item && item.title && item.message));
 
   if (normalized.length === 0) return { insertedCount: 0 };
+
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) return { insertedCount: 0 };
+
+    try {
+      const result = await prisma.notification.createMany({
+        data: normalized.map((item) => ({
+          id: crypto.randomUUID(),
+          recipientRole: item.recipient_role,
+          businessId: item.business_id,
+          businessScopeKey:
+            item.recipient_role === "super_admin" ? "platform" : item.business_id || "platform",
+          eventType: item.event_type,
+          severity: item.severity,
+          title: item.title,
+          message: item.message,
+          actionUrl: item.action_url,
+          entityType: item.entity_type,
+          entityId: item.entity_id,
+          dedupeKey: item.dedupe_key,
+          metadata: item.metadata as Prisma.InputJsonValue,
+          createdAt: new Date(item.created_at),
+        })),
+        skipDuplicates: true,
+      });
+      return { insertedCount: result.count };
+    } catch (error) {
+      console.error("Failed to insert MySQL notifications batch:", error);
+      return { insertedCount: 0 };
+    }
+  }
 
   const admin = createSupabaseAdminClient();
   if (admin) {
@@ -632,6 +711,96 @@ function buildMembershipEvaluationNotifications(params: {
 }
 
 async function syncBusinessNotifications(businessId: string) {
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) return;
+
+    const [biz, memberRows, membershipRows] = await Promise.all([
+      prisma.business.findUnique({
+        where: { id: businessId },
+        select: {
+          id: true,
+          timezone: true,
+          currency: true,
+          gracePeriodEnabled: true,
+          gracePeriodEnabledAt: true,
+        },
+      }),
+      prisma.member.findMany({
+        where: { businessId, lifecycleStatus: { not: "archived" } },
+        select: { id: true, fullName: true, status: true, lifecycleStatus: true },
+      }),
+      prisma.membership.findMany({
+        where: { businessId, status: { not: "renewed" } },
+        select: {
+          id: true,
+          memberId: true,
+          startDate: true,
+          endDate: true,
+          balanceAmount: true,
+          graceUntilDate: true,
+          status: true,
+          dataSource: true,
+          createdAt: true,
+        },
+        orderBy: { endDate: "desc" },
+      }),
+    ]);
+
+    if (!biz) return;
+
+    const timezone = biz.timezone || DEFAULT_BUSINESS_TIMEZONE;
+    const today = getBusinessLocalDateString(new Date(), timezone);
+    const currency = biz.currency || "INR";
+
+    const latestByMember = new Map<
+      string,
+      Pick<
+        Membership,
+        | "id"
+        | "start_date"
+        | "end_date"
+        | "grace_until_date"
+        | "created_at"
+        | "data_source"
+        | "status"
+        | "balance_amount"
+      >
+    >();
+    for (const row of membershipRows) {
+      if (!latestByMember.has(row.memberId)) {
+        latestByMember.set(row.memberId, {
+          id: row.id,
+          start_date: row.startDate.toISOString().slice(0, 10),
+          end_date: row.endDate.toISOString().slice(0, 10),
+          balance_amount: Number(row.balanceAmount || 0),
+          grace_until_date: row.graceUntilDate.toISOString().slice(0, 10),
+          status: (row.status === "cancelled" ? "expired" : row.status) as Membership["status"],
+          data_source: row.dataSource === "import" ? "import" : "manual",
+          created_at: row.createdAt.toISOString(),
+        });
+      }
+    }
+
+    const candidates = buildMembershipEvaluationNotifications({
+      businessId,
+      today,
+      currency,
+      gracePeriodEnabled: biz.gracePeriodEnabled === true,
+      gracePeriodEnabledAt: biz.gracePeriodEnabledAt ? biz.gracePeriodEnabledAt.toISOString() : null,
+      members: memberRows.map((m) => ({
+        id: m.id,
+        full_name: m.fullName || "Member",
+        status: (m.status || "active") as Member["status"],
+        lifecycle_status: m.lifecycleStatus || "active",
+      })),
+      latestMemberships: latestByMember,
+    });
+
+    await createNotificationsBatch(candidates);
+    return;
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     const [
@@ -760,9 +929,152 @@ async function syncBusinessNotifications(businessId: string) {
 }
 
 async function syncSuperAdminNotifications() {
-  const admin = createSupabaseAdminClient();
   const today = getBusinessLocalDateString(new Date(), DEFAULT_BUSINESS_TIMEZONE);
   const candidates: CreateNotificationInput[] = [];
+
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) return;
+
+    const [settingRows, businesses, failedPayments] = await Promise.all([
+      prisma.platformSetting.findMany({
+        where: { key: { in: ["general_settings", "general"] } },
+      }),
+      prisma.business.findMany({
+        where: { accountLifecycleStatus: { not: "archived" } },
+        select: {
+          id: true,
+          name: true,
+          subscriptionPlan: true,
+          subscriptionStatus: true,
+          subscriptionEndDate: true,
+          accountStatus: true,
+          accountLifecycleStatus: true,
+          memberLimitOverride: true,
+        },
+      }),
+      prisma.saasPayment.findMany({
+        where: { status: "failed" },
+        select: {
+          id: true,
+          businessId: true,
+          amount: true,
+          invoiceNumber: true,
+          business: { select: { name: true } },
+        },
+        orderBy: { paidAt: "desc" },
+        take: 20,
+      }),
+    ]);
+
+    const preferredSetting =
+      settingRows.find((r) => r.key === "general_settings") ??
+      settingRows.find((r) => r.key === "general");
+    const settingVal =
+      preferredSetting?.value &&
+      typeof preferredSetting.value === "object" &&
+      !Array.isArray(preferredSetting.value)
+        ? (preferredSetting.value as { renewal_reminder_days?: number })
+        : {};
+    const reminderDays = Math.max(1, Number(settingVal.renewal_reminder_days ?? 15));
+
+    for (const biz of businesses) {
+      const endDate = biz.subscriptionEndDate
+        ? biz.subscriptionEndDate.toISOString().slice(0, 10)
+        : "";
+      if (biz.accountStatus === "suspended" || !endDate) continue;
+
+      const planName = biz.subscriptionPlan || "Starter";
+      const daysLeft = differenceInIsoCalendarDays(today, endDate);
+      if (daysLeft >= 0 && daysLeft <= reminderDays) {
+        const whenText =
+          daysLeft === 0 ? "today" : daysLeft === 1 ? "tomorrow" : `in ${daysLeft} days`;
+        candidates.push({
+          recipient_role: "super_admin",
+          business_id: null,
+          event_type: "subscription_expiring_soon" satisfies SuperAdminNotificationType,
+          severity: "warning",
+          title: "Subscription Expiring Soon",
+          message: `${biz.name}'s ${planName} subscription expires ${whenText}.`,
+          action_url: "/super-admin/renewals",
+          entity_type: "business",
+          entity_id: biz.id,
+          dedupe_key: `sub_expiring:${biz.id}:${endDate}`,
+          metadata: { business_id: biz.id, end_date: endDate, days_left: daysLeft },
+        });
+      } else if (daysLeft < 0 || biz.subscriptionStatus === "expired") {
+        candidates.push({
+          recipient_role: "super_admin",
+          business_id: null,
+          event_type: "subscription_expired" satisfies SuperAdminNotificationType,
+          severity: "danger",
+          title: "Subscription Expired",
+          message: `${biz.name}'s ${planName} subscription has expired.`,
+          action_url: "/super-admin/renewals",
+          entity_type: "business",
+          entity_id: biz.id,
+          dedupe_key: `sub_expired:${biz.id}:${endDate}`,
+          metadata: { business_id: biz.id, end_date: endDate },
+        });
+      }
+    }
+
+    for (const pay of failedPayments) {
+      const bizName = pay.business?.name || "Business";
+      const formatted = formatMoneyAmount(Number(pay.amount || 0), "INR");
+      candidates.push({
+        recipient_role: "super_admin",
+        business_id: null,
+        event_type: "platform_alert" satisfies SuperAdminNotificationType,
+        severity: "danger",
+        title: "Failed Subscription Payment",
+        message: `Subscription payment of ${formatted} failed for ${bizName}${pay.invoiceNumber ? ` (${pay.invoiceNumber})` : ""}.`,
+        action_url: "/super-admin/payments",
+        entity_type: "saas_payment",
+        entity_id: pay.id,
+        dedupe_key: `saas_payment_failed:${pay.id}`,
+      });
+    }
+
+    if (businesses.length > 0) {
+      const capMap = await getBusinessesCapacityMap(
+        businesses.map((b) => ({
+          id: b.id,
+          subscription_plan: b.subscriptionPlan,
+          member_limit_override:
+            typeof b.memberLimitOverride === "number" ? b.memberLimitOverride : null,
+        }))
+      );
+      for (const biz of businesses) {
+        const cap = capMap.get(biz.id);
+        if (
+          cap &&
+          !cap.is_unlimited &&
+          cap.member_limit !== null &&
+          cap.member_count !== null &&
+          cap.member_count >= cap.member_limit
+        ) {
+          candidates.push({
+            recipient_role: "super_admin",
+            business_id: null,
+            event_type: "platform_alert" satisfies SuperAdminNotificationType,
+            severity: "warning",
+            title: "Business Reached Member Capacity",
+            message: `${biz.name} has reached 100% member capacity (${cap.member_count}/${cap.member_limit}).`,
+            action_url: `/super-admin/businesses/${biz.id}`,
+            entity_type: "business",
+            entity_id: biz.id,
+            dedupe_key: `biz_capacity_limit:${biz.id}:${cap.member_limit}`,
+          });
+        }
+      }
+    }
+
+    await createNotificationsBatch(candidates);
+    return;
+  }
+
+  const admin = createSupabaseAdminClient();
 
   if (admin) {
     const [{ data: settingsRow }, { data: businesses }, { data: failedPayments }] = await Promise.all([
@@ -1005,6 +1317,107 @@ async function resolveSafeActionUrls(
 ): Promise<AppNotification[]> {
   if (items.length === 0) return items;
 
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) return items;
+
+    if (role === "business_admin" && businessId) {
+      const memberIds = Array.from(
+        new Set(
+          items
+            .filter(
+              (i) =>
+                i.entity_type === "member" &&
+                i.entity_id &&
+                i.action_url.startsWith("/business/members/")
+            )
+            .map((i) => i.entity_id!)
+        )
+      );
+      const leadIds = Array.from(
+        new Set(
+          items
+            .filter((i) => i.entity_type === "lead" && i.entity_id)
+            .map((i) => i.entity_id!)
+        )
+      );
+
+      const [memberRows, leadRows] = await Promise.all([
+        memberIds.length > 0
+          ? prisma.member.findMany({
+              where: { businessId, id: { in: memberIds } },
+              select: { id: true },
+            })
+          : Promise.resolve([]),
+        leadIds.length > 0
+          ? prisma.lead.findMany({
+              where: { businessId, id: { in: leadIds } },
+              select: { id: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const validMemberIds = new Set(memberRows.map((r) => r.id));
+      const validLeadIds = new Set(leadRows.map((r) => r.id));
+
+      return items.map((item) => {
+        if (
+          item.entity_type === "member" &&
+          item.entity_id &&
+          item.action_url.startsWith("/business/members/") &&
+          !validMemberIds.has(item.entity_id)
+        ) {
+          return { ...item, action_url: "/business/members" };
+        }
+        if (
+          item.entity_type === "lead" &&
+          item.entity_id &&
+          item.action_url.startsWith("/business/leads/") &&
+          !validLeadIds.has(item.entity_id)
+        ) {
+          return { ...item, action_url: "/business/leads" };
+        }
+        return item;
+      });
+    }
+
+    if (role === "super_admin") {
+      const bizIds = Array.from(
+        new Set(
+          items
+            .filter(
+              (i) =>
+                i.entity_type === "business" &&
+                i.entity_id &&
+                i.action_url.startsWith("/super-admin/businesses/")
+            )
+            .map((i) => i.entity_id!)
+        )
+      );
+      if (bizIds.length === 0) return items;
+
+      const bizRows = await prisma.business.findMany({
+        where: { id: { in: bizIds } },
+        select: { id: true },
+      });
+      const validBizIds = new Set(bizRows.map((r) => r.id));
+
+      return items.map((item) => {
+        if (
+          item.entity_type === "business" &&
+          item.entity_id &&
+          item.action_url.startsWith("/super-admin/businesses/") &&
+          !validBizIds.has(item.entity_id)
+        ) {
+          return { ...item, action_url: "/super-admin/businesses" };
+        }
+        return item;
+      });
+    }
+
+    return items;
+  }
+
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return items.map((item) => {
@@ -1128,6 +1541,44 @@ export async function listNotifications(
   const offset = Math.max(0, Math.floor(params.offset ?? 0));
   const filter = params.filter === "unread" ? "unread" : "all";
 
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return { notifications: [], unreadCount: 0, totalCount: 0, hasMore: false };
+    }
+
+    const baseWhere: Prisma.NotificationWhereInput = {
+      recipientRole: params.role,
+      ...(params.role === "business_admin" && params.businessId
+        ? { businessId: params.businessId }
+        : { businessId: null }),
+    };
+
+    const listWhere: Prisma.NotificationWhereInput =
+      filter === "unread" ? { ...baseWhere, isRead: false } : baseWhere;
+
+    const [rows, totalCount, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        where: listWhere,
+        orderBy: { createdAt: "desc" },
+        skip: offset,
+        take: limit,
+      }),
+      prisma.notification.count({ where: listWhere }),
+      prisma.notification.count({ where: { ...baseWhere, isRead: false } }),
+    ]);
+
+    const mapped = rows.map(mapPrismaNotificationRow);
+    const safeItems = await resolveSafeActionUrls(params.role, params.businessId, mapped);
+
+    return {
+      notifications: safeItems,
+      unreadCount,
+      totalCount,
+      hasMore: offset + safeItems.length < totalCount,
+    };
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     let listQuery = admin
@@ -1210,6 +1661,36 @@ export async function markNotificationRead(params: {
   }
   const nowIso = new Date().toISOString();
 
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return { ok: false, statusCode: 503, error: "Notification service is unavailable." };
+    }
+
+    const existing = await prisma.notification.findFirst({
+      where: {
+        id: params.notificationId,
+        recipientRole: params.role,
+        ...(params.role === "business_admin" && params.businessId
+          ? { businessId: params.businessId }
+          : { businessId: null }),
+      },
+      select: { id: true, isRead: true },
+    });
+
+    if (!existing) {
+      return { ok: false, statusCode: 404, error: "Notification not found or access denied." };
+    }
+
+    if (!existing.isRead) {
+      await prisma.notification.update({
+        where: { id: existing.id },
+        data: { isRead: true, readAt: new Date(nowIso) },
+      });
+    }
+    return { ok: true };
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin
@@ -1265,6 +1746,25 @@ export async function markAllNotificationsRead(params: {
     return { ok: false, statusCode: 403, error: "Business scope is required." };
   }
   const nowIso = new Date().toISOString();
+
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return { ok: false, statusCode: 503, error: "Notification service is unavailable." };
+    }
+
+    const result = await prisma.notification.updateMany({
+      where: {
+        recipientRole: params.role,
+        isRead: false,
+        ...(params.role === "business_admin" && params.businessId
+          ? { businessId: params.businessId }
+          : { businessId: null }),
+      },
+      data: { isRead: true, readAt: new Date(nowIso) },
+    });
+    return { ok: true, updatedCount: result.count };
+  }
 
   const admin = createSupabaseAdminClient();
   if (admin) {

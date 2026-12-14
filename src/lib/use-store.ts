@@ -8,6 +8,7 @@ import { resolveCurrentMembershipStatus } from "@/lib/membership-grace-period";
 import type {
   ActivityLog,
   BusinessMemberSnapshot,
+  Lead,
   Member,
   MemberCapacitySummary,
   MemberFollowup,
@@ -15,6 +16,7 @@ import type {
   Membership,
   MembershipPause,
   MembershipPlan,
+  MessageTemplate,
 } from "@/types";
 
 type MemberDataMode = "loading" | "database" | "local" | "error";
@@ -74,6 +76,7 @@ async function syncMemberSnapshot(
       plans?: unknown;
       memberFollowups?: unknown;
       logs?: unknown;
+      templates?: unknown;
       capacity?: unknown;
     };
     if (!response.ok) {
@@ -105,6 +108,7 @@ async function syncMemberSnapshot(
       plans: data.plans as MembershipPlan[],
       memberFollowups: data.memberFollowups as MemberFollowup[],
       logs: data.logs as ActivityLog[],
+      templates: Array.isArray(data.templates) ? (data.templates as MessageTemplate[]) : undefined,
       capacity: capacity ?? undefined,
     };
     store.replaceBusinessMemberSnapshot(businessId, snapshot);
@@ -188,15 +192,17 @@ export function useDataStore() {
   }, [businessScope?.businessId]);
 
   useEffect(() => {
+    const scopedBusinessId = businessScope?.businessId;
+    if (!scopedBusinessId) return;
     let active = true;
-    syncMemberSnapshot(currentBusinessId)
+    syncMemberSnapshot(scopedBusinessId)
       .then((res) => {
-        if (active) setMemberSync({ businessId: currentBusinessId, mode: res.mode, error: "", capacity: res.capacity });
+        if (active) setMemberSync({ businessId: scopedBusinessId, mode: res.mode, error: "", capacity: res.capacity });
       })
       .catch((error: unknown) => {
         if (!active) return;
         setMemberSync({
-          businessId: currentBusinessId,
+          businessId: scopedBusinessId,
           mode: "error",
           error: error instanceof Error ? error.message : "Could not load member records.",
           capacity: null,
@@ -205,7 +211,7 @@ export function useDataStore() {
     return () => {
       active = false;
     };
-  }, [currentBusinessId]);
+  }, [businessScope?.businessId]);
 
   const refreshBusinessMemberData = async () => {
     try {
@@ -583,7 +589,24 @@ export function useDataStore() {
     logActivity: (log: Parameters<typeof store.logActivity>[0]) => {
       store.logActivity(log, true);
     },
-    addLead: (params: Parameters<typeof store.addLead>[0]) => store.addLead(params),
+    addLead: async (params: Parameters<typeof store.addLead>[0]) => {
+      if (memberDataMode === "local") {
+        return store.addLead(params);
+      }
+      const response = await fetch("/api/business/public-enquiry/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+      });
+      const data = (await response.json().catch(() => ({}))) as { mode?: unknown; lead?: unknown };
+      if (data.mode === "local") {
+        return store.addLead(params);
+      }
+      if (response.ok && data.lead && typeof data.lead === "object") {
+        store.prependLeadFromServer(data.lead as Lead);
+      }
+      return data.lead as Lead | undefined;
+    },
     updateLeadStatus: (id: string, status: Parameters<typeof store.updateLeadStatus>[1], notes?: string) =>
       store.updateLeadStatus(id, status, notes),
     updateLead: (id: string, updates: Parameters<typeof store.updateLead>[1]) =>
@@ -631,14 +654,60 @@ export function useDataStore() {
     ) => store.applyImportedHistoricalPayments(params),
     updateBusinessSettings: (id: string, updates: Parameters<typeof store.updateBusinessSettings>[1]) =>
       store.updateBusinessSettings(id, updates),
-    addMembershipPlan: (plan: Parameters<typeof store.addMembershipPlan>[0]) =>
-      store.addMembershipPlan(plan),
-    updateMembershipPlan: (id: string, updates: Parameters<typeof store.updateMembershipPlan>[1]) =>
-      store.updateMembershipPlan(id, updates),
+    addMembershipPlan: async (plan: Parameters<typeof store.addMembershipPlan>[0]) => {
+      if (memberDataMode === "local") {
+        store.addMembershipPlan(plan);
+        return;
+      }
+      const data = await requestMemberApi(
+        "/api/business/plans",
+        plan as unknown as Record<string, unknown>,
+        "POST"
+      );
+      if (data.mode === "local") {
+        store.addMembershipPlan(plan);
+        return;
+      }
+      await refreshAfterMemberMutation();
+    },
+    updateMembershipPlan: async (
+      id: string,
+      updates: Parameters<typeof store.updateMembershipPlan>[1]
+    ) => {
+      if (memberDataMode === "local") {
+        store.updateMembershipPlan(id, updates);
+        return;
+      }
+      const data = await requestMemberApi(
+        "/api/business/plans",
+        { id, ...(updates as Record<string, unknown>) },
+        "PATCH"
+      );
+      if (data.mode === "local") {
+        store.updateMembershipPlan(id, updates);
+        return;
+      }
+      await refreshAfterMemberMutation();
+    },
     addSaaSPlan: (plan: Parameters<typeof store.addSaaSPlan>[0]) => store.addSaaSPlan(plan),
     updateSaaSPlan: (id: string, updates: Parameters<typeof store.updateSaaSPlan>[1]) =>
       store.updateSaaSPlan(id, updates),
-    updateTemplate: (id: string, content: string) => store.updateTemplate(id, content),
+    updateTemplate: async (id: string, content: string) => {
+      store.updateTemplate(id, content);
+      if (memberDataMode === "local") return;
+      const target = businessTemplates.find((t) => t.id === id);
+      await requestMemberApi(
+        "/api/business/templates",
+        {
+          id,
+          template_key: target?.template_key,
+          title: target?.title,
+          content,
+        },
+        "PATCH"
+      );
+      await refreshAfterMemberMutation();
+    },
     resetToDefaults: () => store.resetToDefaults(),
     // Super admin actions
     addBusiness: (params: Parameters<typeof store.addBusiness>[0]) => store.addBusiness(params),

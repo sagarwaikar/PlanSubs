@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { mysqlRegenerateAttendanceQrToken } from "@/lib/mysql-attendance-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { updateLocalBusinessAttendanceFeatures } from "@/lib/business-features-server";
 import { allowLocalFallback, noStoreJson, verifySameOriginRequest } from "@/lib/security";
@@ -13,6 +15,17 @@ export async function POST(request: NextRequest) {
   if (auth.response) return auth.response;
   const businessId = auth.context?.businessId;
   if (!businessId) return noStoreJson({ error: "Business context is missing." }, { status: 403 });
+
+  if (isMysqlConfigured()) {
+    const regenerated = await mysqlRegenerateAttendanceQrToken(
+      businessId,
+      auth.context?.fullName || auth.context?.email || "Business Admin"
+    );
+    if (!regenerated.ok) {
+      return noStoreJson({ error: regenerated.error }, { status: 500 });
+    }
+    return noStoreJson({ attendance_qr_token: regenerated.attendance_qr_token });
+  }
 
   const nextToken = `qr_${crypto.randomBytes(16).toString("hex")}`;
   const admin = createSupabaseAdminClient();

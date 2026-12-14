@@ -19,10 +19,12 @@ import {
   Lock,
   Palette,
   MapPin,
+  Sliders,
 } from "lucide-react";
 import type { Business, BusinessCategory, MembershipPlan } from "@/types";
 import { PublicEnquirySettingsCard } from "@/components/settings/public-enquiry-settings-card";
 import { BusinessBrandingPanel } from "@/components/settings/business-branding-panel";
+import { BusinessFeatureManagementPanel } from "@/components/settings/feature-management-ui";
 import { QrAttendancePosterCard } from "@/components/business/qr-attendance-poster-card";
 import { ImportHistoryPanel } from "@/components/imports/import-history-panel";
 import { ExportHistoryPanel } from "@/components/exports/export-history-panel";
@@ -46,7 +48,6 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table";
-import { createClient } from "@/lib/supabase/client";
 import { COMMON_TIMEZONES, DEFAULT_BUSINESS_TIMEZONE } from "@/lib/attendance-utils";
 import { QR_ATTENDANCE_ALLOWED_RADIUS_METRES } from "@/lib/attendance-gps";
 import { processSafeLogoUpload } from "@/lib/brand-themes";
@@ -64,6 +65,7 @@ import type { MembershipPauseSettings } from "@/types";
 const VALID_SETTINGS_TABS = [
   "profile",
   "branding",
+  "features",
   "plans",
   "membership-pause",
   "grace-period",
@@ -96,10 +98,10 @@ export default function BusinessSettingsPage() {
   } = useDataStore();
 
   const validUrlTab =
-    initialTabParam &&
-    (VALID_SETTINGS_TABS as readonly string[]).includes(initialTabParam) &&
-    (initialTabParam !== "grace-period" || currentBusiness?.grace_period_enabled === true)
-      ? initialTabParam
+    initialTabParam && (VALID_SETTINGS_TABS as readonly string[]).includes(initialTabParam)
+      ? initialTabParam === "membership-pause" || initialTabParam === "grace-period"
+        ? "features"
+        : initialTabParam
       : null;
   const [manualTabSelection, setManualTabSelection] = useState<{
     urlParam: string | null;
@@ -191,6 +193,7 @@ export default function BusinessSettingsPage() {
   const [graceSettingsSaving, setGraceSettingsSaving] = useState(false);
   const [graceSettingsSaved, setGraceSettingsSaved] = useState(false);
   const [graceSettingsError, setGraceSettingsError] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
@@ -604,6 +607,10 @@ export default function BusinessSettingsPage() {
   async function changePassword(event: React.FormEvent) {
     event.preventDefault();
     setAccountMessage("");
+    if (!currentPassword) {
+      setAccountMessage("Enter your current password.");
+      return;
+    }
     if (password.length < 8) {
       setAccountMessage("Use a strong password of at least 8 characters.");
       return;
@@ -612,23 +619,34 @@ export default function BusinessSettingsPage() {
       setAccountMessage("Passwords do not match.");
       return;
     }
-    const supabase = createClient();
-    if (!supabase) {
-      setAccountMessage(
-        "Password change requires Supabase Auth. In local demo mode, Super Admin can reset business passwords."
-      );
-      return;
-    }
     setPasswordBusy(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setPasswordBusy(false);
-    if (error) {
-      setAccountMessage(error.message);
-      return;
+    try {
+      const response = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword: password,
+          confirmPassword: passwordConfirm,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!response.ok) {
+        setAccountMessage(payload.error || "Could not update password.");
+        return;
+      }
+      setCurrentPassword("");
+      setPassword("");
+      setPasswordConfirm("");
+      setAccountMessage(payload.message || "Password updated successfully.");
+    } catch {
+      setAccountMessage("Network error while updating password.");
+    } finally {
+      setPasswordBusy(false);
     }
-    setPassword("");
-    setPasswordConfirm("");
-    setAccountMessage("Password updated successfully.");
   }
 
   const openCreatePlan = () => {
@@ -717,11 +735,10 @@ export default function BusinessSettingsPage() {
           <TabsTrigger value="branding">
             <Palette className="w-3.5 h-3.5" /> Business Branding
           </TabsTrigger>
+          <TabsTrigger value="features">
+            <Sliders className="w-3.5 h-3.5" /> Features
+          </TabsTrigger>
           <TabsTrigger value="plans">Membership Plans</TabsTrigger>
-          <TabsTrigger value="membership-pause">Membership Pause</TabsTrigger>
-          {currentBusiness?.grace_period_enabled === true && (
-            <TabsTrigger value="grace-period">Grace Period</TabsTrigger>
-          )}
           <TabsTrigger value="templates">Templates & Public Form</TabsTrigger>
           <TabsTrigger value="account">Account & Logs</TabsTrigger>
         </TabsList>
@@ -1231,192 +1248,32 @@ export default function BusinessSettingsPage() {
             )}
         </TabsContent>
 
-        <TabsContent value="membership-pause" className="space-y-4">
-          <Card className="border-[#EAE5EF] bg-white">
-            <CardHeader className="p-5 pb-3">
-              <CardTitle className="text-base font-bold text-[#18121F]">
-                Membership Pause
-              </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
-                Pause an active membership temporarily. The expiry date is extended by the actual paused days when staff resume it.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-5 pt-2">
-              {currentBusiness?.membership_pause_enabled !== true ? (
-                <div className="rounded-xl bg-[#FAFAFC] p-4 text-sm text-[#716879]">
-                  Membership Pause is not available for this business. Contact your platform administrator.
-                </div>
-              ) : (
-                <form onSubmit={handleSavePauseSettings} className="space-y-5">
-                  <label className="flex items-start gap-3 rounded-xl bg-[#FAFAFC] p-4 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={pauseSettings.enabled}
-                      onChange={(event) =>
-                        setPauseSettings((current) => ({
-                          ...current,
-                          enabled: event.target.checked,
-                        }))
-                      }
-                      className="mt-0.5 h-4 w-4 accent-[#581C87]"
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold text-[#18121F]">
-                        Enable membership pauses for this business
-                      </span>
-                      <span className="mt-0.5 block text-xs text-[#716879]">
-                        Staff can pause and resume memberships from a member profile.
-                      </span>
-                    </span>
-                  </label>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-[#18121F]">
-                        Maximum days per pause
-                      </label>
-                      <Input
-                        type="number"
-                        min={1}
-                        required
-                        value={pauseSettings.max_days_per_pause}
-                        onChange={(event) =>
-                          setPauseSettings((current) => ({
-                            ...current,
-                            max_days_per_pause: Number(event.target.value),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-[#18121F]">
-                        Maximum total paused days
-                      </label>
-                      <Input
-                        type="number"
-                        min={pauseSettings.max_days_per_pause}
-                        required
-                        value={pauseSettings.max_total_days_per_membership}
-                        onChange={(event) =>
-                          setPauseSettings((current) => ({
-                            ...current,
-                            max_total_days_per_membership: Number(event.target.value),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-[#18121F]">
-                        Maximum pauses per membership
-                      </label>
-                      <Input
-                        type="number"
-                        min={1}
-                        required
-                        value={pauseSettings.max_pauses_per_membership}
-                        onChange={(event) =>
-                          setPauseSettings((current) => ({
-                            ...current,
-                            max_pauses_per_membership: Number(event.target.value),
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-
-                  <label className="flex items-center gap-3 text-xs font-medium text-[#342A3E]">
-                    <input
-                      type="checkbox"
-                      checked={pauseSettings.reason_required}
-                      onChange={(event) =>
-                        setPauseSettings((current) => ({
-                          ...current,
-                          reason_required: event.target.checked,
-                        }))
-                      }
-                      className="h-4 w-4 accent-[#581C87]"
-                    />
-                    Require staff to enter a reason
-                  </label>
-
-                  <p className="text-[11px] text-[#716879]">
-                    Staff can pause a membership within the limits configured here. Resume dates must be valid calendar dates.
-                    Member self-service and approval requests are not included.
-                  </p>
-                  {pauseSettingsError && (
-                    <p role="alert" className="text-xs text-rose-700">
-                      {pauseSettingsError}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-3">
-                    <Button type="submit" size="sm" disabled={pauseSettingsSaving}>
-                      {pauseSettingsSaving ? "Saving…" : "Save Pause Settings"}
-                    </Button>
-                    {pauseSettingsSaved && (
-                      <span role="status" className="text-xs font-semibold text-emerald-700">
-                        Settings saved
-                      </span>
-                    )}
-                  </div>
-                </form>
-              )}
-            </CardContent>
-          </Card>
+        {/* ============================================================== */}
+        {/* CENTRALIZED BUSINESS FEATURE MANAGEMENT TAB */}
+        {/* ============================================================== */}
+        <TabsContent value="features" className="space-y-6">
+          <BusinessFeatureManagementPanel
+            currentBusiness={currentBusiness}
+            pauseSettings={pauseSettings}
+            setPauseSettings={setPauseSettings}
+            handleSavePauseSettings={handleSavePauseSettings}
+            pauseSettingsSaving={pauseSettingsSaving}
+            pauseSettingsSaved={pauseSettingsSaved}
+            pauseSettingsError={pauseSettingsError}
+            gracePeriodDays={gracePeriodDays}
+            setGracePeriodDays={setGracePeriodDays}
+            handleSaveGraceSettings={handleSaveGraceSettings}
+            graceSettingsSaving={graceSettingsSaving}
+            graceSettingsSaved={graceSettingsSaved}
+            graceSettingsError={graceSettingsError}
+            onOpenLocationSettings={() =>
+              setManualTabSelection({ urlParam: initialTabParam, tab: "profile" })
+            }
+            onOpenPublicFormSettings={() =>
+              setManualTabSelection({ urlParam: initialTabParam, tab: "templates" })
+            }
+          />
         </TabsContent>
-
-        {currentBusiness?.grace_period_enabled === true && (
-          <TabsContent value="grace-period" className="space-y-4">
-            <Card className="border-[#EAE5EF] bg-white">
-              <CardHeader className="p-5 pb-3">
-                <CardTitle className="text-base font-bold text-[#18121F]">
-                  Grace Period
-                </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
-                  Set the renewal window for membership cycles created after this feature was enabled. The original expiry date is never changed.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="p-5 pt-2">
-                <form onSubmit={handleSaveGraceSettings} className="max-w-md space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#18121F]" htmlFor="grace-period-days">
-                      Grace Period duration (calendar days)
-                    </label>
-                    <Input
-                      id="grace-period-days"
-                      type="number"
-                      min={1}
-                      max={90}
-                      step={1}
-                      required
-                      value={gracePeriodDays}
-                      onChange={(event) => setGracePeriodDays(Number(event.target.value))}
-                    />
-                    <p className="text-[11px] text-[#716879]">
-                      Choose a value from 1 to 90 days. This applies only to new membership cycles.
-                    </p>
-                  </div>
-                  {graceSettingsError && (
-                    <p role="alert" className="text-xs font-medium text-rose-700">
-                      {graceSettingsError}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-3">
-                    <Button type="submit" size="sm" disabled={graceSettingsSaving}>
-                      <Save className="w-3.5 h-3.5" />
-                      {graceSettingsSaving ? "Saving..." : "Save Grace Period"}
-                    </Button>
-                    {graceSettingsSaved && (
-                      <span role="status" className="text-xs font-semibold text-emerald-700">
-                        <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />
-                        Saved
-                      </span>
-                    )}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        )}
 
         {/* ============================================================== */}
         {/* TAB 2: BUSINESS BRANDING STUDIO */}
@@ -1663,6 +1520,16 @@ export default function BusinessSettingsPage() {
                   </span>
                 </div>
                 <form onSubmit={changePassword} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="space-y-1 text-xs font-semibold text-[#18121F] sm:col-span-2">
+                    Current password
+                    <Input
+                      required
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                    />
+                  </label>
                   <label className="space-y-1 text-xs font-semibold text-[#18121F]">
                     New password
                     <Input

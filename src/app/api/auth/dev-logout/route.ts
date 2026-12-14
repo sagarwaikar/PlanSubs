@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_SESSION_COOKIE, DEV_AUTH_COOKIE, isDevAuthEnabled } from "@/lib/dev-auth";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { noStoreJson, verifySameOriginRequest } from "@/lib/security";
 
 export async function POST(request: NextRequest) {
@@ -12,15 +11,6 @@ export async function POST(request: NextRequest) {
       { error: "Development logout is disabled in production." },
       { status: 404 }
     );
-  }
-
-  const supabase = await createServerSupabaseClient();
-  if (supabase) {
-    try {
-      await supabase.auth.signOut();
-    } catch {
-      // Ignore
-    }
   }
 
   const isProd = process.env.NODE_ENV === "production";

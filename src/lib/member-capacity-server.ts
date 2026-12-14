@@ -3,6 +3,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import { allowLocalFallback } from "@/lib/security";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   buildMemberCapacitySummary,
@@ -239,6 +240,24 @@ export async function getBusinessMemberCountsMap(
   const counts = new Map<string, number>();
   if (uniqueIds.length === 0) return counts;
 
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) return counts;
+    const rows = await prisma.member.groupBy({
+      by: ["businessId"],
+      where: {
+        businessId: { in: uniqueIds },
+        lifecycleStatus: { not: "archived" },
+      },
+      _count: { _all: true },
+    });
+    for (const id of uniqueIds) counts.set(id, 0);
+    for (const row of rows) {
+      counts.set(row.businessId, Math.max(0, Number(row._count._all || 0)));
+    }
+    return counts;
+  }
+
   const admin = createSupabaseAdminClient();
   if (!admin) {
     if (!allowLocalFallback()) return counts;
@@ -287,6 +306,58 @@ export interface CapacityBusinessInput {
   member_limit_override?: number | null;
 }
 
+function resolveCapacityMapFromRows(params: {
+  businesses: CapacityBusinessInput[];
+  countsMap: Map<string, number>;
+  plans: Array<{ id: string; name: string; max_members: number | null; is_active?: boolean }>;
+  subscriptions: Array<{ business_id: string; saas_plan_id: string; status?: string }>;
+}): Map<string, MemberCapacitySummary> {
+  const map = new Map<string, MemberCapacitySummary>();
+  const planById = new Map<string, { max_members: number | null }>();
+  const planByName = new Map<string, { max_members: number | null }>();
+  for (const p of params.plans) {
+    const normalized = { max_members: normalizePlanMaxMembers(p.max_members) };
+    planById.set(String(p.id), normalized);
+    const key = String(p.name || "").trim().toLowerCase();
+    if (key && (!planByName.has(key) || p.is_active !== false)) {
+      planByName.set(key, normalized);
+    }
+  }
+
+  // Prefer non-renewed subscription, falling back to latest subscription row
+  const activeSubByBiz = new Map<string, { saas_plan_id: string }>();
+  const latestSubByBiz = new Map<string, { saas_plan_id: string }>();
+  for (const row of params.subscriptions) {
+    const bizId = String(row.business_id);
+    if (!latestSubByBiz.has(bizId)) {
+      latestSubByBiz.set(bizId, { saas_plan_id: String(row.saas_plan_id) });
+    }
+    if (row.status !== "renewed" && !activeSubByBiz.has(bizId)) {
+      activeSubByBiz.set(bizId, { saas_plan_id: String(row.saas_plan_id) });
+    }
+  }
+
+  for (const b of params.businesses) {
+    const count = params.countsMap.has(b.id) ? (params.countsMap.get(b.id) ?? 0) : null;
+    const sub = activeSubByBiz.get(b.id) ?? latestSubByBiz.get(b.id);
+    const planFromSub = sub ? planById.get(sub.saas_plan_id) : undefined;
+    const planByNameKey = String(b.subscription_plan || "").trim().toLowerCase();
+    const matchedPlan =
+      (planByNameKey ? planByName.get(planByNameKey) : undefined) ?? planFromSub;
+
+    map.set(
+      b.id,
+      buildMemberCapacitySummary({
+        memberCount: count,
+        overrideLimit: parsePositiveCapacityInt(b.member_limit_override),
+        planMaxMembers: matchedPlan ? matchedPlan.max_members : null,
+        unavailable: count === null,
+      })
+    );
+  }
+  return map;
+}
+
 /**
  * Single source of truth for resolving member count & effective capacity across
  * Super Admin Businesses list, Business Details, Add/Edit Business,
@@ -299,6 +370,45 @@ export async function getBusinessesCapacityMap(
   if (businesses.length === 0) return map;
 
   const ids = businesses.map((b) => b.id);
+
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      for (const b of businesses) {
+        map.set(b.id, buildMemberCapacitySummary({ memberCount: null, unavailable: true }));
+      }
+      return map;
+    }
+
+    const [countsMap, subs, plans] = await Promise.all([
+      getBusinessMemberCountsMap(ids),
+      prisma.saasSubscription.findMany({
+        where: { businessId: { in: ids } },
+        select: { businessId: true, saasPlanId: true, status: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.saasPlan.findMany({
+        select: { id: true, name: true, maxMembers: true, isActive: true },
+      }),
+    ]);
+
+    return resolveCapacityMapFromRows({
+      businesses,
+      countsMap,
+      plans: plans.map((p) => ({
+        id: p.id,
+        name: p.name,
+        max_members: p.maxMembers,
+        is_active: p.isActive,
+      })),
+      subscriptions: subs.map((s) => ({
+        business_id: s.businessId,
+        saas_plan_id: s.saasPlanId,
+        status: s.status,
+      })),
+    });
+  }
+
   const admin = createSupabaseAdminClient();
 
   if (!admin) {
@@ -344,60 +454,21 @@ export async function getBusinessesCapacityMap(
     admin.from("saas_plans").select("id,name,max_members,is_active"),
   ]);
 
-  const plans = (plansResult.data ?? []) as Array<{
-    id: string;
-    name: string;
-    max_members: number | null;
-    is_active?: boolean;
-  }>;
-  const planById = new Map<string, { max_members: number | null }>();
-  const planByName = new Map<string, { max_members: number | null }>();
-  for (const p of plans) {
-    const normalized = { max_members: normalizePlanMaxMembers(p.max_members) };
-    planById.set(String(p.id), normalized);
-    const key = String(p.name || "").trim().toLowerCase();
-    if (key && (!planByName.has(key) || p.is_active !== false)) {
-      planByName.set(key, normalized);
-    }
-  }
-
-  // Prefer non-renewed subscription, falling back to latest subscription row
-  const activeSubByBiz = new Map<string, { saas_plan_id: string }>();
-  const latestSubByBiz = new Map<string, { saas_plan_id: string }>();
-  for (const row of (subsResult.data ?? []) as Array<{
-    business_id: string;
-    saas_plan_id: string;
-    status?: string;
-  }>) {
-    const bizId = String(row.business_id);
-    if (!latestSubByBiz.has(bizId)) {
-      latestSubByBiz.set(bizId, { saas_plan_id: String(row.saas_plan_id) });
-    }
-    if (row.status !== "renewed" && !activeSubByBiz.has(bizId)) {
-      activeSubByBiz.set(bizId, { saas_plan_id: String(row.saas_plan_id) });
-    }
-  }
-
-  for (const b of businesses) {
-    const count = countsMap.has(b.id) ? (countsMap.get(b.id) ?? 0) : null;
-    const sub = activeSubByBiz.get(b.id) ?? latestSubByBiz.get(b.id);
-    const planFromSub = sub ? planById.get(sub.saas_plan_id) : undefined;
-    const planByNameKey = String(b.subscription_plan || "").trim().toLowerCase();
-    const matchedPlan =
-      (planByNameKey ? planByName.get(planByNameKey) : undefined) ?? planFromSub;
-
-    map.set(
-      b.id,
-      buildMemberCapacitySummary({
-        memberCount: count,
-        overrideLimit: parsePositiveCapacityInt(b.member_limit_override),
-        planMaxMembers: matchedPlan ? matchedPlan.max_members : null,
-        unavailable: count === null,
-      })
-    );
-  }
-
-  return map;
+  return resolveCapacityMapFromRows({
+    businesses,
+    countsMap,
+    plans: (plansResult.data ?? []) as Array<{
+      id: string;
+      name: string;
+      max_members: number | null;
+      is_active?: boolean;
+    }>,
+    subscriptions: (subsResult.data ?? []) as Array<{
+      business_id: string;
+      saas_plan_id: string;
+      status?: string;
+    }>,
+  });
 }
 
 export async function getSingleBusinessCapacitySummary(
@@ -407,34 +478,50 @@ export async function getSingleBusinessCapacitySummary(
     member_limit_override?: number | null;
   }
 ): Promise<MemberCapacitySummary> {
-  const admin = createSupabaseAdminClient();
   let planName = hint?.subscription_plan ?? null;
   let overrideLimit = hint?.member_limit_override;
 
-  if (admin && (planName === null || overrideLimit === undefined)) {
-    const { data, error } = await admin
-      .from("businesses")
-      .select("id,subscription_plan,member_limit_override")
-      .eq("id", businessId)
-      .maybeSingle();
-
-    if (error) {
-      // If column member_limit_override doesn't exist yet (pre-migration), retry without it
-      const retry = await admin
+  if (isMysqlConfigured() && (planName === null || overrideLimit === undefined)) {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return buildMemberCapacitySummary({ memberCount: null, unavailable: true });
+    }
+    const row = await prisma.business.findUnique({
+      where: { id: businessId },
+      select: { id: true, subscriptionPlan: true, memberLimitOverride: true },
+    });
+    if (!row) {
+      return buildMemberCapacitySummary({ memberCount: null, unavailable: true });
+    }
+    planName = row.subscriptionPlan;
+    overrideLimit = parsePositiveCapacityInt(row.memberLimitOverride);
+  } else {
+    const admin = createSupabaseAdminClient();
+    if (admin && (planName === null || overrideLimit === undefined)) {
+      const { data, error } = await admin
         .from("businesses")
-        .select("id,subscription_plan")
+        .select("id,subscription_plan,member_limit_override")
         .eq("id", businessId)
         .maybeSingle();
-      if (retry.error || !retry.data) {
+
+      if (error) {
+        // If column member_limit_override doesn't exist yet (pre-migration), retry without it
+        const retry = await admin
+          .from("businesses")
+          .select("id,subscription_plan")
+          .eq("id", businessId)
+          .maybeSingle();
+        if (retry.error || !retry.data) {
+          return buildMemberCapacitySummary({ memberCount: null, unavailable: true });
+        }
+        planName = retry.data.subscription_plan;
+        overrideLimit = null;
+      } else if (!data) {
         return buildMemberCapacitySummary({ memberCount: null, unavailable: true });
+      } else {
+        planName = data.subscription_plan;
+        overrideLimit = parsePositiveCapacityInt(data.member_limit_override);
       }
-      planName = retry.data.subscription_plan;
-      overrideLimit = null;
-    } else if (!data) {
-      return buildMemberCapacitySummary({ memberCount: null, unavailable: true });
-    } else {
-      planName = data.subscription_plan;
-      overrideLimit = parsePositiveCapacityInt(data.member_limit_override);
     }
   }
 

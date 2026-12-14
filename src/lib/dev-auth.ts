@@ -289,6 +289,9 @@ export function deserializeSession(token: string): SessionData | null {
  * and disabled by default in production unless explicitly opted in without Supabase.
  */
 export function isDevAuthEnabled(): boolean {
+  if (Boolean(process.env.DATABASE_URL?.trim() && /^mysqls?:\/\//i.test(process.env.DATABASE_URL.trim()))) {
+    return false;
+  }
   if (process.env.NODE_ENV === "production") {
     // Never allow dev/demo auth in production when Supabase is configured
     if (isSupabaseConfigured()) return false;

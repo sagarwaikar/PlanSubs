@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { mysqlGetBusinessProfile, mysqlUpdateBusinessProfile } from "@/lib/mysql-business-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { syncBusinessBrandingToLocalPublicEnquiry } from "@/lib/public-enquiry-server";
 import {
@@ -40,6 +42,14 @@ function normalizeBusinessLocationFields<T extends Record<string, unknown>>(busi
 export async function GET() {
   const auth = await requireApiRole("business_admin");
   if (auth.response) return auth.response;
+
+  if (isMysqlConfigured() && auth.context?.businessId) {
+    const business = await mysqlGetBusinessProfile(auth.context.businessId);
+    if (!business) {
+      return noStoreJson({ error: "Business profile could not be loaded." }, { status: 404 });
+    }
+    return noStoreJson({ business });
+  }
 
   const admin = createSupabaseAdminClient();
   if (admin && auth.context?.businessId) {
@@ -260,6 +270,19 @@ export async function PATCH(request: NextRequest) {
 
   if (!Object.keys(businessUpdate).length) {
     return noStoreJson({ error: "No permitted profile changes were supplied." }, { status: 400 });
+  }
+
+  if (isMysqlConfigured() && auth.context?.businessId) {
+    const result = await mysqlUpdateBusinessProfile({
+      businessId: auth.context.businessId,
+      actorUserId: auth.context.userId,
+      actorName: auth.context.fullName || auth.context.email || "Business Admin",
+      businessUpdate,
+    });
+    if (!result.ok) {
+      return noStoreJson({ error: result.error }, { status: result.statusCode });
+    }
+    return noStoreJson({ business: result.business });
   }
 
   const admin = createSupabaseAdminClient();

@@ -1,6 +1,11 @@
 import { NextRequest } from "next/server";
 import crypto from "node:crypto";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlCreateBusinessMember,
+  mysqlGetBusinessMembersSnapshot,
+} from "@/lib/mysql-business-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { validateDateOfBirth } from "@/lib/member-validation";
 import {
@@ -49,6 +54,14 @@ export async function GET() {
     subscription_plan: auth.context?.business?.current_plan_name ?? null,
     member_limit_override: auth.context?.business?.member_limit_override ?? null,
   };
+
+  if (isMysqlConfigured()) {
+    const snapshot = await mysqlGetBusinessMembersSnapshot(businessId, auth.context?.business);
+    if (!snapshot) {
+      return noStoreJson({ error: "Could not load member records." }, { status: 500 });
+    }
+    return noStoreJson(snapshot);
+  }
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
@@ -353,6 +366,63 @@ export async function POST(request: NextRequest) {
     subscription_plan: auth.context?.business?.current_plan_name ?? null,
     member_limit_override: auth.context?.business?.member_limit_override ?? null,
   };
+
+  if (isMysqlConfigured()) {
+    const planId =
+      typeof body.planId === "string"
+        ? body.planId
+        : typeof body.plan_id === "string"
+          ? body.plan_id
+          : "";
+    if (!planId) return noStoreJson({ error: "Select a membership plan." }, { status: 400 });
+
+    const created = await mysqlCreateBusinessMember({
+      businessId,
+      actorName: auth.context?.fullName || auth.context?.email || "Business Admin",
+      business: auth.context?.business,
+      fullName,
+      phone,
+      email: rawEmail || null,
+      gender:
+        body.gender === "male" || body.gender === "female" || body.gender === "other"
+          ? body.gender
+          : null,
+      dateOfBirth: dobCheck.value || null,
+      bloodGroup,
+      address,
+      city,
+      emergencyContactName,
+      emergencyContactPhone,
+      notes,
+      planId,
+      discount: discountInput,
+      paidInput,
+      paymentMode,
+      timezone,
+    });
+
+    if (!created.ok) {
+      return noStoreJson(
+        {
+          error: created.error,
+          ...("code" in created && created.code ? { code: created.code } : {}),
+          ...("capacity" in created && created.capacity ? { capacity: created.capacity } : {}),
+        },
+        { status: created.statusCode }
+      );
+    }
+
+    return noStoreJson(
+      {
+        ok: true,
+        mode: "database",
+        memberId: created.memberId,
+        membershipId: created.membershipId,
+        capacity: created.capacity,
+      },
+      { status: 201 }
+    );
+  }
 
   return withBusinessCapacityLock(businessId, async () => {
     const capacityBefore = await getSingleBusinessCapacitySummary(businessId, capacityHint);

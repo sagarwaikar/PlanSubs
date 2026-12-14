@@ -306,6 +306,7 @@ export interface BusinessMemberSnapshot {
   plans: MembershipPlan[];
   memberFollowups: MemberFollowup[];
   logs: ActivityLog[];
+  templates?: MessageTemplate[];
   capacity?: MemberCapacitySummary;
 }
 
@@ -382,6 +383,15 @@ export interface SaaSPayment {
   invoice_number: string;
 }
 
+export interface PlatformGlobalFeatures {
+  attendance_enabled: boolean;
+  qr_attendance_enabled: boolean;
+  manual_attendance_enabled: boolean;
+  membership_pause_enabled: boolean;
+  grace_period_enabled: boolean;
+  leads_management_enabled: boolean;
+}
+
 export interface PlatformSettings {
   platform_name: string;
   support_email: string;
@@ -395,6 +405,7 @@ export interface PlatformSettings {
   super_admin_email: string;
   enforce_strong_passwords: boolean;
   session_timeout_days: number;
+  global_features?: PlatformGlobalFeatures;
 }
 
 // -------------------------------------------------------------

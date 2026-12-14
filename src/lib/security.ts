@@ -23,13 +23,18 @@ export function isSupabaseAdminConfigured(): boolean {
   );
 }
 
+export function isMysqlDatabaseConfigured(): boolean {
+  const raw = process.env.DATABASE_URL?.trim();
+  return Boolean(raw && /^mysqls?:\/\//i.test(raw));
+}
+
 /**
  * Local filesystem JSON fallback (.waikora-local-data) is ONLY permitted when
- * Supabase is NOT configured AND we are outside production (or explicitly opted in
- * for dev/demo evaluation). Never fall back silently when Supabase IS configured.
+ * neither MySQL nor Supabase is configured AND we are outside production (or explicitly opted in
+ * for dev/demo evaluation). Never fall back silently when MySQL or Supabase IS configured.
  */
 export function allowLocalFallback(): boolean {
-  if (isSupabaseConfigured() || isSupabaseAdminConfigured()) {
+  if (isMysqlDatabaseConfigured() || isSupabaseConfigured() || isSupabaseAdminConfigured()) {
     return false;
   }
   if (process.env.WAIKORA_ENABLE_DEMO_AUTH === "true") return true;

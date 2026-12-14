@@ -4,6 +4,26 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { allowLocalFallback, escapeIlikePattern, validateSafeImageUrl } from "@/lib/security";
+import { isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlArchiveAdminBusiness,
+  mysqlCreateAdminBusiness,
+  mysqlGetAdminBusinessDetails,
+  mysqlGetAdminPlatformSettings,
+  mysqlListAdminActivityLogs,
+  mysqlListAdminBusinesses,
+  mysqlListAdminPayments,
+  mysqlListAdminSaasPlans,
+  mysqlListAdminSubscriptions,
+  mysqlProcessAdminRenewal,
+  mysqlRecordAdminPayment,
+  mysqlResetAdminBusinessPassword,
+  mysqlRestoreAdminBusiness,
+  mysqlSaveAdminSaasPlan,
+  mysqlUpdateAdminBusiness,
+  mysqlUpdateAdminPaymentStatus,
+  mysqlUpdateAdminPlatformSettings,
+} from "@/lib/mysql-admin-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { DEMO_BUSINESSES } from "@/lib/dev-auth";
 import {
@@ -546,6 +566,9 @@ export function getLocalAdminBusinessById(businessId: string): AdminBusinessReco
 export async function listAdminBusinesses(
   filterBusinessId?: string
 ): Promise<AdminBusinessRecord[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminBusinesses(filterBusinessId);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin.from("businesses").select("*");
@@ -731,6 +754,9 @@ export async function listAdminBusinesses(
 }
 
 export async function getAdminBusinessDetails(businessId: string) {
+  if (isMysqlConfigured()) {
+    return mysqlGetAdminBusinessDetails(businessId);
+  }
   const businesses = await listAdminBusinesses(businessId);
   const business = businesses[0] || null;
   if (!business) return null;
@@ -793,6 +819,9 @@ export async function createAdminBusiness(params: {
   | { ok: true; business: AdminBusinessRecord }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlCreateAdminBusiness(params);
+  }
   const name = params.name.trim();
   const ownerName = params.ownerName.trim();
   const mobileValidation = validateIndianMobile10(params.phone || "");
@@ -1155,6 +1184,9 @@ export async function updateAdminBusiness(params: {
   | { ok: true; business: AdminBusinessRecord }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlUpdateAdminBusiness(params);
+  }
   const { businessId, actorName, updates } = params;
   const dbUpdate: Record<string, string | number | boolean | null> = {};
   const changedLabels: string[] = [];
@@ -1457,6 +1489,9 @@ export async function archiveAdminBusiness(params: {
   actorUserId?: string | null;
   reason: string;
 }): Promise<{ ok: true; business: AdminBusinessRecord } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlArchiveAdminBusiness(params);
+  }
   const reason = params.reason.trim().slice(0, 1000);
   if (!reason) return { ok: false, statusCode: 400, error: "A deletion reason is required." };
 
@@ -1545,6 +1580,9 @@ export async function restoreAdminBusiness(params: {
   actorName: string;
   actorUserId?: string | null;
 }): Promise<{ ok: true; business: AdminBusinessRecord } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlRestoreAdminBusiness(params);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data: business, error: readError } = await admin
@@ -1621,6 +1659,9 @@ export async function resetAdminBusinessPassword(params: {
   password: string;
   actorName: string;
 }): Promise<{ ok: true; message: string } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlResetAdminBusinessPassword(params);
+  }
   const { businessId, password, actorName } = params;
   if (password.length < 8) {
     return { ok: false, statusCode: 400, error: "New password must be at least 8 characters." };
@@ -1700,6 +1741,9 @@ export async function resetAdminBusinessPassword(params: {
 // 5. SAAS PAYMENTS (Strictly isolated from member_payments)
 // ---------------------------------------------------------------------------
 export async function listAdminPayments(businessId?: string): Promise<SaaSPayment[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminPayments(businessId);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin
@@ -1748,6 +1792,9 @@ export async function recordAdminPayment(params: {
   extendDays?: number;
   actorName: string;
 }): Promise<{ ok: true; payment: SaaSPayment } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlRecordAdminPayment(params);
+  }
   if (!params.businessId || params.amount <= 0) {
     return { ok: false, statusCode: 400, error: "Select a valid business and positive amount." };
   }
@@ -1921,6 +1968,9 @@ export async function updateAdminPaymentStatus(params: {
   status: SaaSPayment["status"];
   actorName: string;
 }): Promise<{ ok: true; payment: SaaSPayment } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlUpdateAdminPaymentStatus(params);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -2005,6 +2055,9 @@ export async function updateAdminPaymentStatus(params: {
 // 6. SAAS SUBSCRIPTIONS & NON-DESTRUCTIVE RENEWALS
 // ---------------------------------------------------------------------------
 export async function listAdminSubscriptions(businessId?: string): Promise<SaaSSubscription[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminSubscriptions(businessId);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin
@@ -2061,6 +2114,9 @@ export async function processAdminRenewal(params: {
   | { ok: true; subscription: SaaSSubscription; payment: SaaSPayment | null }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlProcessAdminRenewal(params);
+  }
   if (
     !params.businessId ||
     !/^\d{4}-\d{2}-\d{2}$/.test(params.startDate) ||
@@ -2319,6 +2375,9 @@ export async function processAdminRenewal(params: {
 // 7. SAAS PLANS & PLATFORM SETTINGS
 // ---------------------------------------------------------------------------
 export async function listAdminSaasPlans(): Promise<SaaSPlan[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminSaasPlans();
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -2360,6 +2419,9 @@ export async function saveAdminSaasPlan(params: {
   features: string[];
   actorName: string;
 }): Promise<{ ok: true; plan: SaaSPlan } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlSaveAdminSaasPlan(params);
+  }
   if (!params.name.trim() || params.price <= 0 || params.features.length === 0) {
     return {
       ok: false,
@@ -2464,6 +2526,9 @@ export async function saveAdminSaasPlan(params: {
 }
 
 export async function getAdminPlatformSettings(): Promise<PlatformSettings> {
+  if (isMysqlConfigured()) {
+    return mysqlGetAdminPlatformSettings();
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -2487,6 +2552,9 @@ export async function updateAdminPlatformSettings(
   updates: Partial<PlatformSettings>,
   actorName: string
 ): Promise<PlatformSettings> {
+  if (isMysqlConfigured()) {
+    return mysqlUpdateAdminPlatformSettings(updates, actorName);
+  }
   const current = await getAdminPlatformSettings();
   const next: PlatformSettings = {
     ...current,
@@ -2536,6 +2604,9 @@ export async function listAdminActivityLogs(
   businessId?: string,
   limit = 50
 ): Promise<ActivityLog[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminActivityLogs(businessId, limit);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin

@@ -26,13 +26,14 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { createClient } from "@/lib/supabase/client";
 import { ExportHistoryPanel } from "@/components/exports/export-history-panel";
+import { SuperAdminGlobalFeaturesPanel } from "@/components/settings/feature-management-ui";
 import type { ActivityLog, PlatformSettings, SaaSBillingCycle, SaaSPlan } from "@/types";
 
 interface SecurityInfo {
   demoAuthEnabled: boolean;
   signedSessionCookies: boolean;
+  mysqlConfigured?: boolean;
   supabaseConfigured: boolean;
 }
 
@@ -76,7 +77,7 @@ export default function SuperAdminSettingsPage() {
   });
 
   // Super Admin password change
-  const [pwForm, setPwForm] = useState({ newPassword: "", confirmPassword: "" });
+  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [pwBusy, setPwBusy] = useState(false);
 
   const applySettingsPayload = useCallback(
@@ -247,6 +248,10 @@ export default function SuperAdminSettingsPage() {
 
   const handleUpdateSuperAdminPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!pwForm.currentPassword) {
+      showToast("error", "Current password is required.");
+      return;
+    }
     if (pwForm.newPassword.length < 8) {
       showToast("error", "Password must be at least 8 characters.");
       return;
@@ -256,24 +261,29 @@ export default function SuperAdminSettingsPage() {
       return;
     }
 
-    const supabase = createClient();
-    if (!supabase) {
-      showToast(
-        "error",
-        "In local demo mode, update WAIKORA_DEV_ADMIN_PASSWORD in .env.local to change the Super Admin password."
-      );
-      return;
-    }
-
     setPwBusy(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: pwForm.newPassword });
-      if (error) {
-        showToast("error", error.message);
+      const response = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: pwForm.currentPassword,
+          newPassword: pwForm.newPassword,
+          confirmPassword: pwForm.confirmPassword,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!response.ok) {
+        showToast("error", payload.error || "Could not update password.");
         return;
       }
-      setPwForm({ newPassword: "", confirmPassword: "" });
-      showToast("success", "Super Admin password updated.");
+      setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      showToast("success", payload.message || "Super Admin password updated.");
+    } catch {
+      showToast("error", "Network error while updating password.");
     } finally {
       setPwBusy(false);
     }
@@ -547,6 +557,11 @@ export default function SuperAdminSettingsPage() {
                   </p>
                 </div>
 
+                <SuperAdminGlobalFeaturesPanel
+                  features={settings.global_features}
+                  onChange={(next) => setSettings({ ...settings, global_features: next })}
+                />
+
                 <div className="flex justify-end">
                   <Button
                     type="submit"
@@ -616,6 +631,16 @@ export default function SuperAdminSettingsPage() {
             <CardContent className="p-5 pt-2">
               <form onSubmit={handleUpdateSuperAdminPassword} className="space-y-4">
                 <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#18121F]">Current Password</label>
+                  <Input
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={pwForm.currentPassword}
+                    onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
                   <label className="text-xs font-semibold text-[#18121F]">New Password</label>
                   <Input
                     type="password"
@@ -676,9 +701,11 @@ export default function SuperAdminSettingsPage() {
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5">
                   <div className="font-semibold text-[#18121F]">Database Backend</div>
                   <div className="text-[#716879] mt-0.5">
-                    {security?.supabaseConfigured
-                      ? "Supabase PostgreSQL connected"
-                      : "Local JSON persistence (.waikora-local-data)"}
+                    {security?.mysqlConfigured
+                      ? "MySQL (Prisma ORM) connected"
+                      : security?.supabaseConfigured
+                        ? "Supabase PostgreSQL connected"
+                        : "Local JSON persistence (.waikora-local-data)"}
                   </div>
                 </div>
               </div>

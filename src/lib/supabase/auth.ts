@@ -2,7 +2,6 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getActiveSession, DEMO_BUSINESSES } from "@/lib/dev-auth";
 import { getLocalBusinessAttendanceFeatures } from "@/lib/business-features-server";
 import { getLocalBusinessBranding } from "@/lib/business-branding-server";
@@ -10,13 +9,9 @@ import { sanitizeBrandTheme } from "@/lib/brand-themes";
 import { getLocalAdminBusinessById } from "@/lib/admin-server";
 import { parsePositiveCapacityInt } from "@/lib/member-capacity";
 import { getSingleBusinessCapacitySummary } from "@/lib/member-capacity-server";
+import { isMysqlConfigured } from "@/lib/db";
+import { getMysqlAuthContext } from "@/lib/mysql-auth-server";
 import type { Business } from "@/types";
-
-function toFiniteNumber(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const num = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(num) ? num : null;
-}
 
 export type AppRole = "super_admin" | "business_admin";
 
@@ -38,127 +33,12 @@ export interface AuthContext {
 export async function getAuthContext(options?: {
   includeCapacity?: boolean;
 }): Promise<AuthContext | null> {
-  const includeCapacity = options?.includeCapacity !== false;
-  // 1. Try Supabase session if configured
-  const supabase = await createServerSupabaseClient();
-  if (supabase) {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("id,email,full_name,role,business_id")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        if (profile && (profile.role === "super_admin" || profile.role === "business_admin")) {
-          let business: Business | null = null;
-          let accountStatus: "active" | "suspended" = "active";
-          let accountLifecycleStatus: "active" | "suspended" | "archived" = "active";
-          let subStatus: string = "active";
-          let subStart: string | null = null;
-          let subEnd: string | null = null;
-
-          if (profile.role === "business_admin" && profile.business_id) {
-            const fullSelect =
-              "id,name,category,phone,email,address,business_description,logo_url,brand_theme,upi_id,upi_name,upi_qr_url,currency,timezone,attendance_enabled,qr_attendance_enabled,manual_attendance_enabled,attendance_qr_token,attendance_latitude,attendance_longitude,attendance_location_accuracy_m,attendance_location_updated_at,attendance_location_address,membership_pause_enabled,membership_pause_settings,grace_period_enabled,grace_period_enabled_at,grace_period_days,leads_management_enabled,member_limit_override,created_at,account_status,account_lifecycle_status,subscription_plan,subscription_status,subscription_start_date,subscription_end_date";
-            const legacySelect =
-              "id,name,category,phone,email,address,business_description,logo_url,brand_theme,upi_id,upi_name,upi_qr_url,currency,timezone,attendance_enabled,qr_attendance_enabled,manual_attendance_enabled,attendance_qr_token,attendance_latitude,attendance_longitude,attendance_location_accuracy_m,attendance_location_updated_at,membership_pause_enabled,membership_pause_settings,grace_period_enabled,grace_period_enabled_at,grace_period_days,leads_management_enabled,created_at,account_status,account_lifecycle_status,subscription_plan,subscription_status,subscription_start_date,subscription_end_date";
-            const primaryRes = await supabase
-              .from("businesses")
-              .select(fullSelect)
-              .eq("id", profile.business_id)
-              .maybeSingle();
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const data: Record<string, any> | null =
-              primaryRes.error && !primaryRes.data
-                ? (
-                    await supabase
-                      .from("businesses")
-                      .select(legacySelect)
-                      .eq("id", profile.business_id)
-                      .maybeSingle()
-                  ).data
-                : primaryRes.data;
-
-            if (data) {
-              accountStatus = data.account_status || "active";
-              accountLifecycleStatus =
-                data.account_lifecycle_status === "archived"
-                  ? "archived"
-                  : accountStatus;
-              subStatus = data.subscription_status || "active";
-              subStart = data.subscription_start_date;
-              subEnd = data.subscription_end_date;
-              const memberLimitOverride = parsePositiveCapacityInt(data.member_limit_override);
-              const memberCapacity = includeCapacity
-                ? await getSingleBusinessCapacitySummary(data.id, {
-                    subscription_plan: data.subscription_plan,
-                    member_limit_override: memberLimitOverride,
-                  })
-                : undefined;
-              business = {
-                id: data.id,
-                name: data.name,
-                category: data.category,
-                phone: data.phone,
-                email: data.email ?? "",
-                address: data.address ?? "",
-                business_description: data.business_description ?? undefined,
-                logo_url: data.logo_url ?? undefined,
-                brand_theme: sanitizeBrandTheme(data.brand_theme),
-                upi_id: data.upi_id,
-                upi_name: data.upi_name,
-                upi_qr_url: data.upi_qr_url ?? undefined,
-                currency: data.currency || "INR",
-                timezone: data.timezone || "Asia/Kolkata",
-                attendance_enabled: data.attendance_enabled !== false,
-                qr_attendance_enabled: Boolean(data.qr_attendance_enabled),
-                manual_attendance_enabled: data.manual_attendance_enabled !== false,
-                attendance_qr_token: data.attendance_qr_token ?? undefined,
-                attendance_latitude: toFiniteNumber(data.attendance_latitude),
-                attendance_longitude: toFiniteNumber(data.attendance_longitude),
-                attendance_location_accuracy_m: toFiniteNumber(data.attendance_location_accuracy_m),
-                attendance_location_updated_at: data.attendance_location_updated_at ?? null,
-                attendance_location_address: data.attendance_location_address ?? null,
-                membership_pause_enabled: data.membership_pause_enabled === true,
-                membership_pause_settings: data.membership_pause_settings ?? undefined,
-                grace_period_enabled: data.grace_period_enabled === true,
-                grace_period_enabled_at: data.grace_period_enabled_at ?? null,
-                grace_period_days: Number(data.grace_period_days || 3),
-                leads_management_enabled: data.leads_management_enabled !== false,
-                member_limit_override: memberLimitOverride,
-                member_capacity: memberCapacity,
-                created_at: data.created_at,
-                status: data.account_status,
-                current_plan_name: data.subscription_plan,
-                subscription_end_date: data.subscription_end_date ?? undefined,
-              };
-            }
-          }
-
-          return {
-            userId: user.id,
-            email: profile.email || user.email || "",
-            fullName: profile.full_name || "",
-            role: profile.role,
-            businessId: profile.business_id,
-            businessName: business?.name ?? null,
-            accountStatus,
-            accountLifecycleStatus,
-            subscriptionStatus: subStatus,
-            subscriptionStartDate: subStart,
-            subscriptionEndDate: subEnd,
-            business,
-          };
-        }
-      }
-    } catch {
-      // Fall through to active session
-    }
+  if (isMysqlConfigured()) {
+    return getMysqlAuthContext(options);
   }
+  const includeCapacity = options?.includeCapacity !== false;
 
-  // 2. Try dev/demo session (strictly disabled in production when Supabase is configured)
+  // Local dev/demo session (strictly disabled in production when MySQL is configured)
   const session = await getActiveSession();
   if (!session) return null;
 

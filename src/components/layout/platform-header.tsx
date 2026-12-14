@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { createClient } from "@/lib/supabase/client";
 import { store } from "@/lib/data-store";
 import { useDataStore } from "@/lib/use-store";
 import { useBusinessScope } from "@/lib/business-scope";
@@ -97,14 +96,6 @@ export function PlatformHeader() {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {
       // Ignore network errors
-    }
-    const supabase = createClient();
-    if (supabase) {
-      try {
-        await supabase.auth.signOut();
-      } catch {
-        // Ignore
-      }
     }
     store.clearPersistedStorage();
     router.replace("/login");

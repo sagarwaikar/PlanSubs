@@ -48,24 +48,28 @@ export function generateUPILink(params: {
   transactionRef?: string;
 }): string {
   const { vpa, name, amount, note = "Membership Payment", transactionRef = "" } = params;
-  const encodedVpa = encodeURIComponent(vpa.trim());
-  const encodedName = encodeURIComponent(name);
-  const encodedNote = encodeURIComponent(note);
-  let link = `upi://pay?pa=${encodedVpa}&pn=${encodedName}&am=${amount.toFixed(2)}&cu=INR&tn=${encodedNote}`;
-  if (transactionRef) {
+  const cleanVpa = vpa.trim();
+  if (!cleanVpa || !cleanVpa.includes("@")) return "";
+  if (!Number.isFinite(amount) || amount <= 0) return "";
+  const safeAmount = Math.round(amount * 100) / 100;
+  const encodedVpa = encodeURIComponent(cleanVpa);
+  const encodedName = encodeURIComponent((name || "Merchant").trim());
+  const encodedNote = encodeURIComponent(note.trim() || "Membership Payment");
+  let link = `upi://pay?pa=${encodedVpa}&pn=${encodedName}&am=${safeAmount.toFixed(2)}&cu=INR&tn=${encodedNote}`;
+  if (transactionRef.trim()) {
     link += `&tr=${encodeURIComponent(transactionRef.trim())}`;
   }
   return link;
 }
 
 export function buildWhatsAppLink(phone: string, message: string): string {
-  // Clean phone number: remove spaces, dashes, parentheses
-  let cleanPhone = phone.replace(/[^0-9+]/g, "");
-  // If Indian 10-digit number without country code, add +91
-  if (cleanPhone.length === 10) {
+  // Strip all non-digit characters (handles spaces, dashes, parentheses, leading '+')
+  let cleanPhone = phone.replace(/\D/g, "");
+  // Strip Indian trunk prefix '0' on 11-digit mobile numbers (e.g., 09876543210 -> 919876543210)
+  if (cleanPhone.length === 11 && cleanPhone.startsWith("0")) {
+    cleanPhone = "91" + cleanPhone.slice(1);
+  } else if (cleanPhone.length === 10) {
     cleanPhone = "91" + cleanPhone;
-  } else if (cleanPhone.startsWith("+")) {
-    cleanPhone = cleanPhone.substring(1);
   }
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 }

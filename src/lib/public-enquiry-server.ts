@@ -3,6 +3,15 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlGetBusinessPublicEnquiryConfig,
+  mysqlGetPublicBusinessBySlug,
+  mysqlListBusinessLeads,
+  mysqlSubmitPublicEnquiryServer,
+  mysqlUpdateBusinessLead,
+  mysqlUpdateBusinessPublicEnquiryConfig,
+} from "@/lib/mysql-leads-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { DEMO_BUSINESSES } from "@/lib/dev-auth";
 import { getLocalBusinessBranding } from "@/lib/business-branding-server";
@@ -306,6 +315,9 @@ function ensureLocalBusiness(
 export async function getPublicBusinessBySlug(
   rawSlug: string
 ): Promise<PublicBusinessProfile | null> {
+  if (isMysqlConfigured()) {
+    return mysqlGetPublicBusinessBySlug(rawSlug);
+  }
   const slug = rawSlug.toLowerCase().trim();
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
 
@@ -404,6 +416,9 @@ export async function submitPublicEnquiryServer(params: {
   | { ok: true; leadId: string; wasDuplicate: boolean }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlSubmitPublicEnquiryServer(params);
+  }
   const slug = params.slug.toLowerCase().trim();
   const fullName = params.fullName.trim().replace(/\s+/g, " ");
   const phone = params.phone.trim();
@@ -662,6 +677,10 @@ export async function getBusinessPublicEnquiryConfig(params: {
   fallbackBusiness?: Business | null;
   origin?: string;
 }): Promise<BusinessPublicEnquiryConfig> {
+  if (isMysqlConfigured()) {
+    const config = await mysqlGetBusinessPublicEnquiryConfig(params);
+    if (config) return config;
+  }
   const { businessId, fallbackBusiness, origin } = params;
   const admin = createSupabaseAdminClient();
 
@@ -747,6 +766,21 @@ export async function updateBusinessPublicEnquiryConfig(params: {
     updates.public_enquiry_options !== undefined
       ? sanitizeEnquiryOptions(updates.public_enquiry_options)
       : undefined;
+
+  if (isMysqlConfigured()) {
+    return mysqlUpdateBusinessPublicEnquiryConfig({
+      businessId,
+      fallbackBusiness,
+      origin,
+      updates: {
+        public_enquiry_enabled: updates.public_enquiry_enabled,
+        public_phone_enabled: updates.public_phone_enabled,
+        validatedSlug,
+        business_description: cleanDescription,
+        public_enquiry_options: cleanOptions,
+      },
+    });
+  }
 
   const admin = createSupabaseAdminClient();
   if (admin) {
@@ -860,6 +894,9 @@ export function syncBusinessBrandingToLocalPublicEnquiry(
 // 4. BUSINESS LEADS INTEGRATION (Authenticated, strictly tenant-scoped)
 // ---------------------------------------------------------------------------
 export async function listBusinessPublicEnquiryLeads(businessId: string): Promise<Lead[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListBusinessLeads(businessId, { publicOnly: true });
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -893,6 +930,10 @@ export async function updateBusinessPublicEnquiryLead(params: {
     converted_member_id?: string | null;
   };
 }): Promise<Lead | null> {
+  if (isMysqlConfigured()) {
+    const res = await mysqlUpdateBusinessLead(params);
+    return res.ok ? res.lead : null;
+  }
   const { businessId, leadId, updates } = params;
   const admin = createSupabaseAdminClient();
 

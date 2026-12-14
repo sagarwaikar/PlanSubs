@@ -1,137 +1,111 @@
-# Membership & Renewal Manager (SaaS)
+# WAIKORA — Membership & Renewal Manager (SaaS)
 
-> A modern, simple, purpose-built multi-tenant SaaS application designed for local small businesses (gyms, tuition classes, reading rooms, yoga centres, dance academies, sports academies) to manage customers, memberships, payments, renewals, and follow-ups.
+> A lightweight, multi-tenant SaaS application designed for small membership-based businesses (gyms, fitness studios, coaching classes, libraries, academies) to manage members, memberships, renewals, payments, leads, and GPS-verified QR attendance.
 
 ---
 
-## 🚀 Key Highlights & Architectural Principles
+## Key Highlights & Architectural Principles
 
 - **Strict UI Structure (Zero Cognitive Overload)**:
   - **Super Admin**: Exactly 5 main sidebar menus (`Dashboard`, `Businesses`, `Payments`, `Renewals`, `Settings`).
   - **Business Admin**: Exactly 5 main sidebar menus (`Dashboard`, `Members`, `Leads`, `Renewals & Payments`, `Settings`).
-  - All secondary capabilities (activity logs, imports/exports, payment recording) are organized inside contextual tabs and slide-over drawers.
 - **Absolute Payment Isolation**:
-  - **SaaS Platform Subscriptions**: Invoices and fees paid by business owners to the Super Admin.
-  - **Member Business Payments**: Membership fees paid by customers to individual businesses.
-  - Distinct schemas, tables, and interfaces.
+  - **SaaS Platform Subscriptions (`saas_payments`)**: Invoices and fees paid by business owners to the Super Admin.
+  - **Member Business Payments (`member_payments`)**: Membership fees paid by customers to individual businesses.
 - **Zero-Cost & Free-Tier First**:
-  - **Client-Side Dynamic UPI QR**: Instant high-resolution QR rendering using standard `upi://pay` protocol (no merchant gateway fees).
-  - **WhatsApp Click-to-Chat**: Direct `wa.me` links with customizable parameter tokens (no paid BSP/Meta API costs).
-  - **Client-Side CSV/Excel Import & Export**: Fast PapaParse integration with zero server compute costs.
-  - Compatible with Supabase Free Tier + Vercel Hobby Free Tier.
+  - **Client-Side UPI QR**: Static business UPI QR and `upi://pay` links without merchant gateway fees.
+  - **WhatsApp Click-to-Chat**: Direct `wa.me` links with customizable templates (no paid BSP/Meta API costs).
+  - **CSV/Excel Import & Export**: PapaParse + ExcelJS with idempotent import history.
 - **Non-Destructive History**:
-  - Membership renewals preserve all past records and transactions while spawning a new active period.
+  - Membership renewals and pauses preserve all past membership periods and payment transactions.
 
 ---
 
-## 🛠 Technology Stack
+## Technology Stack
 
 - **Framework**: Next.js 16 (App Router) with Turbopack
 - **Language**: TypeScript (Strict mode)
-- **Styling**: Tailwind CSS v4 & custom accessible shadcn-style components
-- **Database**: Supabase PostgreSQL with Row Level Security (RLS)
-- **Authentication**: Supabase Auth (JWT + Role-based access)
-- **Zero-Cost Integrations**: Dynamic UPI QR (`qrcode`), WhatsApp Web (`wa.me`), Client-side CSV (`papaparse`)
+- **Styling**: Tailwind CSS v4 & custom accessible UI components
+- **Database**: MySQL (`8.0+` / MariaDB `10.6+`) with **Prisma ORM (`^6.19.3`)**
+- **Authentication**: Application-managed authentication (`scrypt` password hashing, server-side revocable MySQL `sessions`, `HttpOnly` cookies, role & tenant isolation)
+- **Zero-Cost Integrations**: UPI QR (`qrcode`), WhatsApp Web (`wa.me`), CSV/Excel (`papaparse`, `exceljs`), OpenStreetMap (`leaflet`)
 - **Icons**: Lucide React
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```
-├── supabase/
+├── prisma/
+│   ├── schema.prisma                         # Complete 26-model MySQL schema
+│   ├── seed.ts                               # Initial SaaS plans, platform settings & Super Admin bootstrap
 │   └── migrations/
-│       └── 20261111000000_init_schema.sql  # Complete PostgreSQL schema with RLS & indexes
+│       └── 20261212000000_init_mysql/        # Baseline MySQL SQL migration
+├── scripts/
+│   └── migrate-supabase-to-mysql.ts          # Idempotent PostgreSQL/Supabase JSON -> MySQL migration & verify CLI
+├── docs/
+│   ├── mysql-migration/                      # Architecture audits & HOSTING_AND_DEPLOYMENT.md
+│   └── qa/                                   # QA, Security, Database, Bug Fix & Production Readiness reports
 ├── src/
 │   ├── app/
-│   │   ├── page.tsx                        # Public landing page & dual portal launcher
-│   │   ├── business/                       # Business Admin Portal (Exactly 5 Menus)
-│   │   │   ├── layout.tsx
-│   │   │   ├── page.tsx                    # 1. Dashboard
-│   │   │   ├── members/page.tsx            # 2. Members (Tabs, Import/Export, History)
-│   │   │   ├── leads/page.tsx              # 3. Leads (Pipeline, 1-Click Convert, WhatsApp)
-│   │   │   ├── renewals-payments/page.tsx  # 4. Renewals & Payments (UPI QR Terminal, Ledger)
-│   │   │   └── settings/page.tsx           # 5. Settings (Profile, Plans, Templates, Audit Logs)
-│   │   └── super-admin/                    # Super Admin Portal (Exactly 5 Menus)
-│   │       ├── layout.tsx
-│   │       ├── page.tsx                    # 1. Dashboard (MRR, Health Metrics)
-│   │       ├── businesses/page.tsx         # 2. Businesses (Tenant Registry & Status)
-│   │       ├── payments/page.tsx           # 3. Payments (SaaS Subscription Fees Only)
-│   │       ├── renewals/page.tsx           # 4. Renewals (Business SaaS License Expiries)
-│   │       └── settings/page.tsx           # 5. Settings (SaaS Tiers, Global Logs)
-│   ├── components/
-│   │   ├── layout/
-│   │   │   ├── platform-header.tsx         # Header with quick business & role switchers
-│   │   │   ├── business-sidebar.tsx        # Business sidebar (5 menus only)
-│   │   │   └── super-admin-sidebar.tsx     # Super Admin sidebar (5 menus only)
-│   │   └── ui/                             # Sleek accessible UI components
-│   │       ├── button.tsx
-│   │       ├── card.tsx
-│   │       ├── badge.tsx
-│   │       ├── dialog.tsx
-│   │       ├── input.tsx
-│   │       ├── tabs.tsx
-│   │       ├── table.tsx
-│   │       └── qr-code.tsx                 # Client canvas dynamic QR generator
-│   ├── lib/
-│   │   ├── data-store.ts                   # Resilient interactive state engine & seed data
-│   │   ├── use-store.ts                    # Real-time reactive React hook
-│   │   ├── utils.ts                        # Currency, date, WhatsApp, and UPI link utilities
-│   │   └── supabase/client.ts              # Supabase browser client wrapper
-│   └── types/
-│       └── index.ts                        # Strict TypeScript models & business rules
-└── .env.example                            # Supabase and optional gateway environment keys
+│   │   ├── business/                         # Business Admin Portal (5 main menus)
+│   │   ├── super-admin/                      # Super Admin Portal (5 main menus)
+│   │   ├── a/[qr-token]/                     # Public Member QR Attendance Check-In (100m GPS / 30m accuracy)
+│   │   ├── e/[business-slug]/                # Branded Public Enquiry Form
+│   │   └── api/                              # Authenticated & rate-limited App Router API routes
+│   ├── components/                           # Reusable UI, layout, branding, attendance & settings components
+│   ├── lib/                                  # Prisma client, MySQL server modules, auth, capacity, GPS & utils
+│   └── types/                                # Strict TypeScript domain models
+└── .env.example                              # MySQL, session secret, upload dir & seed env template
 ```
 
 ---
 
-## 🏃 Quick Start Guide
+## Quick Start Guide
 
 ### 1. Install Dependencies
 ```bash
 npm install
 ```
 
-### 2. Run the Development Server
-```bash
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env` (or `.env.local`) and set your MySQL `DATABASE_URL` and secrets:
 
-### 3. Build for Production
+```env
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+DATABASE_URL=mysql://DB_USER:DB_PASSWORD@127.0.0.1:3306/waikora_prod
+WAIKORA_SESSION_SECRET=<64-char-random-hex>
+WAIKORA_RATE_LIMIT_SALT=<64-char-random-hex>
+WAIKORA_UPLOAD_DIR=/var/www/waikora/uploads
+WAIKORA_ENABLE_DEMO_AUTH=false
+
+# Used once by `npx tsx prisma/seed.ts` to create the initial Super Admin
+WAIKORA_BOOTSTRAP_ADMIN_USERNAME=admin
+WAIKORA_BOOTSTRAP_ADMIN_PASSWORD=YourStrongPassword!2026
+```
+
+### 3. Setup MySQL Database & Seed Super Admin
 ```bash
+npx prisma generate
+npx prisma migrate deploy
+npx tsx prisma/seed.ts
+```
+
+### 4. Run Locally or Build for Production
+```bash
+# Development
+npm run dev
+
+# Production
 npm run build
 npm run start
 ```
 
----
+Open [http://localhost:3000/login](http://localhost:3000/login) to sign in.
 
-## 🗄 Supabase Setup & Free-Tier Database Deployment
-
-1. Create a free project at [supabase.com](https://supabase.com).
-2. Go to the **SQL Editor** in your Supabase project dashboard.
-3. Open `supabase/migrations/20261111000000_init_schema.sql` from this repository, paste its contents, and click **Run**.
-4. Retrieve your `Project URL` and `anon public` key from **Project Settings > API**.
-5. Create `.env.local` in your project root:
-   ```env
-   NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
-   ```
+For full VPS / Node.js hosting, PostgreSQL-to-MySQL data migration, and daily `mysqldump` backup instructions, see [docs/mysql-migration/HOSTING_AND_DEPLOYMENT.md](docs/mysql-migration/HOSTING_AND_DEPLOYMENT.md).
 
 ---
 
-## 📱 Zero-Cost Feature Mechanics
-
-1. **Dynamic Client-Side UPI QR**:
-   - Generates string: `upi://pay?pa={upi_id}&pn={business_name}&am={amount}&cu=INR`
-   - Rendered straight onto an HTML5 canvas inside the client browser. No merchant transaction fees or API charges.
-2. **WhatsApp Direct Follow-ups**:
-   - Deep-linked via `https://wa.me/{phone}?text={encoded_message}`.
-   - Front-desk staff can send pre-filled renewal reminders and receipts directly via WhatsApp Web or native WhatsApp mobile app with 1 click. Zero BSP API cost.
-3. **In-Browser CSV Export & Import**:
-   - Uses `papaparse` to parse and format spreadsheets entirely inside the browser. Zero server memory consumption.
-
----
-
-## 📄 License
+## License
 MIT. Free for commercial deployment.

@@ -841,7 +841,7 @@ export default function BusinessDashboardPage() {
               <div>
                 <CardTitle className="text-sm font-bold text-[#18121F]">Leads to Call</CardTitle>
                 <CardDescription className="text-xs text-[#716879]">
-                  {mergedLeads.length} active inquiry{mergedLeads.length === 1 ? "" : "ies"}
+                  {mergedLeads.length} active {mergedLeads.length === 1 ? "inquiry" : "inquiries"}
                 </CardDescription>
               </div>
               <Link
@@ -944,7 +944,7 @@ export default function BusinessDashboardPage() {
       </div>
 
       {/* Desk QR Modal (Read-Only when QR enabled by Super Admin) */}
-      <Dialog open={deskQrOpen} onOpenChange={setDeskQrOpen}>
+      <Dialog open={deskQrOpen} onOpenChange={setDeskQrOpen} className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Business QR Attendance Poster</DialogTitle>
           <DialogDescription>
@@ -955,6 +955,7 @@ export default function BusinessDashboardPage() {
           <QrAttendancePosterCard
             businessName={currentBusiness.name}
             qrToken={currentBusiness.attendance_qr_token}
+            variant="modal"
           />
         )}
       </Dialog>

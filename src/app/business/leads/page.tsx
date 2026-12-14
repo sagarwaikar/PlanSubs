@@ -83,7 +83,7 @@ export default function LeadsPage() {
     let mounted = true;
     Promise.all([
       fetch("/api/business/public-enquiry", { cache: "no-store" }),
-      fetch("/api/business/public-enquiry/leads", { cache: "no-store" }),
+      fetch("/api/business/public-enquiry/leads?all=1", { cache: "no-store" }),
     ])
       .then(async ([settingsResponse, leadsResponse]) => {
         const settings = settingsResponse.ok ? await settingsResponse.json() : null;
