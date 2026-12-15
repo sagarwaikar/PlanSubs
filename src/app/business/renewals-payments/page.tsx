@@ -43,6 +43,10 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { useToast } from "@/components/ui/toast";
+import { getEnabledMemberPaymentModes, isDirectUpiEnabled } from "@/lib/payment-options";
 import {
   Dialog,
   DialogHeader,
@@ -68,6 +72,9 @@ function addLocalDays(date: string, days: number): string {
 }
 
 export default function RenewalsPaymentsPage() {
+  const toast = useToast();
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const LEDGER_PAGE_SIZE = 15;
   const searchParams = useSearchParams();
   const {
     currentBusiness,
@@ -384,9 +391,12 @@ export default function RenewalsPaymentsPage() {
         startDate: renewalForm.extendFromPreviousExpiry ? undefined : renewalForm.startDate,
         notes: renewalForm.notes,
       });
+      toast.success("Membership renewed", `${renewModalMember.full_name} has been renewed.`);
       setRenewModalMember(null);
     } catch (error) {
-      setRenewalError(error instanceof Error ? error.message : "Could not renew membership.");
+      const msg = error instanceof Error ? error.message : "Could not renew membership.";
+      setRenewalError(msg);
+      toast.error("Renewal failed", msg);
     }
   };
 
@@ -419,18 +429,27 @@ export default function RenewalsPaymentsPage() {
         ref: payment.transaction_ref || payment.id,
         date: formatDate(payment.paid_at),
       });
+      toast.success(
+        "Payment recorded",
+        `${formatCurrency(payment.amount)} received from ${targetMember.full_name}.`
+      );
       setCollectBalanceModal(null);
       setCollectRef("");
       setCollectNotes("");
     } catch (error) {
-      setCollectBalanceError(error instanceof Error ? error.message : "Could not record payment.");
+      const msg = error instanceof Error ? error.message : "Could not record payment.";
+      setCollectBalanceError(msg);
+      toast.error("Payment failed", msg);
     }
   };
 
   const handleSendPaymentReminder = (member: Member) => {
     const due = member.current_membership?.balance_amount || 0;
     const planName = member.current_membership?.plan_name || "your membership";
-    const upiNote = currentBusiness?.upi_id ? ` You can pay via UPI ID: ${currentBusiness.upi_id}.` : "";
+    const upiNote =
+      isDirectUpiEnabled(currentBusiness?.payment_options) && currentBusiness?.upi_id
+        ? ` You can pay via UPI ID: ${currentBusiness.upi_id}.`
+        : "";
     const msg = `Hi ${member.full_name}, this is a quick reminder regarding your pending balance of ${formatCurrency(due)} for ${planName} at ${currentBusiness?.name || "our centre"}.${upiNote} Thank you!`;
     window.open(buildWhatsAppLink(member.phone, msg), "_blank");
   };
@@ -1244,12 +1263,29 @@ export default function RenewalsPaymentsPage() {
                 <TableBody>
                   {filteredPayments.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="h-32 text-center text-[#716879]">
-                        No payment transactions match your filters.
+                      <TableCell colSpan={8} className="p-6">
+                        <EmptyState
+                          icon={<Receipt className="h-5 w-5" />}
+                          title="No payment transactions found"
+                          description="Adjust your search or filters, or record a new member payment to see transactions here."
+                        />
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredPayments.map((p) => (
+                    filteredPayments
+                      .slice(
+                        (Math.min(
+                          ledgerPage,
+                          Math.max(1, Math.ceil(filteredPayments.length / LEDGER_PAGE_SIZE))
+                        ) -
+                          1) *
+                          LEDGER_PAGE_SIZE,
+                        Math.min(
+                          ledgerPage,
+                          Math.max(1, Math.ceil(filteredPayments.length / LEDGER_PAGE_SIZE))
+                        ) * LEDGER_PAGE_SIZE
+                      )
+                      .map((p) => (
                       <TableRow key={p.id}>
                         <TableCell className="text-xs text-[#716879] whitespace-nowrap">
                           {formatDate(p.paid_at)}
@@ -1317,6 +1353,16 @@ export default function RenewalsPaymentsPage() {
                   )}
                 </TableBody>
               </Table>
+              <PaginationBar
+                page={Math.min(
+                  ledgerPage,
+                  Math.max(1, Math.ceil(filteredPayments.length / LEDGER_PAGE_SIZE))
+                )}
+                pageSize={LEDGER_PAGE_SIZE}
+                totalItems={filteredPayments.length}
+                onPageChange={setLedgerPage}
+                itemLabel="transactions"
+              />
             </CardContent>
           </Card>
         </TabsContent>
@@ -1451,9 +1497,11 @@ export default function RenewalsPaymentsPage() {
                     })
                   }
                 >
-                  <option value="upi">UPI / QR Code</option>
-                  <option value="cash">Cash</option>
-                  <option value="manual">Bank Transfer / Card</option>
+                  {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -1559,9 +1607,11 @@ export default function RenewalsPaymentsPage() {
                   value={collectMode}
                   onChange={(e) => setCollectMode(e.target.value as PaymentModeOption)}
                 >
-                  <option value="upi">UPI / QR</option>
-                  <option value="cash">Cash</option>
-                  <option value="manual">Manual Bank Transfer</option>
+                  {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

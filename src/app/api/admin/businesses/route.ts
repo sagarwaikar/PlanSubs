@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
 import { createAdminBusiness, listAdminBusinesses } from "@/lib/admin-server";
 import { parsePositiveCapacityInt } from "@/lib/member-capacity";
+import { setBusinessPaymentOptions } from "@/lib/payment-options-server";
+import type { BusinessPaymentOptions } from "@/lib/payment-options";
 import { noStoreJson, readJsonBodyWithLimit, verifySameOriginRequest } from "@/lib/security";
 import type { BusinessCategory } from "@/types";
 
@@ -109,5 +111,16 @@ export async function POST(request: NextRequest) {
     return noStoreJson({ error: result.error }, { status: result.statusCode });
   }
 
-  return noStoreJson({ business: result.business }, { status: 201 });
+  const rawPaymentOptions =
+    body.paymentOptions && typeof body.paymentOptions === "object"
+      ? (body.paymentOptions as Partial<BusinessPaymentOptions>)
+      : null;
+  const payment_options = rawPaymentOptions
+    ? await setBusinessPaymentOptions(result.business.id, rawPaymentOptions)
+    : undefined;
+
+  return noStoreJson(
+    { business: payment_options ? { ...result.business, payment_options } : result.business },
+    { status: 201 }
+  );
 }

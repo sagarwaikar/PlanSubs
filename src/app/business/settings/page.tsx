@@ -25,6 +25,7 @@ import type { Business, BusinessCategory, MembershipPlan } from "@/types";
 import { PublicEnquirySettingsCard } from "@/components/settings/public-enquiry-settings-card";
 import { BusinessBrandingPanel } from "@/components/settings/business-branding-panel";
 import { BusinessFeatureManagementPanel } from "@/components/settings/feature-management-ui";
+import { PageHeader } from "@/components/ui/page-header";
 import { QrAttendancePosterCard } from "@/components/business/qr-attendance-poster-card";
 import { ImportHistoryPanel } from "@/components/imports/import-history-panel";
 import { ExportHistoryPanel } from "@/components/exports/export-history-panel";
@@ -50,6 +51,7 @@ import {
 } from "@/components/ui/table";
 import { COMMON_TIMEZONES, DEFAULT_BUSINESS_TIMEZONE } from "@/lib/attendance-utils";
 import { QR_ATTENDANCE_ALLOWED_RADIUS_METRES } from "@/lib/attendance-gps";
+import { getEnabledPaymentMethods, isDirectUpiEnabled } from "@/lib/payment-options";
 import { processSafeLogoUpload } from "@/lib/brand-themes";
 import type { AttendanceLocationValue } from "@/components/business/attendance-location-picker";
 import {
@@ -717,12 +719,10 @@ export default function BusinessSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">Business Settings</h1>
-        <p className="text-sm text-[#716879] mt-0.5">
-          Manage your business profile, brand colour theme, UPI payments, plans, templates, and activity logs.
-        </p>
-      </div>
+      <PageHeader
+        title="Business Settings"
+        description="Manage your business profile, brand colour theme, payment options, attendance, plans, templates, and activity logs."
+      />
 
       <Tabs
         value={activeTab}
@@ -748,10 +748,12 @@ export default function BusinessSettingsPage() {
         {/* ============================================================== */}
         <TabsContent value="profile" className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-            <Card className="lg:col-span-2 border-[#EAE5EF] bg-white">
+            <Card className={`${isDirectUpiEnabled(currentBusiness?.payment_options) ? "lg:col-span-2" : "lg:col-span-3"} border-[#EAE5EF] bg-white`}>
               <CardHeader className="p-5 pb-3">
                 <CardTitle className="text-base font-bold text-[#18121F]">
-                  Business Details & Direct UPI Configuration
+                  {isDirectUpiEnabled(currentBusiness?.payment_options)
+                    ? "Business Details & Direct UPI Configuration"
+                    : "Business Details & Payment Options"}
                 </CardTitle>
                 <CardDescription className="text-xs text-[#716879]">
                   Used on member receipts, WhatsApp reminders, and your static Business UPI QR.
@@ -846,6 +848,186 @@ export default function BusinessSettingsPage() {
                     </div>
                   </div>
 
+                  {/* Super Admin Managed Payment Options Summary + Conditional Direct UPI Config */}
+                  <div className="pt-3 border-t border-[#EAE5EF] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-2.5 text-xs">
+                      <span className="font-semibold text-[#18121F]">
+                        Enabled Payment Options (Super Admin Managed)
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {getEnabledPaymentMethods(currentBusiness?.payment_options).map((opt) => (
+                          <Badge key={opt.value} variant="secondary" className="text-[10px]">
+                            {opt.label}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+
+                    {isDirectUpiEnabled(currentBusiness?.payment_options) && (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <QrCode
+                            className="w-4 h-4"
+                            style={{ color: "var(--brand-primary, #581C87)" }}
+                          />
+                          <h4 className="text-xs font-bold text-[#18121F] uppercase tracking-wider">
+                            Direct UPI Collection (Zero Gateway Fee)
+                          </h4>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-xs font-semibold text-[#18121F]">
+                              UPI VPA / ID *
+                            </label>
+                            <Input
+                              required
+                              placeholder="e.g. mygym@icici"
+                              value={profileForm.upi_id}
+                              onChange={(e) =>
+                                setProfileForm({ ...profileForm, upi_id: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-xs font-semibold text-[#18121F]">
+                              Merchant Display Name *
+                            </label>
+                            <Input
+                              required
+                              placeholder="e.g. Elite Fitness Club"
+                              value={profileForm.upi_name}
+                              onChange={(e) =>
+                                setProfileForm({ ...profileForm, upi_name: e.target.value })
+                              }
+                            />
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-dashed border-[#D9C9E8] bg-[#FAF7FC] p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-semibold text-[#18121F]">Business UPI QR (optional)</p>
+                              <p className="text-[11px] text-[#716879]">Upload a static merchant QR for collection screens. Replace or remove it anytime.</p>
+                            </div>
+                            <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D9C9E8] bg-white px-3 py-2 text-xs font-semibold text-[#581C87] hover:bg-[#F3EFF7]">
+                              {profileForm.upi_qr_url ? "Replace QR" : "Upload QR"}
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                className="sr-only"
+                                onChange={async (event) => {
+                                  const file = event.target.files?.[0];
+                                  event.currentTarget.value = "";
+                                  if (!file) return;
+                                  setProfileError("");
+                                  const processed = await processSafeLogoUpload(file, "UPI QR");
+                                  if (!processed.ok) {
+                                    setProfileError(processed.error);
+                                    return;
+                                  }
+                                  setQrImageError("");
+                                  setProfileForm((prev) => ({ ...prev, upi_qr_url: processed.dataUrl }));
+                                }}
+                              />
+                            </label>
+                          </div>
+                          {profileForm.upi_qr_url && <div className="mt-3 flex flex-wrap items-start gap-3"><img src={profileForm.upi_qr_url} alt="Business UPI QR preview" onError={() => setQrImageError("The saved QR image could not be loaded.")} className="h-24 w-24 rounded-lg border border-[#EAE5EF] bg-white object-contain p-1" /><div className="space-y-1"><Button type="button" size="sm" variant="ghost" className="text-xs text-rose-600" onClick={() => { setQrImageError(""); setProfileForm((prev) => ({ ...prev, upi_qr_url: "" })); }}>Remove QR</Button>{qrImageError && <p role="alert" className="text-[11px] text-rose-700">{qrImageError}</p>}</div></div>}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {profileError && (
+                    <p role="alert" className="text-xs text-rose-700 font-medium">{profileError}</p>
+                  )}
+
+                  <div className="flex items-center gap-3 pt-1">
+                    <Button type="submit" size="sm" className="gap-1.5">
+                      <Save className="w-3.5 h-3.5" />{" "}
+                      {isDirectUpiEnabled(currentBusiness?.payment_options)
+                        ? "Save Profile & UPI"
+                        : "Save Profile"}
+                    </Button>
+                    {profileSaved && (
+                      <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Saved!
+                      </span>
+                    )}
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            {/* Live UPI QR Preview (only when Direct UPI is enabled by Super Admin) */}
+            {isDirectUpiEnabled(currentBusiness?.payment_options) && (
+              <Card className="border-[#EAE5EF] bg-white">
+                <CardHeader className="p-4 pb-1 text-center">
+                  <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#716879]">
+                    Static Business UPI QR
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 flex flex-col items-center">
+                  {profileForm.upi_qr_url ? (
+                    <img
+                      src={profileForm.upi_qr_url}
+                      alt="Saved static business UPI QR"
+                      onError={() => setQrImageError("The saved QR image could not be loaded.")}
+                      className="h-44 w-44 max-w-full rounded-xl border border-[#EAE5EF] bg-white object-contain p-2"
+                    />
+                  ) : (
+                    <p className="py-8 text-center text-xs text-[#716879]">Upload a static merchant QR to preview it here.</p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {/* Unified Attendance Module (Access Status + Conditional QR Location & Desk Poster) */}
+          <Card className="border-[#EAE5EF] bg-white">
+            <CardHeader className="p-5 pb-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="text-base font-bold text-[#18121F] flex items-center gap-2">
+                    <Clock
+                      className="w-4 h-4"
+                      style={{ color: "var(--brand-primary, #581C87)" }}
+                    />
+                    Attendance Module
+                  </CardTitle>
+                  <CardDescription className="text-xs text-[#716879] mt-0.5">
+                    Attendance permissions, QR check-in location, and desk poster in one place.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge
+                    variant={
+                      currentBusiness?.attendance_enabled !== false ? "success" : "secondary"
+                    }
+                    className="text-[10px]"
+                  >
+                    {currentBusiness?.attendance_enabled !== false ? "Enabled" : "Disabled"}
+                  </Badge>
+                  {currentBusiness?.attendance_enabled !== false && (
+                    <>
+                      <Badge variant="secondary" className="text-[10px]">
+                        Manual:{" "}
+                        {currentBusiness?.manual_attendance_enabled !== false ? "On" : "Off"}
+                      </Badge>
+                      <Badge
+                        variant={currentBusiness?.qr_attendance_enabled ? "success" : "secondary"}
+                        className="text-[10px]"
+                      >
+                        QR: {currentBusiness?.qr_attendance_enabled ? "On" : "Off"}
+                      </Badge>
+                    </>
+                  )}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="p-5 pt-1 space-y-5">
+              {currentBusiness?.attendance_enabled !== false &&
+              currentBusiness?.qr_attendance_enabled ? (
+                <>
+                  {/* QR Attendance Location (shown only when QR Attendance is open) */}
                   <div className="rounded-xl border border-[#D9C9E8] bg-[#FAF7FC] p-4 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -1072,180 +1254,36 @@ export default function BusinessSettingsPage() {
                     )}
                   </div>
 
-                  {/* Direct UPI Config */}
-                  <div className="pt-3 border-t border-[#EAE5EF] space-y-3">
-                    <div className="flex items-center gap-2">
-                      <QrCode
-                        className="w-4 h-4"
-                        style={{ color: "var(--brand-primary, #581C87)" }}
-                      />
-                      <h4 className="text-xs font-bold text-[#18121F] uppercase tracking-wider">
-                        Direct UPI Collection (Zero Gateway Fee)
-                      </h4>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-[#18121F]">
-                          UPI VPA / ID *
-                        </label>
-                        <Input
-                          required
-                          placeholder="e.g. mygym@icici"
-                          value={profileForm.upi_id}
-                          onChange={(e) =>
-                            setProfileForm({ ...profileForm, upi_id: e.target.value })
-                          }
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-[#18121F]">
-                          Merchant Display Name *
-                        </label>
-                        <Input
-                          required
-                          placeholder="e.g. Elite Fitness Club"
-                          value={profileForm.upi_name}
-                          onChange={(e) =>
-                            setProfileForm({ ...profileForm, upi_name: e.target.value })
-                          }
-                        />
-                      </div>
-                    </div>
-                    <div className="rounded-xl border border-dashed border-[#D9C9E8] bg-[#FAF7FC] p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p className="text-xs font-semibold text-[#18121F]">Business UPI QR (optional)</p>
-                          <p className="text-[11px] text-[#716879]">Upload a static merchant QR for collection screens. Replace or remove it anytime.</p>
-                        </div>
-                        <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D9C9E8] bg-white px-3 py-2 text-xs font-semibold text-[#581C87] hover:bg-[#F3EFF7]">
-                          {profileForm.upi_qr_url ? "Replace QR" : "Upload QR"}
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            className="sr-only"
-                            onChange={async (event) => {
-                              const file = event.target.files?.[0];
-                              event.currentTarget.value = "";
-                              if (!file) return;
-                              setProfileError("");
-                              const processed = await processSafeLogoUpload(file, "UPI QR");
-                              if (!processed.ok) {
-                                setProfileError(processed.error);
-                                return;
-                              }
-                              setQrImageError("");
-                              setProfileForm((prev) => ({ ...prev, upi_qr_url: processed.dataUrl }));
-                            }}
-                          />
-                        </label>
-                      </div>
-                      {profileForm.upi_qr_url && <div className="mt-3 flex flex-wrap items-start gap-3"><img src={profileForm.upi_qr_url} alt="Business UPI QR preview" onError={() => setQrImageError("The saved QR image could not be loaded.")} className="h-24 w-24 rounded-lg border border-[#EAE5EF] bg-white object-contain p-1" /><div className="space-y-1"><Button type="button" size="sm" variant="ghost" className="text-xs text-rose-600" onClick={() => { setQrImageError(""); setProfileForm((prev) => ({ ...prev, upi_qr_url: "" })); }}>Remove QR</Button>{qrImageError && <p role="alert" className="text-[11px] text-rose-700">{qrImageError}</p>}</div></div>}
-                    </div>
-                  </div>
-
-                  {/* Read-Only Attendance Access Status */}
-                  <div className="pt-3 border-t border-[#EAE5EF]">
-                    <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="font-semibold text-[#18121F] flex items-center gap-1.5">
-                          <Clock
-                            className="w-3.5 h-3.5"
-                            style={{ color: "var(--brand-primary, #581C87)" }}
-                          />
-                          Attendance Access (Super Admin Managed)
-                        </div>
-                        <span className="text-[11px] text-[#716879]">
-                          Contact WAIKORA support to adjust Manual or QR Attendance permissions.
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Badge
-                          variant={
-                            currentBusiness?.attendance_enabled !== false ? "success" : "secondary"
-                          }
-                          className="text-[10px]"
-                        >
-                          {currentBusiness?.attendance_enabled !== false ? "Enabled" : "Disabled"}
-                        </Badge>
-                        {currentBusiness?.attendance_enabled !== false && (
-                          <>
-                            <Badge variant="secondary" className="text-[10px]">
-                              Manual:{" "}
-                              {currentBusiness?.manual_attendance_enabled !== false ? "On" : "Off"}
-                            </Badge>
-                            <Badge variant="secondary" className="text-[10px]">
-                              QR: {currentBusiness?.qr_attendance_enabled ? "On" : "Off"}
-                            </Badge>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {profileError && (
-                    <p role="alert" className="text-xs text-rose-700 font-medium">{profileError}</p>
+                  {/* QR Attendance Desk Poster */}
+                  {(regeneratedQrToken || currentBusiness?.attendance_qr_token) && (
+                    <QrAttendancePosterCard
+                      businessName={currentBusiness.name}
+                      qrToken={regeneratedQrToken || currentBusiness.attendance_qr_token || ""}
+                      onRegenerate={async () => {
+                        try {
+                          await handleRegenerateAttendanceQr();
+                        } catch (error) {
+                          setProfileError(
+                            error instanceof Error
+                              ? error.message
+                              : "Could not regenerate the attendance QR."
+                          );
+                        }
+                      }}
+                    />
                   )}
-
-                  <div className="flex items-center gap-3 pt-1">
-                    <Button type="submit" size="sm" className="gap-1.5">
-                      <Save className="w-3.5 h-3.5" /> Save Profile & UPI
-                    </Button>
-                    {profileSaved && (
-                      <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Saved!
-                      </span>
-                    )}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-
-            {/* Live UPI QR Preview */}
-            <Card className="border-[#EAE5EF] bg-white">
-              <CardHeader className="p-4 pb-1 text-center">
-                <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#716879]">
-                  Static Business UPI QR
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-4 flex flex-col items-center">
-                {profileForm.upi_qr_url ? (
-                  <img
-                    src={profileForm.upi_qr_url}
-                    alt="Saved static business UPI QR"
-                    onError={() => setQrImageError("The saved QR image could not be loaded.")}
-                    className="h-44 w-44 max-w-full rounded-xl border border-[#EAE5EF] bg-white object-contain p-2"
-                  />
-                ) : (
-                  <p className="py-8 text-center text-xs text-[#716879]">Upload a static merchant QR to preview it here.</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* QR Attendance Desk Poster (only when Super Admin enables QR Attendance) */}
-          {currentBusiness?.attendance_enabled !== false &&
-            currentBusiness?.qr_attendance_enabled &&
-            (regeneratedQrToken || currentBusiness?.attendance_qr_token) ? (
-              <QrAttendancePosterCard
-                businessName={currentBusiness.name}
-                qrToken={regeneratedQrToken || currentBusiness.attendance_qr_token || ""}
-                onRegenerate={async () => {
-                  try {
-                    await handleRegenerateAttendanceQr();
-                  } catch (error) {
-                    setProfileError(error instanceof Error ? error.message : "Could not regenerate the attendance QR.");
-                  }
-                }}
-              />
-            ) : (
-              <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs text-[#716879]">
-                QR Attendance Desk Poster and <span className="font-semibold text-[#18121F]">Show Desk QR</span> are currently hidden because{" "}
-                {currentBusiness?.attendance_enabled === false
-                  ? "Attendance is disabled"
-                  : "QR Check-In is turned off"}{" "}
-                by your Super Admin.
-              </div>
-            )}
+                </>
+              ) : (
+                <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs text-[#716879]">
+                  QR Attendance Location and Desk QR Poster are hidden because{" "}
+                  {currentBusiness?.attendance_enabled === false
+                    ? "Attendance is disabled"
+                    : "QR Check-In is turned off"}{" "}
+                  by your Super Admin. Contact WAIKORA support to adjust Attendance permissions.
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* ============================================================== */}

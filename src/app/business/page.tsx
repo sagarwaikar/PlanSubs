@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDataStore } from "@/lib/use-store";
 import { useAttendance } from "@/lib/use-attendance";
-import { formatCurrency, formatDate, buildWhatsAppLink } from "@/lib/utils";
+import { formatCurrency, formatDate, buildWhatsAppLink, getDaysRemaining } from "@/lib/utils";
 import {
   DEFAULT_BUSINESS_TIMEZONE,
   formatAttendanceDateLabel,
@@ -27,12 +27,16 @@ import {
   Activity,
   Clock,
   BarChart3,
+  X,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatCard } from "@/components/ui/stat-card";
+import { useToast } from "@/components/ui/toast";
 import { MiniBarChart, DonutChart } from "@/components/ui/analytics-charts";
 import { BusinessBrandMark } from "@/components/layout/business-brand-mark";
 import { QrAttendancePosterCard } from "@/components/business/qr-attendance-poster-card";
@@ -42,11 +46,11 @@ import type { Lead } from "@/types";
 
 export default function BusinessDashboardPage() {
   const router = useRouter();
+  const toast = useToast();
   const {
     currentBusiness,
     businessMembers,
     businessPlans,
-    businessMemberships,
     businessPayments,
     businessLeads,
     businessTemplates,
@@ -100,6 +104,44 @@ export default function BusinessDashboardPage() {
 
   const [chartView, setChartView] = useState<"revenue" | "growth">("revenue");
   const [deskQrOpen, setDeskQrOpen] = useState(false);
+  const [actionBucket, setActionBucket] = useState<"today" | "week" | "overdue">("week");
+  const [onboardingDismissedLocal, setOnboardingDismissedLocal] = useState(false);
+  const [firstReminderSentLocal, setFirstReminderSentLocal] = useState(false);
+
+  const isClientHydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+
+  const onboardingDismissed =
+    onboardingDismissedLocal ||
+    (isClientHydrated &&
+      Boolean(currentBusiness?.id) &&
+      (() => {
+        try {
+          return (
+            window.localStorage.getItem(`waikora-onboarding-dismissed-${currentBusiness?.id}`) ===
+            "1"
+          );
+        } catch {
+          return false;
+        }
+      })());
+
+  const firstReminderSent =
+    firstReminderSentLocal ||
+    (isClientHydrated &&
+      Boolean(currentBusiness?.id) &&
+      (() => {
+        try {
+          return (
+            window.localStorage.getItem(`waikora-first-reminder-${currentBusiness?.id}`) === "1"
+          );
+        } catch {
+          return false;
+        }
+      })());
 
   // Modals state
   const [newLeadOpen, setNewLeadOpen] = useState(false);
@@ -226,15 +268,25 @@ export default function BusinessDashboardPage() {
       .replace("{upi_id}", currentBusiness?.upi_id || "");
 
     window.open(buildWhatsAppLink(member.phone, message), "_blank");
+    setFirstReminderSentLocal(true);
+    if (currentBusiness?.id && typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(`waikora-first-reminder-${currentBusiness.id}`, "1");
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    toast.success("WhatsApp reminder opened", `Pre-filled reminder ready for ${member.full_name}.`);
   };
 
   const handleCreateLead = (e: React.FormEvent) => {
     e.preventDefault();
     if (!leadForm.fullName || !leadForm.phone) {
-      alert("Please fill in Name and Phone.");
+      toast.error("Missing details", "Please enter both Name and Phone.");
       return;
     }
     addLead(leadForm);
+    toast.success("Lead added", `${leadForm.fullName} added to your follow-up list.`);
     setNewLeadOpen(false);
     setLeadForm({
       fullName: "",
@@ -250,7 +302,7 @@ export default function BusinessDashboardPage() {
   const handleCollectPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentForm.membershipId || paymentForm.amount <= 0) {
-      alert("Please select a member with balance and specify a valid amount.");
+      toast.error("Invalid payment", "Please select a member with balance and specify a valid amount.");
       return;
     }
     setPaymentError(null);
@@ -279,7 +331,7 @@ export default function BusinessDashboardPage() {
   return (
     <div className="space-y-6">
       {/* Branded Workspace Header & Quick Actions */}
-      <div className="rounded-2xl border border-[#EAE5EF] bg-white p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_1px_2px_rgba(24,18,31,0.03)]">
+      <div className="rounded-2xl border border-[#EAE5EF] bg-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[var(--waikora-shadow-card)]">
         <div className="flex items-center gap-3.5 min-w-0">
           <BusinessBrandMark
             name={currentBusiness?.name}
@@ -354,84 +406,163 @@ export default function BusinessDashboardPage() {
 
       <MemberCapacityBanner capacity={memberCapacity} />
 
-      {/* 4 Core KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Active & Total Members */}
-        <Card className="border-[#EAE5EF] bg-white hover:border-[var(--brand-soft-border,#D8C9EC)] transition overflow-hidden">
-          <div className="h-1 w-full" style={{ backgroundColor: "var(--brand-primary, #581C87)" }} />
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[#716879] uppercase tracking-wider">
-                Active Members
-              </span>
-              <div
-                style={{
-                  backgroundColor: "var(--brand-soft, #F3EFF7)",
-                  color: "var(--brand-primary, #581C87)",
-                }}
-                className="h-8 w-8 rounded-lg flex items-center justify-center"
-              >
-                <Users className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2.5 text-2xl font-bold text-[#18121F]">
-              {activeMembers.length}
-            </div>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-[#716879] flex-wrap">
-              <span className="font-semibold text-[#18121F]">{nonArchivedMembers.length} total</span>
-              <span>•</span>
-              <span className={expiredMembers.length > 0 ? "text-rose-600 font-medium" : ""}>
-                {expiredMembers.length} expired
-              </span>
-            </div>
-            {memberCapacity && memberCapacity.status !== "unavailable" && memberCapacity.member_count !== null && (
-              <div className="mt-2.5 pt-2.5 border-t border-[#EAE5EF] space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-medium text-[#18121F] tabular-nums">
-                  <span>
-                    {memberCapacity.is_unlimited || memberCapacity.member_limit === null
-                      ? `${memberCapacity.member_count} / Unlimited`
-                      : `${memberCapacity.member_count} / ${memberCapacity.member_limit} Members`}
-                  </span>
-                  {!memberCapacity.is_unlimited && memberCapacity.usage_percent !== null && (
-                    <span
-                      className={
-                        memberCapacity.status === "exceeded" || memberCapacity.status === "limit_reached"
-                          ? "text-rose-600 font-semibold"
-                          : memberCapacity.status === "upgrade_90" || memberCapacity.status === "warning_80"
-                            ? "text-amber-700 font-semibold"
-                            : "text-[#716879]"
-                      }
-                    >
-                      {memberCapacity.usage_percent}% Used
-                    </span>
-                  )}
+      {/* First-Run Onboarding Checklist (auto-hides once complete or dismissed) */}
+      {(() => {
+        const hasPlan = businessPlans.length > 0;
+        const hasMember = nonArchivedMembers.length > 0;
+        const completedCount = [hasPlan, hasMember, firstReminderSent].filter(Boolean).length;
+        if (onboardingDismissed || completedCount === 3) return null;
+        return (
+          <Card className="border-[var(--brand-soft-border,#E5DAF1)] bg-gradient-to-r from-white to-[var(--brand-soft,#F3EFF7)]/55">
+            <CardContent className="p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-[#18121F]">Quick Setup Checklist</h2>
+                    <Badge variant="secondary" className="text-xs">
+                      {completedCount} / 3 done
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--waikora-muted,#5F5768)]">
+                    Complete these 3 steps to get your daily operations running smoothly.
+                  </p>
                 </div>
-                {!memberCapacity.is_unlimited && memberCapacity.member_limit !== null && (
-                  <div className="text-[11px] text-[#716879]">
-                    {memberCapacity.remaining} Remaining
+                <button
+                  type="button"
+                  aria-label="Dismiss setup checklist"
+                  onClick={() => {
+                    setOnboardingDismissedLocal(true);
+                    if (currentBusiness?.id && typeof window !== "undefined") {
+                      try {
+                        window.localStorage.setItem(
+                          `waikora-onboarding-dismissed-${currentBusiness.id}`,
+                          "1"
+                        );
+                      } catch {
+                        // Ignore
+                      }
+                    }
+                  }}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--waikora-muted,#5F5768)] hover:bg-white hover:text-[#18121F] transition"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {[
+                  {
+                    label: "1. Add a membership plan",
+                    done: hasPlan,
+                    href: "/business/settings?tab=plans",
+                    cta: "Add Plan",
+                  },
+                  {
+                    label: "2. Add your first member",
+                    done: hasMember,
+                    href: "/business/members/new",
+                    cta: "Add Member",
+                  },
+                  {
+                    label: "3. Send your first reminder",
+                    done: firstReminderSent,
+                    href: "/business/renewals-payments",
+                    cta: "Send Reminder",
+                  },
+                ].map((step) => (
+                  <div
+                    key={step.label}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                      step.done
+                        ? "border-emerald-200 bg-emerald-50/60 text-emerald-800"
+                        : "border-[var(--waikora-border,#EAE5EF)] bg-white text-[#18121F]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-medium min-w-0">
+                      <CheckCircle2
+                        className={`h-4 w-4 shrink-0 ${
+                          step.done ? "text-emerald-600" : "text-[#C4B5D4]"
+                        }`}
+                      />
+                      <span className={step.done ? "line-through opacity-80 truncate" : "truncate"}>
+                        {step.label}
+                      </span>
+                    </span>
+                    {!step.done && (
+                      <Link
+                        href={step.href}
+                        className="shrink-0 font-semibold text-[var(--brand-primary,#581C87)] hover:underline"
+                      >
+                        {step.cta} →
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
+
+      {/* 4 Core KPI Cards (Fillow-inspired StatCard system) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <StatCard
+          label="Active Members"
+          value={activeMembers.length}
+          icon={<Users className="w-5 h-5" />}
+          tone="brand"
+          progressPercent={
+            memberCapacity && !memberCapacity.is_unlimited && memberCapacity.usage_percent !== null
+              ? memberCapacity.usage_percent
+              : undefined
+          }
+          subtitle={
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-semibold text-[#18121F]">
+                  {nonArchivedMembers.length} total
+                </span>
+                <span>•</span>
+                <span className={expiredMembers.length > 0 ? "text-rose-600 font-medium" : ""}>
+                  {expiredMembers.length} expired
+                </span>
+              </div>
+              {memberCapacity &&
+                memberCapacity.status !== "unavailable" &&
+                memberCapacity.member_count !== null && (
+                  <div className="pt-1.5 border-t border-[#F1ECF5] flex items-center justify-between text-[11px] font-medium text-[#18121F] tabular-nums">
+                    <span>
+                      {memberCapacity.is_unlimited || memberCapacity.member_limit === null
+                        ? `${memberCapacity.member_count} / Unlimited`
+                        : `${memberCapacity.member_count} / ${memberCapacity.member_limit} (${memberCapacity.remaining} left)`}
+                    </span>
+                    {!memberCapacity.is_unlimited && memberCapacity.usage_percent !== null && (
+                      <span
+                        className={
+                          memberCapacity.status === "exceeded" ||
+                          memberCapacity.status === "limit_reached"
+                            ? "text-rose-600 font-semibold"
+                            : memberCapacity.status === "upgrade_90" ||
+                                memberCapacity.status === "warning_80"
+                              ? "text-amber-700 font-semibold"
+                              : "text-[#5F5768]"
+                        }
+                      >
+                        {memberCapacity.usage_percent}%
+                      </span>
+                    )}
                   </div>
                 )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+            </div>
+          }
+        />
 
-        {/* Renewals Due */}
-        <Card className="border-[#EAE5EF] bg-white hover:border-amber-300 transition overflow-hidden">
-          <div className="h-1 w-full bg-amber-500" />
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[#716879] uppercase tracking-wider">
-                Renewals Due
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center">
-                <RefreshCw className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2.5 text-2xl font-bold text-[#18121F]">
-              {urgentRenewals.length}
-            </div>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-[#716879]">
+        <StatCard
+          label="Renewals Due"
+          value={urgentRenewals.length}
+          icon={<RefreshCw className="w-5 h-5" />}
+          tone={urgentRenewals.length > 0 ? "amber" : "emerald"}
+          subtitle={
+            <div className="flex items-center gap-1.5">
               <span className="text-amber-700 font-medium">{expiringSoon.length} expiring</span>
               {gracePeriodEnabled && (
                 <>
@@ -440,52 +571,32 @@ export default function BusinessDashboardPage() {
                 </>
               )}
             </div>
-          </CardContent>
-        </Card>
+          }
+        />
 
-        {/* Pending Balance */}
-        <Card className="border-[#EAE5EF] bg-white hover:border-rose-200 transition overflow-hidden">
-          <div className="h-1 w-full bg-rose-500" />
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[#716879] uppercase tracking-wider">
-                Pending Balance
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
-                <AlertTriangle className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2.5 text-2xl font-bold text-rose-700">
+        <StatCard
+          label="Pending Balance"
+          value={
+            <span className={totalOutstandingBalance > 0 ? "text-rose-700" : "text-[#18121F]"}>
               {formatCurrency(totalOutstandingBalance)}
-            </div>
-            <div className="mt-1 text-xs text-[#716879]">
-              From {membersWithBalance.length}{" "}
-              {membersWithBalance.length === 1 ? "member" : "members"} with dues
-            </div>
-          </CardContent>
-        </Card>
+            </span>
+          }
+          icon={<AlertTriangle className="w-5 h-5" />}
+          tone={totalOutstandingBalance > 0 ? "rose" : "emerald"}
+          subtitle={`From ${membersWithBalance.length} ${
+            membersWithBalance.length === 1 ? "member" : "members"
+          } with dues`}
+        />
 
-        {/* Total Collection */}
-        <Card className="border-[#EAE5EF] bg-white hover:border-emerald-200 transition overflow-hidden">
-          <div className="h-1 w-full bg-emerald-600" />
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[#716879] uppercase tracking-wider">
-                Total Collection
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                <ArrowUpRight className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2.5 text-2xl font-bold text-[#18121F]">
-              {formatCurrency(totalCollection)}
-            </div>
-            <div className="mt-1 text-xs text-[#716879]">
-              {businessPayments.length}{" "}
-              {businessPayments.length === 1 ? "payment" : "payments"} recorded
-            </div>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Total Collection"
+          value={formatCurrency(totalCollection)}
+          icon={<ArrowUpRight className="w-5 h-5" />}
+          tone="emerald"
+          subtitle={`${businessPayments.length} ${
+            businessPayments.length === 1 ? "payment" : "payments"
+          } recorded`}
+        />
       </div>
 
       {/* Compact Today's Attendance Summary */}
@@ -674,110 +785,189 @@ export default function BusinessDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols: Expiring Members + Recent Collections */}
         <div className="lg:col-span-2 space-y-5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold text-[#18121F]">
-                  {gracePeriodEnabled ? "Upcoming Renewals & Grace Period" : "Upcoming Renewals"}
-                </h2>
-                <Badge variant="warning" className="text-[11px]">
-                  {urgentRenewals.length} Due
-                </Badge>
-              </div>
-              <Link
-                href="/business/renewals-payments"
-                style={{ color: "var(--brand-primary, #581C87)" }}
-                className="text-xs font-semibold hover:underline"
-              >
-                View Pipeline →
-              </Link>
-            </div>
+          {/* Needs Action Today — Action Center */}
+          {(() => {
+            const expiringToday = nonArchivedMembers.filter((m) => {
+              const end = m.current_membership?.end_date;
+              return end ? getDaysRemaining(end) === 0 : false;
+            });
+            const expiringWeek = nonArchivedMembers.filter((m) => {
+              const end = m.current_membership?.end_date;
+              if (!end) return false;
+              const d = getDaysRemaining(end);
+              return d >= 1 && d <= 7;
+            });
+            const overdueList = nonArchivedMembers.filter((m) => {
+              const end = m.current_membership?.end_date;
+              const d = end ? getDaysRemaining(end) : 0;
+              return (
+                m.status === "expired" ||
+                m.status === "grace_period" ||
+                (Boolean(end) && d < 0)
+              );
+            });
+            const activeList =
+              actionBucket === "today"
+                ? expiringToday
+                : actionBucket === "week"
+                  ? expiringWeek
+                  : overdueList;
 
-            {urgentRenewals.length === 0 ? (
-              <Card className="p-6 text-center border-[#EAE5EF]">
-                <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500 mb-2" />
-                <p className="text-sm font-medium text-[#18121F]">
-                  All memberships are up to date!
-                </p>
-                <p className="text-xs text-[#716879] mt-1">
-                  No members are currently expiring soon or in grace period.
-                </p>
-              </Card>
-            ) : (
-              <div className="space-y-2.5">
-                {urgentRenewals.slice(0, 5).map((member) => {
-                  const mship = member.current_membership;
+            return (
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base font-bold text-[#18121F]">Needs Action Today</h2>
+                    <Badge variant="warning" className="text-xs">
+                      {expiringToday.length + expiringWeek.length + overdueList.length} Total
+                    </Badge>
+                  </div>
+                  <Link
+                    href="/business/renewals-payments"
+                    style={{ color: "var(--brand-primary, #581C87)" }}
+                    className="text-xs font-semibold hover:underline"
+                  >
+                    Open Renewals & Payments →
+                  </Link>
+                </div>
 
-                  return (
-                    <div
-                      key={member.id}
-                      className="p-4 rounded-xl border border-[#EAE5EF] bg-white hover:border-[#D8C9EC] transition flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Link
-                            href={`/business/members/${member.id}`}
-                            className="font-semibold text-[#18121F] hover:text-[var(--brand-primary,#581C87)] text-sm"
-                          >
-                            {member.full_name}
-                          </Link>
-                          <MemberStatusBadge
-                            status={member.status}
-                            className="text-[10px]"
-                          />
-                          <span className="text-xs text-[#716879] font-mono">
-                            {member.member_code}
-                          </span>
-                        </div>
-
-                        <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-[#716879]">
-                          <span>{mship?.plan_name}</span>
-                          <span>•</span>
-                          <span>
-                            Ends{" "}
-                            <strong className="text-[#18121F]">
-                              {formatDate(mship?.end_date)}
-                            </strong>
-                          </span>
-                          {mship?.balance_amount ? (
-                            <>
-                              <span>•</span>
-                              <span className="text-rose-600 font-semibold">
-                                Due: {formatCurrency(mship.balance_amount)}
-                              </span>
-                            </>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Button
-                          size="sm"
-                          variant="whatsapp"
-                          onClick={() => handleSendReminder(member)}
-                          className="text-xs gap-1.5 h-8"
+                {/* Action Center Buckets */}
+                <div role="tablist" aria-label="Action center categories" className="flex flex-wrap gap-2">
+                  {[
+                    {
+                      id: "today" as const,
+                      label: "Expiring Today",
+                      count: expiringToday.length,
+                      badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+                    },
+                    {
+                      id: "week" as const,
+                      label: "Expiring in 7 Days",
+                      count: expiringWeek.length,
+                      badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+                    },
+                    {
+                      id: "overdue" as const,
+                      label: "Overdue",
+                      count: overdueList.length,
+                      badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+                    },
+                  ].map((tab) => {
+                    const active = actionBucket === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setActionBucket(tab.id)}
+                        className={`inline-flex min-h-10 sm:min-h-8 items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? "bg-[var(--brand-primary,#581C87)] text-white shadow-xs"
+                            : "border border-[var(--waikora-border,#EAE5EF)] bg-white text-[#52495A] hover:border-[var(--brand-soft-border,#E5DAF1)]"
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none border ${
+                            active ? "bg-white/20 text-white border-transparent" : tab.badgeClass
+                          }`}
                         >
-                          <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
-                        </Button>
+                          {tab.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                        <a href={`tel:${member.phone}`}>
-                          <Button size="sm" variant="outline" className="h-8 w-8 p-0">
-                            <Phone className="w-3.5 h-3.5 text-[#716879]" />
-                          </Button>
-                        </a>
+                {activeList.length === 0 ? (
+                  <EmptyState
+                    icon={<CheckCircle2 className="h-5 w-5 text-emerald-600" />}
+                    title={
+                      actionBucket === "today"
+                        ? "No memberships expiring today"
+                        : actionBucket === "week"
+                          ? "No renewals due in the next 7 days"
+                          : "No overdue memberships"
+                    }
+                    description="You are all caught up in this queue. Check other tabs or view your full Renewals pipeline."
+                    actionLabel="View Renewals Pipeline"
+                    onAction={() => router.push("/business/renewals-payments")}
+                  />
+                ) : (
+                  <div className="space-y-2.5">
+                    {activeList.slice(0, 6).map((member) => {
+                      const mship = member.current_membership;
 
-                        <Link href="/business/renewals-payments">
-                          <Button size="sm" className="text-xs h-8">
-                            Renew
-                          </Button>
-                        </Link>
-                      </div>
-                    </div>
-                  );
-                })}
+                      return (
+                        <div
+                          key={member.id}
+                          className="p-4 rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-white hover:border-[var(--brand-soft-border,#D8C9EC)] transition flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <Link
+                                href={`/business/members/${member.id}`}
+                                className="font-semibold text-[#18121F] hover:text-[var(--brand-primary,#581C87)] text-sm truncate"
+                              >
+                                {member.full_name}
+                              </Link>
+                              <MemberStatusBadge status={member.status} />
+                              <span className="text-xs text-[var(--waikora-muted,#5F5768)] font-mono">
+                                {member.member_code}
+                              </span>
+                            </div>
+
+                            <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-[var(--waikora-muted,#5F5768)]">
+                              <span>{mship?.plan_name}</span>
+                              <span>•</span>
+                              <span>
+                                Ends{" "}
+                                <strong className="text-[#18121F]">
+                                  {formatDate(mship?.end_date)}
+                                </strong>
+                              </span>
+                              {mship?.balance_amount ? (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-rose-700 font-semibold">
+                                    Due: {formatCurrency(mship.balance_amount)}
+                                  </span>
+                                </>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="whatsapp"
+                              onClick={() => handleSendReminder(member)}
+                              className="text-xs gap-1.5"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" /> Remind
+                            </Button>
+
+                            <a href={`tel:${member.phone}`} aria-label={`Call ${member.full_name}`}>
+                              <Button size="icon" variant="outline" title="Call Phone">
+                                <Phone className="w-3.5 h-3.5 text-[var(--waikora-muted,#5F5768)]" />
+                              </Button>
+                            </a>
+
+                            <Link href="/business/renewals-payments">
+                              <Button size="sm" className="text-xs">
+                                Renew
+                              </Button>
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })()}
 
           {/* Recent Collections */}
           <Card className="border-[#EAE5EF] bg-white">

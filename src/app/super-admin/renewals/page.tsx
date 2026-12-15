@@ -35,6 +35,11 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { ExportDialog } from "@/components/exports/export-dialog";
+import { PageHeader } from "@/components/ui/page-header";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { StatCard } from "@/components/ui/stat-card";
+import { useToast } from "@/components/ui/toast";
 import type { PlatformSettings, SaaSPayment, SaaSPlan, SaaSSubscription } from "@/types";
 
 interface AdminBusinessSummary {
@@ -61,6 +66,7 @@ function addDays(dateStr: string, days: number): string {
 }
 
 export default function SuperAdminRenewalsPage() {
+  const { toast } = useToast();
   const [businesses, setBusinesses] = useState<AdminBusinessSummary[]>([]);
   const [subscriptions, setSubscriptions] = useState<SaaSSubscription[]>([]);
   const [plans, setPlans] = useState<SaaSPlan[]>([]);
@@ -68,6 +74,8 @@ export default function SuperAdminRenewalsPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("upcoming");
   const [notice, setNotice] = useState<string | null>(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const HISTORY_PAGE_SIZE = 12;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -204,11 +212,16 @@ export default function SuperAdminRenewalsPage() {
       }
       window.dispatchEvent(new Event("waikora:admin-updated"));
       setModalOpen(false);
-      setNotice(
+      const summaryText =
         modalMode === "plan_change"
           ? `${selectedBiz.name} switched to ${renewForm.planName}. Previous subscription archived.`
-          : `${selectedBiz.name} renewed through ${formatDate(renewForm.expiryDate)}. Previous subscription archived.`
-      );
+          : `${selectedBiz.name} renewed through ${formatDate(renewForm.expiryDate)}. Previous subscription archived.`;
+      setNotice(summaryText);
+      toast({
+        variant: "success",
+        title: modalMode === "plan_change" ? "Plan updated" : "Subscription renewed",
+        description: summaryText,
+      });
       await loadData();
     } catch {
       setModalError("Network error while processing renewal.");
@@ -349,24 +362,20 @@ export default function SuperAdminRenewalsPage() {
   return (
     <div className="space-y-6">
       {/* Page Title & Export Control */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-            SaaS Subscription Renewals
-          </h1>
-          <p className="mt-1.5 text-sm text-[#716879] leading-relaxed max-w-2xl">
-            Manage upcoming renewals, expired subscriptions, plan upgrades, and non-destructive subscription history.
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => setExportOpen(true)}
-          className="h-9 px-3.5 rounded-lg text-xs font-semibold gap-2 border-[#EAE5EF] bg-white text-[#18121F] hover:bg-[#FAF7FC] hover:border-[#D9CCE6] shrink-0 w-full sm:w-auto justify-center"
-        >
-          <Download className="w-3.5 h-3.5 shrink-0 text-[#581C87]" /> Export Subscriptions
-        </Button>
-      </div>
+      <PageHeader
+        title="SaaS Subscription Renewals"
+        description="Manage upcoming renewals, expired subscriptions, plan upgrades, and non-destructive subscription history."
+        actions={
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setExportOpen(true)}
+            className="h-9 px-3.5 rounded-lg text-xs font-semibold gap-2 border-[#EAE5EF] bg-white text-[#18121F] hover:bg-[#FAF7FC] hover:border-[#D9CCE6] shrink-0 w-full sm:w-auto justify-center"
+          >
+            <Download className="w-3.5 h-3.5 shrink-0 text-[#581C87]" /> Export Subscriptions
+          </Button>
+        }
+      />
 
       {notice && (
         <div
@@ -378,60 +387,36 @@ export default function SuperAdminRenewalsPage() {
         </div>
       )}
 
-      {/* Summary Statistics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="rounded-2xl border-amber-200/90 bg-amber-50/40 min-h-[96px] flex flex-col justify-center">
-          <CardContent className="p-5 sm:p-6 md:p-6 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-amber-900">
-                Upcoming ({reminderWindow}d Window)
-              </div>
-              <div className="mt-2 text-[28px] leading-none font-bold tabular-nums text-amber-950">
-                {upcomingList.length}
-              </div>
-            </div>
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 border border-amber-200/80 text-amber-700">
-              <CalendarClock className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
+      {/* Summary Statistics Cards (Fillow-inspired StatCard system) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <StatCard
+          label={`Upcoming (${reminderWindow}d Window)`}
+          value={upcomingList.length}
+          icon={<CalendarClock className="w-5 h-5" />}
+          tone={upcomingList.length > 0 ? "amber" : "emerald"}
+          subtitle="Businesses due for renewal soon"
+        />
 
-        <Card className="rounded-2xl border-rose-200/90 bg-rose-50/40 min-h-[96px] flex flex-col justify-center">
-          <CardContent className="p-5 sm:p-6 md:p-6 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-rose-900">
-                Expired Subscriptions
-              </div>
-              <div className="mt-2 text-[28px] leading-none font-bold tabular-nums text-rose-950">
-                {expiredList.length}
-              </div>
-            </div>
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100/80 border border-rose-200/80 text-rose-700">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Expired Subscriptions"
+          value={expiredList.length}
+          icon={<AlertTriangle className="w-5 h-5" />}
+          tone={expiredList.length > 0 ? "rose" : "emerald"}
+          subtitle="Requires renewal action"
+        />
 
-        <Card className="rounded-2xl border-[#EAE5EF] bg-white min-h-[96px] flex flex-col justify-center">
-          <CardContent className="p-5 sm:p-6 md:p-6 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879]">
-                Subscription History Records
-              </div>
-              <div className="mt-2 text-[28px] leading-none font-bold tabular-nums text-[#581C87]">
-                {subscriptions.length}
-              </div>
-            </div>
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F3EFF7] border border-[#E5DAF1] text-[#9333EA]">
-              <History className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Subscription History Records"
+          value={<span className="text-[#581C87]">{subscriptions.length}</span>}
+          icon={<History className="w-5 h-5" />}
+          tone="brand"
+          subtitle="Non-destructive billing cycles"
+        />
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-[#EAE5EF] bg-white p-12 text-center text-xs text-[#716879] flex items-center justify-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-[#581C87]" /> Loading renewals...
+        <div className="rounded-2xl border border-[#EAE5EF] bg-white p-4">
+          <TableSkeleton rows={6} columns={5} />
         </div>
       ) : (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
@@ -547,7 +532,14 @@ export default function SuperAdminRenewalsPage() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      subscriptions.map((sub) => (
+                      subscriptions
+                        .slice(
+                          (Math.min(historyPage, Math.max(1, Math.ceil(subscriptions.length / HISTORY_PAGE_SIZE))) - 1) *
+                            HISTORY_PAGE_SIZE,
+                          Math.min(historyPage, Math.max(1, Math.ceil(subscriptions.length / HISTORY_PAGE_SIZE))) *
+                            HISTORY_PAGE_SIZE
+                        )
+                        .map((sub) => (
                         <TableRow key={sub.id}>
                           <TableCell className="px-5 py-4 align-middle">
                             <Link
@@ -593,6 +585,16 @@ export default function SuperAdminRenewalsPage() {
                     )}
                   </TableBody>
                 </Table>
+                <PaginationBar
+                  page={Math.min(
+                    historyPage,
+                    Math.max(1, Math.ceil(subscriptions.length / HISTORY_PAGE_SIZE))
+                  )}
+                  pageSize={HISTORY_PAGE_SIZE}
+                  totalItems={subscriptions.length}
+                  onPageChange={setHistoryPage}
+                  itemLabel="records"
+                />
               </CardContent>
             </Card>
           </TabsContent>

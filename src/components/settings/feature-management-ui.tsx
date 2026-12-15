@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import type { Business, MembershipPauseSettings, PlatformGlobalFeatures } from "@/types";
 
@@ -114,20 +115,34 @@ export function BusinessFeatureManagementPanel({
     leadsAllowed,
   ].filter(Boolean).length;
 
+  const membershipCount = (pauseAllowed ? 1 : 0) + (graceAllowed ? 1 : 0);
+  const attendanceCount = attendanceAllowed ? 1 : 0;
+  const growthCount = leadsAllowed ? 1 : 0;
+
   const categories: Array<{
     id: BusinessFeatureCategory;
     label: string;
     count: number;
   }> = [
-    { id: "all", label: "All Features", count: 4 },
-    { id: "membership", label: "Membership", count: 2 },
-    { id: "attendance", label: "Attendance & QR", count: 1 },
-    { id: "growth", label: "Growth & Leads", count: 1 },
+    { id: "all", label: "All Features", count: permittedCount },
+    ...(membershipCount > 0
+      ? [{ id: "membership" as const, label: "Membership", count: membershipCount }]
+      : []),
+    ...(attendanceCount > 0
+      ? [{ id: "attendance" as const, label: "Attendance & QR", count: attendanceCount }]
+      : []),
+    ...(growthCount > 0
+      ? [{ id: "growth" as const, label: "Growth & Leads", count: growthCount }]
+      : []),
   ];
 
-  const showMembership = category === "all" || category === "membership";
-  const showAttendance = category === "all" || category === "attendance";
-  const showGrowth = category === "all" || category === "growth";
+  const effectiveCategory = categories.some((item) => item.id === category) ? category : "all";
+  const showMembership =
+    membershipCount > 0 && (effectiveCategory === "all" || effectiveCategory === "membership");
+  const showAttendance =
+    attendanceAllowed && (effectiveCategory === "all" || effectiveCategory === "attendance");
+  const showGrowth =
+    leadsAllowed && (effectiveCategory === "all" || effectiveCategory === "growth");
 
   return (
     <div className="space-y-6">
@@ -149,7 +164,7 @@ export function BusinessFeatureManagementPanel({
                 </Badge>
               </div>
               <p className="text-xs sm:text-[13px] text-[#716879] max-w-2xl leading-relaxed">
-                Configure business-level features, visibility, and operational rules from one place. Features disabled by Super Admin stay locked automatically.
+                Configure business-level features, visibility, and operational rules from one place. Only features enabled by Super Admin are shown here.
               </p>
             </div>
           </div>
@@ -172,40 +187,50 @@ export function BusinessFeatureManagementPanel({
           </div>
         </div>
 
-        {/* Hybrid Category Navigation Pills */}
-        <div
-          role="tablist"
-          aria-label="Feature categories"
-          className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#EAE5EF]/80 pt-4"
-        >
-          {categories.map((item) => {
-            const active = category === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setCategory(item.id)}
-                className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                  active
-                    ? "bg-[var(--brand-primary,#581C87)] text-white shadow-xs"
-                    : "bg-white text-[#52495A] border border-[#EAE5EF] hover:border-[var(--brand-soft-border,#E5DAF1)] hover:text-[var(--brand-primary,#581C87)]"
-                }`}
-              >
-                <span>{item.label}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
-                    active ? "bg-white/20 text-white" : "bg-[#F3EFF7] text-[#581C87]"
+        {/* Hybrid Category Navigation Pills (shown only when at least 1 feature is permitted) */}
+        {permittedCount > 0 && (
+          <div
+            role="tablist"
+            aria-label="Feature categories"
+            className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#EAE5EF]/80 pt-4"
+          >
+            {categories.map((item) => {
+              const active = effectiveCategory === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setCategory(item.id)}
+                  className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                    active
+                      ? "bg-[var(--brand-primary,#581C87)] text-white shadow-xs"
+                      : "bg-white text-[#52495A] border border-[#EAE5EF] hover:border-[var(--brand-soft-border,#E5DAF1)] hover:text-[var(--brand-primary,#581C87)]"
                   }`}
                 >
-                  {item.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span>{item.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                      active ? "bg-white/20 text-white" : "bg-[#F3EFF7] text-[#581C87]"
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
+
+      {permittedCount === 0 && (
+        <EmptyState
+          icon={<Lock className="w-6 h-6" />}
+          title="No optional features enabled"
+          description="Your platform administrator has not enabled optional features for this business yet. Contact Super Admin if you need Membership Pause, Grace Period, Attendance, or Leads."
+        />
+      )}
 
       {/* Category 1: Membership Controls */}
       {showMembership && (
@@ -221,6 +246,7 @@ export function BusinessFeatureManagementPanel({
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
             {/* Feature Card: Membership Pause */}
+            {pauseAllowed && (
             <div className="rounded-2xl border border-[#EAE5EF] bg-white shadow-2xs overflow-hidden">
               <div className="p-5 flex items-start justify-between gap-4 border-b border-[#F1ECF5]">
                 <div className="flex items-start gap-3.5 min-w-0">
@@ -388,8 +414,10 @@ export function BusinessFeatureManagementPanel({
                 )}
               </div>
             </div>
+            )}
 
             {/* Feature Card: Grace Period */}
+            {graceAllowed && (
             <div className="rounded-2xl border border-[#EAE5EF] bg-white shadow-2xs overflow-hidden">
               <div className="p-5 flex items-start justify-between gap-4 border-b border-[#F1ECF5]">
                 <div className="flex items-start gap-3.5 min-w-0">
@@ -482,6 +510,7 @@ export function BusinessFeatureManagementPanel({
                 )}
               </div>
             </div>
+            )}
           </div>
         </section>
       )}

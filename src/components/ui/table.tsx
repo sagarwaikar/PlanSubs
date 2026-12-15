@@ -9,7 +9,7 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
   ({ className, wrapperClassName, ...props }, ref) => (
     <div
       className={cn(
-        "relative w-full overflow-x-auto rounded-xl border border-[#EAE5EF] bg-white",
+        "relative w-full overflow-x-auto rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-white",
         wrapperClassName
       )}
     >
@@ -27,7 +27,14 @@ const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn("bg-[#FAFAFC] border-b border-[#EAE5EF] text-[11px] uppercase tracking-[0.08em] text-[#716879] font-semibold", className)} {...props} />
+  <thead
+    ref={ref}
+    className={cn(
+      "sticky top-0 z-10 bg-[#FAFAFC] border-b border-[var(--waikora-border,#EAE5EF)] text-xs uppercase tracking-[0.05em] text-[var(--waikora-muted,#5F5768)] font-semibold",
+      className
+    )}
+    {...props}
+  />
 ));
 TableHeader.displayName = "TableHeader";
 
@@ -65,7 +72,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-10 px-4 text-left align-middle font-medium text-neutral-600 [&:has([role=checkbox])]:pr-0",
+      "h-11 px-4 text-left align-middle font-semibold text-[var(--waikora-muted,#5F5768)] [&:has([role=checkbox])]:pr-0",
       className
     )}
     {...props}

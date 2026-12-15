@@ -58,6 +58,7 @@ import type {
   SaaSPlan,
   SaaSSubscription,
 } from "@/types";
+import { normalizeBusinessPaymentOptions, type BusinessPaymentOptions } from "@/lib/payment-options";
 
 interface AdminBusinessRecord {
   id: string;
@@ -85,6 +86,7 @@ interface AdminBusinessRecord {
   membership_pause_enabled: boolean;
   grace_period_enabled: boolean;
   leads_management_enabled: boolean;
+  payment_options?: BusinessPaymentOptions;
   grace_period_enabled_at: string | null;
   grace_period_days: number;
   attendance_qr_token: string;
@@ -1574,6 +1576,85 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   </strong>
                 </span>
               </div>
+
+              {/* Payment Options (Super Admin Controlled) */}
+              <section className="rounded-2xl border border-[#EAE5EF] bg-white p-4 space-y-3">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#581C87]">
+                    Payment Options Enabled for This Business
+                  </h4>
+                  <p className="text-xs text-[#716879] mt-0.5">
+                    Control which payment collection methods appear in Business Admin Settings and payment modals.
+                  </p>
+                </div>
+                {(() => {
+                  const payOpts = normalizeBusinessPaymentOptions(business.payment_options);
+                  const items: Array<{
+                    key: keyof BusinessPaymentOptions;
+                    label: string;
+                    description: string;
+                  }> = [
+                    {
+                      key: "upi_enabled",
+                      label: "Direct UPI Collection (Zero Gateway Fee)",
+                      description:
+                        "Shows UPI VPA, Merchant Display Name, Static UPI QR upload in Business Settings, and Pay via UPI QR buttons.",
+                    },
+                    {
+                      key: "cash_enabled",
+                      label: "Cash Payments",
+                      description: "Allow recording cash payments in member registration and renewals.",
+                    },
+                    {
+                      key: "card_enabled",
+                      label: "Card Payments",
+                      description: "Allow recording debit/credit card payments.",
+                    },
+                    {
+                      key: "bank_transfer_enabled",
+                      label: "Bank Transfer / NEFT",
+                      description: "Allow recording direct bank transfer payments.",
+                    },
+                  ];
+                  return (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {items.map((item) => {
+                        const checked = payOpts[item.key];
+                        return (
+                          <div
+                            key={item.key}
+                            className="flex items-start justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5"
+                          >
+                            <div className="space-y-0.5">
+                              <div className="text-xs font-semibold text-[#18121F]">
+                                {item.label}
+                              </div>
+                              <p className="text-[11px] text-[#716879] leading-relaxed">
+                                {item.description}
+                              </p>
+                            </div>
+                            <FeatureToggle
+                              label={`Toggle ${item.label}`}
+                              checked={checked}
+                              disabled={featureBusy}
+                              onChange={() => {
+                                const nextOptions: BusinessPaymentOptions = {
+                                  ...payOpts,
+                                  [item.key]: !checked,
+                                };
+                                handleFeatureUpdate(
+                                  { paymentOptions: nextOptions },
+                                  `${item.label} ${!checked ? "enabled" : "disabled"} for ${business.name}.`
+                                );
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </section>
 
               {/* Business QR Code Management */}
               {business.attendance_enabled && business.qr_attendance_enabled && qrCheckInUrl && (

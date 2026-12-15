@@ -12,6 +12,8 @@ interface DialogProps {
 }
 
 export function Dialog({ open, onOpenChange, children, className }: DialogProps) {
+  const surfaceRef = React.useRef<HTMLDivElement>(null);
+
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && open) {
@@ -19,12 +21,15 @@ export function Dialog({ open, onOpenChange, children, className }: DialogProps)
       }
     };
     if (open) {
+      const previouslyFocused = document.activeElement as HTMLElement | null;
       const previousOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
       window.addEventListener("keydown", handleKeyDown);
+      surfaceRef.current?.focus();
       return () => {
         document.body.style.overflow = previousOverflow;
         window.removeEventListener("keydown", handleKeyDown);
+        previouslyFocused?.focus?.();
       };
     }
     return undefined;
@@ -41,16 +46,19 @@ export function Dialog({ open, onOpenChange, children, className }: DialogProps)
       />
       {/* Content wrapper */}
       <div
+        ref={surfaceRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         className={cn(
-          "dialog-surface relative z-50 w-full max-w-lg max-h-[min(90vh,48rem)] overflow-y-auto rounded-xl border border-[#EAE5EF] bg-white p-4 shadow-xl animate-in zoom-in-95 duration-200 sm:p-6",
+          "dialog-surface relative z-50 w-full max-w-lg max-h-[min(90vh,48rem)] overflow-y-auto rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-white p-4 shadow-xl animate-in zoom-in-95 duration-200 focus:outline-none sm:p-6",
           className
         )}
       >
         <button
+          type="button"
           onClick={() => onOpenChange(false)}
-          className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A855F7]/40 sm:right-4 sm:top-4"
+          className="absolute right-3 top-3 inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-[var(--waikora-muted,#5F5768)] hover:bg-[var(--brand-soft,#F3EFF7)] hover:text-[var(--foreground,#18121F)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent,#A855F7)]/50 sm:right-4 sm:top-4"
           aria-label="Close dialog"
         >
           <X className="h-5 w-5" />

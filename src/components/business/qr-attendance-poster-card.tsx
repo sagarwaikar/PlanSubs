@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { QRCodeCanvas } from "@/components/ui/qr-code";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { Check, Copy, ExternalLink, MoreHorizontal, Printer, QrCode, ShieldAlert } from "lucide-react";
 
 const subscribeEmpty = () => () => {};
@@ -25,8 +27,10 @@ export function QrAttendancePosterCard({
   onRegenerate,
   variant = "card",
 }: QrAttendancePosterCardProps) {
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [confirmRegenOpen, setConfirmRegenOpen] = useState(false);
   const origin = useSyncExternalStore(subscribeEmpty, getClientOrigin, getServerOrigin);
 
   if (!qrToken) return null;
@@ -39,6 +43,7 @@ export function QrAttendancePosterCard({
   const handleCopy = () => {
     void navigator.clipboard.writeText(resolveAbsoluteUrl());
     setCopied(true);
+    toast.success("Check-in link copied");
     window.setTimeout(() => setCopied(false), 2000);
   };
 
@@ -122,10 +127,18 @@ export function QrAttendancePosterCard({
     win.setTimeout(() => win.print(), 200);
   };
 
-  const handleRegenerate = async () => {
-    if (!onRegenerate || !window.confirm("Regenerate this attendance QR? The old link will stop working immediately.")) return;
+  const handleConfirmRegenerate = async () => {
+    if (!onRegenerate) return;
     setRegenerating(true);
-    try { await onRegenerate(); } finally { setRegenerating(false); }
+    try {
+      await onRegenerate();
+      setConfirmRegenOpen(false);
+      toast.success("QR code regenerated", "The previous check-in link is now invalid.");
+    } catch {
+      toast.error("Could not regenerate QR code", "Please try again.");
+    } finally {
+      setRegenerating(false);
+    }
   };
 
   const bodyContent = (
@@ -211,15 +224,25 @@ export function QrAttendancePosterCard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => void handleRegenerate()}
+                onClick={() => setConfirmRegenOpen(true)}
                 disabled={regenerating}
-                className="text-[11px] gap-1.5 text-[#716879] hover:text-[#18121F]"
+                className="text-xs gap-1.5 text-[var(--waikora-muted,#5F5768)] hover:text-[#18121F]"
               >
                 <MoreHorizontal className="w-3.5 h-3.5" />{" "}
                 {regenerating ? "Regenerating…" : "QR security actions"}
               </Button>
             </div>
           )}
+          <ConfirmDialog
+            open={confirmRegenOpen}
+            onOpenChange={setConfirmRegenOpen}
+            title="Regenerate Attendance QR?"
+            description="The current check-in link and printed desk poster will stop working immediately. You will need to print the new QR poster."
+            confirmLabel="Regenerate QR"
+            destructive
+            loading={regenerating}
+            onConfirm={handleConfirmRegenerate}
+          />
         </div>
       </div>
     </div>

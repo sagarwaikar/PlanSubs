@@ -91,8 +91,8 @@ export function BusinessSidebar() {
       style={{ backgroundColor: "var(--brand-sidebar, #241238)" }}
       className="hidden md:flex w-[256px] text-white flex-col shrink-0 min-h-screen sticky top-0 h-screen border-r border-white/5 transition-colors duration-200"
     >
-      {/* Business Branding Header */}
-      <div className="px-4 h-16 flex items-center border-b border-white/10">
+      {/* Business Branding Header — aligned with 68px PlatformHeader */}
+      <div className="px-5 h-[68px] flex items-center border-b border-white/10 shrink-0">
         <Link href="/business" className="flex items-center gap-3 min-w-0 w-full group">
           <BusinessBrandMark
             name={businessName}
@@ -126,13 +126,20 @@ export function BusinessSidebar() {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
-                "flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-all group",
+                "relative flex h-10 items-center justify-between gap-2.5 px-3 rounded-xl text-[13px] font-medium transition-all group",
                 isActive
-                  ? "bg-white/12 text-white font-semibold shadow-sm"
-                  : "text-purple-100/70 hover:bg-white/8 hover:text-white"
+                  ? "bg-white/14 text-white font-semibold shadow-2xs ring-1 ring-white/12"
+                  : "text-purple-100/75 hover:bg-white/8 hover:text-white"
               )}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#A855F7]"
+                />
+              )}
               <div className="flex items-center gap-3 min-w-0">
                 <item.icon
                   style={isActive ? { color: "var(--brand-sidebar-accent, #C084FC)" } : undefined}

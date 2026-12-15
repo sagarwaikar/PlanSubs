@@ -28,6 +28,9 @@ import {
 } from "@/components/ui/dialog";
 import { ExportHistoryPanel } from "@/components/exports/export-history-panel";
 import { SuperAdminGlobalFeaturesPanel } from "@/components/settings/feature-management-ui";
+import { PageHeader } from "@/components/ui/page-header";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { useToast } from "@/components/ui/toast";
 import type { ActivityLog, PlatformSettings, SaaSBillingCycle, SaaSPlan } from "@/types";
 
 interface SecurityInfo {
@@ -38,7 +41,10 @@ interface SecurityInfo {
 }
 
 export default function SuperAdminSettingsPage() {
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("plans");
+  const [logsPage, setLogsPage] = useState(1);
+  const LOGS_PAGE_SIZE = 10;
   const [plans, setPlans] = useState<SaaSPlan[]>([]);
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
@@ -142,6 +148,10 @@ export default function SuperAdminSettingsPage() {
 
   const showToast = (type: "success" | "error", text: string) => {
     setFeedback({ type, text });
+    toast({
+      variant: type,
+      title: text,
+    });
     window.setTimeout(() => {
       setFeedback((prev) => (prev?.text === text ? null : prev));
     }, 5000);
@@ -312,14 +322,10 @@ export default function SuperAdminSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-          Platform Settings
-        </h1>
-        <p className="text-sm text-[#716879] mt-0.5">
-          Configure WAIKORA SaaS subscription plans, platform defaults, admin profile, and security audit logs.
-        </p>
-      </div>
+      <PageHeader
+        title="Platform Settings"
+        description="Configure WAIKORA SaaS subscription plans, platform defaults, admin profile, and security audit logs."
+      />
 
       {feedback && (
         <div
@@ -772,21 +778,42 @@ export default function SuperAdminSettingsPage() {
               {logs.length === 0 ? (
                 <p className="text-xs text-[#716879] py-6 text-center">No audit logs recorded yet.</p>
               ) : (
-                logs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-2.5 text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-[#18121F]">{log.action}</span>
-                      <p className="text-[#716879]">{log.description}</p>
-                    </div>
-                    <div className="text-[11px] text-[#716879] whitespace-nowrap inline-flex items-center gap-1.5 shrink-0">
-                      <Clock className="w-3 h-3" />
-                      {formatDate(log.created_at)} • {log.user_name}
-                    </div>
+                <>
+                  {logs
+                    .slice(
+                      (Math.min(logsPage, Math.max(1, Math.ceil(logs.length / LOGS_PAGE_SIZE))) - 1) *
+                        LOGS_PAGE_SIZE,
+                      Math.min(logsPage, Math.max(1, Math.ceil(logs.length / LOGS_PAGE_SIZE))) *
+                        LOGS_PAGE_SIZE
+                    )
+                    .map((log) => (
+                      <div
+                        key={log.id}
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-2.5 text-xs"
+                      >
+                        <div>
+                          <span className="font-semibold text-[#18121F]">{log.action}</span>
+                          <p className="text-[#716879]">{log.description}</p>
+                        </div>
+                        <div className="text-[11px] text-[#716879] whitespace-nowrap inline-flex items-center gap-1.5 shrink-0">
+                          <Clock className="w-3 h-3" />
+                          {formatDate(log.created_at)} • {log.user_name}
+                        </div>
+                      </div>
+                    ))}
+                  <div className="pt-2">
+                    <PaginationBar
+                      page={Math.min(
+                        logsPage,
+                        Math.max(1, Math.ceil(logs.length / LOGS_PAGE_SIZE))
+                      )}
+                      pageSize={LOGS_PAGE_SIZE}
+                      totalItems={logs.length}
+                      onPageChange={setLogsPage}
+                      itemLabel="logs"
+                    />
                   </div>
-                ))
+                </>
               )}
             </CardContent>
           </Card>

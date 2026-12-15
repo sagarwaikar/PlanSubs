@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDataStore } from "@/lib/use-store";
 import { useAttendance } from "@/lib/use-attendance";
-import { formatCurrency, formatDate, buildWhatsAppLink } from "@/lib/utils";
+import { formatCurrency, formatDate, buildWhatsAppLink, generateUPILink } from "@/lib/utils";
 import {
   DEFAULT_BUSINESS_TIMEZONE,
   getBusinessLocalDateString,
@@ -19,14 +19,21 @@ import {
   MessageSquare,
   Phone,
   RefreshCw,
-  Eye,
   CheckCircle2,
   UserCheck,
   RotateCcw,
   MoreHorizontal,
+  QrCode,
+  Loader2,
+  Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
+import { useToast } from "@/components/ui/toast";
+import { getEnabledMemberPaymentModes, isDirectUpiEnabled } from "@/lib/payment-options";
+import { QRCodeCanvas } from "@/components/ui/qr-code";
 import {
   Table,
   TableHeader,
@@ -66,6 +73,10 @@ const EMPTY_MEMBERSHIPS: Membership[] = [];
 
 export default function MembersPage() {
   const router = useRouter();
+  const toast = useToast();
+  const [renewSubmitting, setRenewSubmitting] = useState(false);
+  const [renewFormError, setRenewFormError] = useState("");
+  const [upiQrMember, setUpiQrMember] = useState<Member | null>(null);
   const {
     currentBusiness,
     businessMembers,
@@ -233,23 +244,43 @@ export default function MembersPage() {
   // Actions
   const handleRenewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!renewModalMember) return;
+    if (!renewModalMember || renewSubmitting) return;
+    setRenewFormError("");
+    const planId = renewalForm.planId || businessPlans[0]?.id || "";
+    if (!planId) {
+      setRenewFormError("Select a membership plan before confirming renewal.");
+      return;
+    }
+    if (!Number.isFinite(renewalForm.paidAmount) || renewalForm.paidAmount < 0) {
+      setRenewFormError("Amount paid must be zero or a positive number.");
+      return;
+    }
+    if (!Number.isFinite(renewalForm.discount) || renewalForm.discount < 0) {
+      setRenewFormError("Discount cannot be negative.");
+      return;
+    }
+    setRenewSubmitting(true);
     try {
       await renewMembership({
         memberId: renewModalMember.id,
-        planId: renewalForm.planId || businessPlans[0]?.id || "",
+        planId,
         paidAmount: renewalForm.paidAmount,
         paymentMode: renewalForm.paymentMode,
         discount: renewalForm.discount,
         extendFromPreviousExpiry: renewalForm.extendFromPreviousExpiry,
         notes: renewalForm.notes,
       });
+      toast.success(
+        "Membership renewed",
+        `${renewModalMember.full_name} has been renewed cleanly.`
+      );
       setRenewModalMember(null);
     } catch (error) {
-      setRowBanner({
-        type: "error",
-        message: error instanceof Error ? error.message : "Could not renew membership.",
-      });
+      const msg = error instanceof Error ? error.message : "Could not renew membership.";
+      setRenewFormError(msg);
+      toast.error("Renewal failed", msg);
+    } finally {
+      setRenewSubmitting(false);
     }
   };
 
@@ -296,10 +327,12 @@ export default function MembersPage() {
     setRowCheckInBusyId(null);
 
     if (res.ok && res.record) {
+      const msg = `${member.full_name} (${member.member_code}) checked in as Present.`;
       setRowBanner({
         type: "success",
-        message: `${member.full_name} (${member.member_code}) checked in as Present.`,
+        message: msg,
       });
+      toast.success("Checked in", msg);
       logActivity({
         business_id: member.business_id,
         user_name: "Business Admin",
@@ -461,19 +494,24 @@ export default function MembersPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {[
-          { label: "Total Members", value: countAll, tone: "text-[#581C87]" },
-          { label: "Active Members", value: countActive, tone: "text-emerald-700" },
-          { label: "Expiring Soon", value: countExpiring, tone: "text-orange-700" },
-          { label: "Expired Members", value: countExpired, tone: "text-red-700" },
+          { label: "Total Members", value: countAll, tone: "text-[#581C87]", accent: "bg-[#581C87]" },
+          { label: "Active Members", value: countActive, tone: "text-emerald-700", accent: "bg-emerald-600" },
+          { label: "Expiring Soon", value: countExpiring, tone: "text-amber-700", accent: "bg-amber-500" },
+          { label: "Expired Members", value: countExpired, tone: "text-rose-700", accent: "bg-rose-600" },
         ].map((item) => (
           <div
             key={item.label}
-            className="rounded-xl border border-[#EAE5EF] bg-white px-4 py-3"
+            className="rounded-2xl border border-[#EAE5EF] bg-white p-4 shadow-[var(--waikora-shadow-card)] transition-colors hover:border-[#D8C9E8]"
           >
-            <p className="text-xs font-medium text-[#716879]">{item.label}</p>
-            <p className={`mt-1 text-xl font-bold ${item.tone}`}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
+                {item.label}
+              </p>
+              <span className={`h-2 w-2 rounded-full ${item.accent}`} aria-hidden="true" />
+            </div>
+            <p className={`mt-2 text-2xl font-bold tabular-nums ${item.tone}`}>
               {!memberDataReady ? "—" : item.value}
             </p>
           </div>
@@ -698,6 +736,10 @@ export default function MembersPage() {
         </div>
 
         {/* Members Table */}
+        {memberDataMode === "loading" ? (
+          <TableSkeleton rows={6} columns={attendanceEnabled ? 7 : 6} />
+        ) : (
+        <>
         <div className="hidden overflow-x-auto xl:block">
         <Table>
           <TableHeader>
@@ -725,15 +767,38 @@ export default function MembersPage() {
               <TableRow>
                 <TableCell
                   colSpan={attendanceEnabled ? 8 : 7}
-                  className="h-36 text-center text-[#716879]"
+                  className="p-6"
                 >
-                  <div className="flex flex-col items-center justify-center">
-                    <Users className="w-8 h-8 text-[#C4B5D4] mb-2" />
-                    <p className="text-sm font-medium text-[#18121F]">No members found</p>
-                    <p className="text-xs text-[#716879]">
-                      Try clearing filters or add your first member.
-                    </p>
-                  </div>
+                  <EmptyState
+                    icon={<Users className="h-5 w-5" />}
+                    title={visibleMembers.length === 0 ? "No members yet" : "No members match your filters"}
+                    description={
+                      visibleMembers.length === 0
+                        ? "Add your first member to start tracking plans, renewals, and payments."
+                        : "Try adjusting your search query or clearing active filters."
+                    }
+                    actionLabel={visibleMembers.length === 0 ? "Add First Member" : "Clear Filters"}
+                    onAction={() => {
+                      if (visibleMembers.length === 0) {
+                        router.push("/business/members/new");
+                      } else {
+                        setSearchQuery("");
+                        setActiveTab("all");
+                        setSelectedPlanFilter("all");
+                        setJoinedFrom("");
+                        setJoinedTo("");
+                        setExpiryFrom("");
+                        setExpiryTo("");
+                        setPage(1);
+                      }
+                    }}
+                    secondaryLabel={visibleMembers.length > 0 ? "Add Member" : undefined}
+                    onSecondaryAction={
+                      visibleMembers.length > 0
+                        ? () => router.push("/business/members/new")
+                        : undefined
+                    }
+                  />
                 </TableCell>
               </TableRow>
             ) : (
@@ -862,17 +927,32 @@ export default function MembersPage() {
                           variant="ghost"
                           onClick={() => handleSendWhatsApp(member)}
                           className="h-8 w-8 p-0 text-[#25D366] hover:bg-emerald-50"
-                          title="Send WhatsApp"
+                          title="Message on WhatsApp"
+                          aria-label={`Message ${member.full_name} on WhatsApp`}
                         >
                           <MessageSquare className="w-4 h-4" />
                         </Button>
 
-                        {/* Direct Phone Call */}
-                        <a href={`tel:${member.phone}`}>
+                        {/* Pay via UPI QR (only when Direct UPI is enabled by Super Admin) */}
+                        {isDirectUpiEnabled(currentBusiness?.payment_options) && (
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-8 w-8 p-0 text-[#716879] hover:bg-[#F3EFF7] hover:text-[#581C87]"
+                            onClick={() => setUpiQrMember(member)}
+                            className="h-8 w-8 p-0 text-[var(--waikora-muted,#5F5768)] hover:bg-[var(--brand-soft,#F3EFF7)] hover:text-[var(--brand-primary,#581C87)]"
+                            title="Pay via UPI QR"
+                            aria-label={`Show UPI QR for ${member.full_name}`}
+                          >
+                            <QrCode className="w-4 h-4" />
+                          </Button>
+                        )}
+
+                        {/* Direct Phone Call */}
+                        <a href={`tel:${member.phone}`} aria-label={`Call ${member.full_name}`}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 w-8 p-0 text-[var(--waikora-muted,#5F5768)] hover:bg-[var(--brand-soft,#F3EFF7)] hover:text-[var(--brand-primary,#581C87)]"
                             title="Call Phone"
                           >
                             <Phone className="w-4 h-4" />
@@ -884,6 +964,7 @@ export default function MembersPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
+                            setRenewFormError("");
                             setRenewModalMember(member);
                             const selectedPlan =
                               businessPlans.find(
@@ -900,19 +981,19 @@ export default function MembersPage() {
                           }}
                           className="h-8 text-xs gap-1"
                         >
-                          <RefreshCw className="w-3 h-3 text-[#581C87]" /> Renew
+                          <RefreshCw className="w-3 h-3 text-[var(--brand-primary,#581C87)]" /> Renew
                         </Button>
                         </>}
 
-                        {/* Open Dedicated Profile */}
-                        <Link href={`/business/members/${member.id}`}>
+                        {/* Open / Edit Dedicated Profile */}
+                        <Link href={`/business/members/${member.id}`} aria-label={`Edit or view ${member.full_name}`}>
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-8 w-8 p-0 text-[#716879] hover:text-[#581C87]"
-                            title="Open Member Profile"
+                            className="h-8 w-8 p-0 text-[var(--waikora-muted,#5F5768)] hover:text-[var(--brand-primary,#581C87)]"
+                            title="View / Edit Member"
                           >
-                            <Eye className="w-4 h-4" />
+                            <Pencil className="w-3.5 h-3.5" />
                           </Button>
                         </Link>
                       </div>
@@ -927,11 +1008,30 @@ export default function MembersPage() {
 
         <div className="grid gap-3 xl:hidden">
           {paginatedMembers.length === 0 ? (
-            <div className="rounded-xl border border-[#EAE5EF] bg-white px-4 py-10 text-center">
-              <Users className="mx-auto mb-2 h-8 w-8 text-[#C4B5D4]" />
-              <p className="text-sm font-semibold text-[#18121F]">No members found</p>
-              <p className="mt-1 text-xs text-[#716879]">Try clearing filters or add your first member.</p>
-            </div>
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title={visibleMembers.length === 0 ? "No members yet" : "No members match your filters"}
+              description={
+                visibleMembers.length === 0
+                  ? "Add your first member to start tracking plans, renewals, and payments."
+                  : "Try clearing active filters or add a new member."
+              }
+              actionLabel={visibleMembers.length === 0 ? "Add First Member" : "Clear Filters"}
+              onAction={() => {
+                if (visibleMembers.length === 0) {
+                  router.push("/business/members/new");
+                } else {
+                  setSearchQuery("");
+                  setActiveTab("all");
+                  setSelectedPlanFilter("all");
+                  setJoinedFrom("");
+                  setJoinedTo("");
+                  setExpiryFrom("");
+                  setExpiryTo("");
+                  setPage(1);
+                }
+              }}
+            />
           ) : (
             paginatedMembers.map((member) => {
               const membership = member.current_membership;
@@ -1116,6 +1216,8 @@ export default function MembersPage() {
             </Button>
           </div>
         </div>
+        </>
+        )}
       </div>
 
       {/* ============================================================== */}
@@ -1203,9 +1305,11 @@ export default function MembersPage() {
                     })
                   }
                 >
-                  <option value="upi">UPI / QR Code</option>
-                  <option value="cash">Cash</option>
-                  <option value="manual">Bank Transfer / Card</option>
+                  {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -1228,14 +1332,103 @@ export default function MembersPage() {
               </label>
             </div>
 
+            {renewFormError && (
+              <p role="alert" className="text-xs font-medium text-rose-700">
+                {renewFormError}
+              </p>
+            )}
+
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setRenewModalMember(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={renewSubmitting}
+                onClick={() => setRenewModalMember(null)}
+              >
                 Cancel
               </Button>
-              <Button type="submit">Confirm & Renew</Button>
+              <Button type="submit" disabled={renewSubmitting} className="gap-1.5">
+                {renewSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {renewSubmitting ? "Renewing…" : "Confirm & Renew"}
+              </Button>
             </DialogFooter>
           </form>
         )}
+      </Dialog>
+
+      {/* ============================================================== */}
+      {/* MODAL: PAY VIA UPI QR */}
+      {/* ============================================================== */}
+      <Dialog
+        open={!!upiQrMember}
+        onOpenChange={(open) => !open && setUpiQrMember(null)}
+        className="max-w-md"
+      >
+        <DialogHeader>
+          <DialogTitle>Pay via UPI QR — {upiQrMember?.full_name}</DialogTitle>
+          <DialogDescription>
+            Scan with any UPI app to pay the pending balance or plan fee. Record payment separately after confirming receipt.
+          </DialogDescription>
+        </DialogHeader>
+        {upiQrMember && (() => {
+          const amount =
+            (upiQrMember.current_membership?.balance_amount || 0) > 0
+              ? upiQrMember.current_membership!.balance_amount
+              : upiQrMember.current_membership?.plan_fee || 0;
+          const upiLink = currentBusiness?.upi_id
+            ? generateUPILink({
+                vpa: currentBusiness.upi_id,
+                name: currentBusiness.upi_name || currentBusiness.name,
+                amount,
+                note: `${upiQrMember.full_name} - ${upiQrMember.current_membership?.plan_name || "Membership"}`,
+              })
+            : "";
+          return (
+            <div className="space-y-4 text-center">
+              {!upiLink ? (
+                <EmptyState
+                  icon={<QrCode className="h-5 w-5" />}
+                  title="UPI ID not configured"
+                  description="Add your Business UPI ID in Settings to generate instant member payment QR codes."
+                  actionLabel="Open Settings"
+                  onAction={() => {
+                    setUpiQrMember(null);
+                    router.push("/business/settings?tab=profile");
+                  }}
+                />
+              ) : (
+                <>
+                  <div className="mx-auto inline-flex flex-col items-center gap-2 rounded-2xl border border-[var(--brand-soft-border,#E5DAF1)] bg-[var(--brand-soft,#F3EFF7)] p-4">
+                    <div className="rounded-xl bg-white p-3 border border-[var(--waikora-border,#EAE5EF)]">
+                      <QRCodeCanvas text={upiLink} size={184} />
+                    </div>
+                    <div className="text-xs font-semibold text-[var(--brand-primary,#581C87)]">
+                      {currentBusiness?.upi_id}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-[#FAFAFC] px-4 py-3 text-xs space-y-1">
+                    <div className="text-[var(--waikora-muted,#5F5768)]">Amount to Pay</div>
+                    <div className="text-lg font-bold text-[#18121F]">{formatCurrency(amount)}</div>
+                  </div>
+                  <DialogFooter className="sm:justify-between">
+                    <Button
+                      type="button"
+                      variant="whatsapp"
+                      size="sm"
+                      onClick={() => handleSendWhatsApp(upiQrMember)}
+                      className="gap-1.5"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" /> Send Reminder
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setUpiQrMember(null)}>
+                      Close
+                    </Button>
+                  </DialogFooter>
+                </>
+              )}
+            </div>
+          );
+        })()}
       </Dialog>
 
       {/* ============================================================== */}

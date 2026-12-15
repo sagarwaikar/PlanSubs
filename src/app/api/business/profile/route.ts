@@ -12,6 +12,7 @@ import {
 import { isValidHexColor, sanitizeBrandTheme } from "@/lib/brand-themes";
 import { normalizeMembershipPauseSettings } from "@/lib/membership-pause";
 import { normalizeGracePeriodDays } from "@/lib/membership-grace-period";
+import { getBusinessPaymentOptions } from "@/lib/payment-options-server";
 import {
   allowLocalFallback,
   noStoreJson,
@@ -48,7 +49,8 @@ export async function GET() {
     if (!business) {
       return noStoreJson({ error: "Business profile could not be loaded." }, { status: 404 });
     }
-    return noStoreJson({ business });
+    const payment_options = await getBusinessPaymentOptions(auth.context.businessId);
+    return noStoreJson({ business: { ...business, payment_options } });
   }
 
   const admin = createSupabaseAdminClient();
@@ -74,10 +76,12 @@ export async function GET() {
         : primaryRes.data;
 
     if (business) {
+      const payment_options = await getBusinessPaymentOptions(auth.context.businessId);
       return noStoreJson({
         business: {
           ...normalizeBusinessLocationFields(business),
           brand_theme: sanitizeBrandTheme(business.brand_theme),
+          payment_options,
         },
       });
     }
@@ -86,6 +90,7 @@ export async function GET() {
   // Fallback to authenticated business context + persisted local branding overrides
   if (allowLocalFallback() && auth.context?.business && auth.context?.businessId) {
     const localBranding = getLocalBusinessBranding(auth.context.businessId);
+    const payment_options = await getBusinessPaymentOptions(auth.context.businessId);
     return noStoreJson({
       business: {
         ...auth.context.business,
@@ -93,6 +98,7 @@ export async function GET() {
         brand_theme: sanitizeBrandTheme(
           localBranding?.brand_theme || auth.context.business.brand_theme
         ),
+        payment_options,
       },
     });
   }

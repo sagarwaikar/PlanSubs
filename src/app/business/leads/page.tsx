@@ -43,6 +43,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { DataImportWizard } from "@/components/imports/data-import-wizard";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { useToast } from "@/components/ui/toast";
 import { ExportDialog } from "@/components/exports/export-dialog";
 import type { Lead } from "@/types";
 
@@ -55,6 +58,9 @@ type PublicEnquirySettings = {
 };
 
 export default function LeadsPage() {
+  const toast = useToast();
+  const [leadPage, setLeadPage] = useState(1);
+  const LEAD_PAGE_SIZE = 10;
   const scope = useBusinessScope();
   const {
     currentBusiness,
@@ -268,10 +274,11 @@ export default function LeadsPage() {
   const handleCreateLead = (e: React.FormEvent) => {
     e.preventDefault();
     if (!leadForm.fullName || !leadForm.phone) {
-      alert("Name and Phone are required.");
+      toast.error("Missing details", "Name and Phone are required.");
       return;
     }
     addLead(leadForm);
+    toast.success("Lead added", `${leadForm.fullName} added to your leads pipeline.`);
     setAddLeadOpen(false);
     setLeadForm({
       fullName: "",
@@ -651,17 +658,26 @@ export default function LeadsPage() {
         </div>
 
         {/* Leads Mobile Cards */}
+        {(() => {
+          const totalLeadPages = Math.max(1, Math.ceil(filteredLeads.length / LEAD_PAGE_SIZE));
+          const safeLeadPage = Math.min(leadPage, totalLeadPages);
+          const paginatedLeads = filteredLeads.slice(
+            (safeLeadPage - 1) * LEAD_PAGE_SIZE,
+            safeLeadPage * LEAD_PAGE_SIZE
+          );
+          return (
+            <>
         <div className="grid gap-3 lg:hidden">
           {filteredLeads.length === 0 ? (
-            <div className="rounded-xl border border-[#EAE5EF] bg-white px-4 py-10 text-center text-[#716879]">
-              <UserPlus className="w-8 h-8 text-[#D8C9EC] mx-auto mb-2" />
-              <p className="text-sm font-medium text-[#18121F]">No leads in this view</p>
-              <p className="text-xs text-[#716879]">
-                Add a walk-in inquiry or share your Public Enquiry Form link.
-              </p>
-            </div>
+            <EmptyState
+              icon={<UserPlus className="h-5 w-5" />}
+              title="No leads in this view"
+              description="Add a walk-in inquiry or share your Public Enquiry Form link to start capturing prospects."
+              actionLabel="Add Lead"
+              onAction={() => setAddLeadOpen(true)}
+            />
           ) : (
-            filteredLeads.map((lead) => (
+            paginatedLeads.map((lead) => (
               <article
                 key={lead.id}
                 className="rounded-xl border border-[#EAE5EF] bg-white p-4 shadow-xs space-y-3"
@@ -820,18 +836,18 @@ export default function LeadsPage() {
           <TableBody>
             {filteredLeads.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="h-36 text-center text-[#716879]">
-                  <div className="flex flex-col items-center justify-center">
-                    <UserPlus className="w-8 h-8 text-[#D8C9EC] mb-2" />
-                    <p className="text-sm font-medium text-[#18121F]">No leads in this view</p>
-                    <p className="text-xs text-[#716879]">
-                      Add a walk-in inquiry or share your Public Enquiry Form link.
-                    </p>
-                  </div>
+                <TableCell colSpan={9} className="p-6">
+                  <EmptyState
+                    icon={<UserPlus className="h-5 w-5" />}
+                    title="No leads in this view"
+                    description="Add a walk-in inquiry or share your Public Enquiry Form link to start capturing prospects."
+                    actionLabel="Add Lead"
+                    onAction={() => setAddLeadOpen(true)}
+                  />
                 </TableCell>
               </TableRow>
             ) : (
-              filteredLeads.map((lead) => (
+              paginatedLeads.map((lead) => (
                 <TableRow key={lead.id}>
                   <TableCell className="w-9">
                     <input
@@ -979,6 +995,16 @@ export default function LeadsPage() {
           </TableBody>
         </Table>
         </div>
+        <PaginationBar
+          page={safeLeadPage}
+          pageSize={LEAD_PAGE_SIZE}
+          totalItems={filteredLeads.length}
+          onPageChange={setLeadPage}
+          itemLabel="leads"
+        />
+            </>
+          );
+        })()}
       </div>
 
       {/* MODAL 1: ADD LEAD */}

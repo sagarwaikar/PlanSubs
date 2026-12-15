@@ -36,6 +36,12 @@ export interface Business {
   upi_id: string; // e.g. elitefitness@oksbi
   upi_name: string;
   upi_qr_url?: string;
+  payment_options?: {
+    upi_enabled: boolean;
+    cash_enabled: boolean;
+    card_enabled: boolean;
+    bank_transfer_enabled: boolean;
+  };
   status: "active" | "trial" | "past_due" | "suspended";
   account_lifecycle_status?: BusinessLifecycleStatus;
   currency: string;

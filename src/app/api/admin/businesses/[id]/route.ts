@@ -2,6 +2,11 @@ import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
 import { getAdminBusinessDetails, updateAdminBusiness } from "@/lib/admin-server";
 import { parsePositiveCapacityInt } from "@/lib/member-capacity";
+import {
+  getBusinessPaymentOptions,
+  setBusinessPaymentOptions,
+} from "@/lib/payment-options-server";
+import type { BusinessPaymentOptions } from "@/lib/payment-options";
 import { noStoreJson, readJsonBodyWithLimit, verifySameOriginRequest } from "@/lib/security";
 import type { BusinessCategory } from "@/types";
 
@@ -27,7 +32,11 @@ export async function GET(
   if (!details) {
     return noStoreJson({ error: "Business not found." }, { status: 404 });
   }
-  return noStoreJson(details);
+  const payment_options = await getBusinessPaymentOptions(id);
+  return noStoreJson({
+    ...details,
+    business: { ...details.business, payment_options },
+  });
 }
 
 export async function PATCH(
@@ -46,6 +55,24 @@ export async function PATCH(
     return noStoreJson({ error: parsed.error }, { status: parsed.status });
   }
   const body = parsed.data;
+
+  const rawPaymentOptions =
+    body.paymentOptions && typeof body.paymentOptions === "object"
+      ? (body.paymentOptions as Partial<BusinessPaymentOptions>)
+      : null;
+
+  const hasOtherUpdates = Object.keys(body).some((k) => k !== "paymentOptions");
+
+  if (rawPaymentOptions && !hasOtherUpdates) {
+    const existing = await getAdminBusinessDetails(id);
+    if (!existing) {
+      return noStoreJson({ error: "Business not found." }, { status: 404 });
+    }
+    const payment_options = await setBusinessPaymentOptions(id, rawPaymentOptions);
+    return noStoreJson({
+      business: { ...existing.business, payment_options },
+    });
+  }
 
   const result = await updateAdminBusiness({
     businessId: id,
@@ -105,5 +132,9 @@ export async function PATCH(
     return noStoreJson({ error: result.error }, { status: result.statusCode });
   }
 
-  return noStoreJson({ business: result.business });
+  const payment_options = rawPaymentOptions
+    ? await setBusinessPaymentOptions(id, rawPaymentOptions)
+    : await getBusinessPaymentOptions(id);
+
+  return noStoreJson({ business: { ...result.business, payment_options } });
 }

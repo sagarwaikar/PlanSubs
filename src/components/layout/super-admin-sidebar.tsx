@@ -141,12 +141,18 @@ export function SuperAdminSidebar() {
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "flex h-10 items-center justify-between gap-2.5 px-3 rounded-xl text-[13px] font-medium transition-all group",
+                "relative flex h-10 items-center justify-between gap-2.5 px-3 rounded-xl text-[13px] font-medium transition-all group",
                 isActive
-                  ? "bg-white/14 text-white font-semibold shadow-2xs ring-1 ring-white/10"
+                  ? "bg-white/14 text-white font-semibold shadow-2xs ring-1 ring-white/12"
                   : "text-purple-100/75 hover:bg-white/8 hover:text-white"
               )}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#A855F7]"
+                />
+              )}
               <div className="flex items-center gap-3 min-w-0">
                 <item.icon
                   className={cn(

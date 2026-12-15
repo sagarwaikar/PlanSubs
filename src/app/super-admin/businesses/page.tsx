@@ -33,6 +33,12 @@ import {
 import { BusinessBrandMark } from "@/components/layout/business-brand-mark";
 import { ExportDialog } from "@/components/exports/export-dialog";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
 import type { BusinessCategory, MemberCapacitySummary, SaaSPlan } from "@/types";
 
 interface AdminBusinessRow {
@@ -74,6 +80,7 @@ interface AdminBusinessRow {
 
 export default function SuperAdminBusinessesPage() {
   const router = useRouter();
+  const { toast } = useToast();
   const [businesses, setBusinesses] = useState<AdminBusinessRow[]>([]);
   const [plans, setPlans] = useState<SaaSPlan[]>([]);
   const [loading, setLoading] = useState(true);
@@ -88,8 +95,11 @@ export default function SuperAdminBusinessesPage() {
   const [selectedBizIds, setSelectedBizIds] = useState<string[]>([]);
   const [archiveBiz, setArchiveBiz] = useState<AdminBusinessRow | null>(null);
   const [restoreBiz, setRestoreBiz] = useState<AdminBusinessRow | null>(null);
+  const [suspendBiz, setSuspendBiz] = useState<AdminBusinessRow | null>(null);
   const [archiveReason, setArchiveReason] = useState("");
   const [actionError, setActionError] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
 
   const reloadBusinesses = useCallback(async () => {
     try {
@@ -190,8 +200,20 @@ export default function SuperAdminBusinessesPage() {
     return { all: businesses.length - archived, active, trial, expired, suspended, archived };
   }, [businesses, todayStr]);
 
-  const quickToggleStatus = async (e: React.MouseEvent, biz: AdminBusinessRow) => {
-    e.stopPropagation();
+  const totalPages = Math.max(1, Math.ceil(filteredBusinesses.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedBusinesses = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredBusinesses.slice(start, start + PAGE_SIZE);
+  }, [filteredBusinesses, safePage]);
+
+  const hasActiveFilters =
+    statusTab !== "all" ||
+    planFilter !== "all" ||
+    attendanceFilter !== "all" ||
+    searchQuery.trim().length > 0;
+
+  const quickToggleStatus = async (biz: AdminBusinessRow) => {
     setBusyId(biz.id);
     const nextStatus = biz.account_status === "suspended" ? "active" : "suspended";
     try {
@@ -202,10 +224,18 @@ export default function SuperAdminBusinessesPage() {
       });
       if (res.ok) {
         window.dispatchEvent(new Event("waikora:admin-updated"));
+        toast({
+          variant: "success",
+          title: nextStatus === "suspended" ? "Business suspended" : "Business activated",
+          description: `${biz.name} is now ${nextStatus}.`,
+        });
         await reloadBusinesses();
+      } else {
+        toast({ variant: "error", title: "Could not update business status" });
       }
     } finally {
       setBusyId(null);
+      setSuspendBiz(null);
     }
   };
 
@@ -226,6 +256,11 @@ export default function SuperAdminBusinessesPage() {
       }
       setArchiveBiz(null);
       setArchiveReason("");
+      toast({
+        variant: "success",
+        title: "Business archived",
+        description: `${archiveBiz.name} has been archived and its data preserved.`,
+      });
       await reloadBusinesses();
     } finally {
       setBusyId(null);
@@ -244,6 +279,11 @@ export default function SuperAdminBusinessesPage() {
         return;
       }
       setRestoreBiz(null);
+      toast({
+        variant: "success",
+        title: "Business restored",
+        description: `${restoreBiz.name} has been restored.`,
+      });
       await reloadBusinesses();
     } finally {
       setBusyId(null);
@@ -303,35 +343,30 @@ export default function SuperAdminBusinessesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-            Registered Businesses
-          </h1>
-          <p className="text-sm text-[#716879] mt-0.5">
-            Click any business row to manage subscriptions, payments, credentials, and attendance controls.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setExportOpen(true)}
-            className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-            {selectedBizIds.length > 0 ? ` (${selectedBizIds.length})` : ""}
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => router.push("/super-admin/businesses/new")}
-            className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Business
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Registered Businesses"
+        description="Click any business row to manage subscriptions, payments, credentials, and feature controls."
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setExportOpen(true)}
+              className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
+            >
+              <Download className="w-3.5 h-3.5" /> Export
+              {selectedBizIds.length > 0 ? ` (${selectedBizIds.length})` : ""}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => router.push("/super-admin/businesses/new")}
+              className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Business
+            </Button>
+          </>
+        }
+      />
 
       {loadError && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
@@ -411,9 +446,8 @@ export default function SuperAdminBusinessesPage() {
       <Card className="border-[#EAE5EF] bg-white overflow-hidden">
         <CardContent className="p-0">
           {loading ? (
-            <div className="p-10 text-center text-xs text-[#716879] flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-[#581C87]" />
-              Loading businesses...
+            <div className="p-4">
+              <TableSkeleton rows={6} columns={7} />
             </div>
           ) : (
             <Table>
@@ -441,13 +475,36 @@ export default function SuperAdminBusinessesPage() {
               <TableBody>
                 {filteredBusinesses.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center py-12 text-xs text-[#716879]">
-                      <Building2 className="w-8 h-8 text-[#D8C9E8] mx-auto mb-2" />
-                      No businesses match your current filters.
+                    <TableCell colSpan={9} className="p-0">
+                      <EmptyState
+                        icon={<Building2 className="w-6 h-6" />}
+                        title={
+                          hasActiveFilters
+                            ? "No businesses match your filters"
+                            : "No businesses registered yet"
+                        }
+                        description={
+                          hasActiveFilters
+                            ? "Try adjusting your search or filter criteria."
+                            : "Onboard your first tenant business to start managing subscriptions."
+                        }
+                        actionLabel={hasActiveFilters ? "Clear Filters" : "Add Business"}
+                        onAction={() => {
+                          if (hasActiveFilters) {
+                            setStatusTab("all");
+                            setPlanFilter("all");
+                            setAttendanceFilter("all");
+                            setSearchQuery("");
+                            setCurrentPage(1);
+                          } else {
+                            router.push("/super-admin/businesses/new");
+                          }
+                        }}
+                      />
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredBusinesses.map((biz) => {
+                  paginatedBusinesses.map((biz) => {
                     const isSuspended = biz.account_status === "suspended";
                     const isArchived = biz.account_lifecycle_status === "archived";
                     const isExpired =
@@ -557,7 +614,23 @@ export default function SuperAdminBusinessesPage() {
                                 ? "Unlimited"
                                 : biz.member_limit}
                           </div>
-                          <div className={`text-[11px] ${capTone}`}>
+                          {!isUnlimited && cap?.status !== "unavailable" && (
+                            <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-[#F3EFF7]">
+                              <div
+                                className={`h-full rounded-full ${
+                                  cap?.status === "exceeded" || cap?.status === "limit_reached"
+                                    ? "bg-rose-600"
+                                    : cap?.status === "upgrade_90" || cap?.status === "warning_80"
+                                      ? "bg-amber-500"
+                                      : "bg-[#581C87]"
+                                }`}
+                                style={{
+                                  width: `${Math.min(100, Math.max(0, biz.member_usage_percent ?? 0))}%`,
+                                }}
+                              />
+                            </div>
+                          )}
+                          <div className={`mt-1 text-[11px] ${capTone}`}>
                             {capSubText}
                             {biz.member_limit_override ? " · Override" : ""}
                           </div>
@@ -596,7 +669,14 @@ export default function SuperAdminBusinessesPage() {
                                   size="sm"
                                   variant="outline"
                                   disabled={busyId === biz.id}
-                                  onClick={(e) => quickToggleStatus(e, biz)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (isSuspended) {
+                                      void quickToggleStatus(biz);
+                                    } else {
+                                      setSuspendBiz(biz);
+                                    }
+                                  }}
                                   className={`h-8 px-2.5 text-xs gap-1 ${isSuspended ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50" : "border-rose-200 text-rose-700 hover:bg-rose-50"}`}
                                 >
                                   {busyId === biz.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : isSuspended ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
@@ -616,8 +696,36 @@ export default function SuperAdminBusinessesPage() {
               </TableBody>
             </Table>
           )}
+          {!loading && (
+            <PaginationBar
+              page={safePage}
+              pageSize={PAGE_SIZE}
+              totalItems={filteredBusinesses.length}
+              onPageChange={setCurrentPage}
+              itemLabel="businesses"
+            />
+          )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(suspendBiz)}
+        onOpenChange={(open) => {
+          if (!open) setSuspendBiz(null);
+        }}
+        title="Suspend business access?"
+        description={
+          suspendBiz
+            ? `Suspending ${suspendBiz.name} immediately pauses Business Admin login until reactivated. All records remain preserved.`
+            : ""
+        }
+        confirmLabel="Suspend Business"
+        destructive
+        loading={Boolean(suspendBiz && busyId === suspendBiz.id)}
+        onConfirm={() => {
+          if (suspendBiz) void quickToggleStatus(suspendBiz);
+        }}
+      />
 
       <Dialog open={Boolean(archiveBiz)} onOpenChange={(open) => !open && setArchiveBiz(null)}>
         <div className="space-y-4">
