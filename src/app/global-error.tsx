@@ -18,7 +18,7 @@ export default function GlobalError({
           </div>
           <h1 className="text-xl font-bold tracking-tight">Something went wrong</h1>
           <p className="text-sm text-[#716879]">
-            WAIKORA encountered an unexpected application error. Your data has not been modified.
+            MemSubs encountered an unexpected application error. Your data has not been modified.
           </p>
           {error.digest && (
             <p className="text-xs font-mono text-[#716879] bg-[#FAFAFC] border border-[#EAE5EF] rounded-lg px-3 py-1.5">

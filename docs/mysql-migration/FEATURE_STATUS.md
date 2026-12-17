@@ -1,7 +1,7 @@
-# WAIKORA — Feature Status Audit (`FEATURE_STATUS.md`)
+# MemSubs — Feature Status Audit (`FEATURE_STATUS.md`)
 
 > **Phase:** Phase 1 Read-Only Functional Audit  
-> **Note on "Local Fallback":** All API-backed features store to Supabase PostgreSQL when configured, and fall back to `.waikora-local-data/*.json` (or `localStorage` via `DataStore` for member snapshots) during local development without Supabase.
+> **Note on "Local Fallback":** All API-backed features store to Supabase PostgreSQL when configured, and fall back to `.memsubs-local-data/*.json` (or `localStorage` via `DataStore` for member snapshots) during local development without Supabase.
 
 ---
 
@@ -9,7 +9,7 @@
 
 | Sidebar Item / Route | UI Features, Tabs & Dialogs | Current DB Status | Persistence Notes |
 |---|---|---|---|
-| **1. Dashboard** (`/super-admin`) | Platform KPIs, revenue & onboarding charts, alert banners, quick onboard modal (`OnboardBusinessDialog`), `ExportDialog` | **Fully DB-Backed** | Reads `GET /api/admin/overview` (`admin-server.ts`) -> Supabase (`businesses`, `saas_plans`, `saas_subscriptions`, `saas_payments`, `activity_logs`) or `.waikora-local-data/admin-store.json`. Never uses `localStorage`. |
+| **1. Dashboard** (`/super-admin`) | Platform KPIs, revenue & onboarding charts, alert banners, quick onboard modal (`OnboardBusinessDialog`), `ExportDialog` | **Fully DB-Backed** | Reads `GET /api/admin/overview` (`admin-server.ts`) -> Supabase (`businesses`, `saas_plans`, `saas_subscriptions`, `saas_payments`, `activity_logs`) or `.memsubs-local-data/admin-store.json`. Never uses `localStorage`. |
 | **2. Businesses** (`/super-admin/businesses`, `/new`, `/[id]`, `/[id]/edit`) | Search/filter directory, dedicated onboarding page, Business Details tabs (Overview, Subscriptions, Payments, Capacity, Attendance/QR, Features, Reset Password), capacity override, feature toggles, soft-archive/restore, edit | **Fully DB-Backed** | Uses `GET/POST /api/admin/businesses`, `GET/PATCH /api/admin/businesses/[id]`, `/archive`, `/restore`, `/reset-password`. Uses `getBusinessesCapacityMap()` (`member-capacity-server.ts`) and `platform_business_lifecycle_audit`. |
 | **3. Payments** (`/super-admin/payments`) | SaaS revenue ledger, record platform payment, mark completed/pending/failed, invoice filtering, export | **Fully DB-Backed** | Strictly isolated from member payments. Uses `GET/POST/PATCH /api/admin/payments` -> `saas_payments` & `saas_subscriptions`. *(Minor quirk: `extendDays` parameter works in local store fallback and is ignored in Supabase branch of `recordAdminPayment`.)* |
 | **4. Renewals** (`/super-admin/renewals`) | Upcoming/expired business licenses, non-destructive renewal / plan change (`renewed_into_id`), WhatsApp renewal alert (`wa.me`) | **Fully DB-Backed** | Uses `GET/POST /api/admin/renewals` -> `saas_subscriptions`, `businesses`, `saas_payments`. |
@@ -34,7 +34,7 @@
 
 | Feature / Route | Purpose | Current DB Status | Persistence Notes |
 |---|---|---|---|
-| **Notification Bell & History** (`PlatformHeader`, `NotificationBell`, `NotificationHistoryDialog`) | Role-separated Business Admin (5 types) & Super Admin (6 types) alerts, unread badge, Mark as Read, Mark All as Read, paginated History (`All`/`Unread`) | **Fully DB-Backed** | `GET/PATCH /api/notifications` + `notifications-server.ts` + SQL table `notifications` (or `.waikora-local-data/notifications.json`). *(Note: Local-mode `operations/route.ts:82` checks `operation === "renew"` instead of `"renewal"` — minor bug to fix during migration.)* |
+| **Notification Bell & History** (`PlatformHeader`, `NotificationBell`, `NotificationHistoryDialog`) | Role-separated Business Admin (5 types) & Super Admin (6 types) alerts, unread badge, Mark as Read, Mark All as Read, paginated History (`All`/`Unread`) | **Fully DB-Backed** | `GET/PATCH /api/notifications` + `notifications-server.ts` + SQL table `notifications` (or `.memsubs-local-data/notifications.json`). *(Note: Local-mode `operations/route.ts:82` checks `operation === "renew"` instead of `"renewal"` — minor bug to fix during migration.)* |
 | **Public QR Attendance** (`/a/[qr-token]`) | Static QR check-in with phone, PIN (Member ID / DOB last 4 digits), strict 100 m geofence & <= 30 m GPS accuracy | **Fully DB-Backed** | `POST /api/public/attendance/qr-checkin` -> `attendance-server.ts` -> `member_attendance` & `member_attendance_audit_logs`. |
 | **Public Enquiry Form** (`/e/[business-slug]`) | Branded lead capture with configured service options, social links, honeypot, rate limiting | **Fully DB-Backed** | `POST /api/public/enquiries` -> `submit_public_enquiry` RPC -> `leads` & `public_enquiry_submissions`. |
 | **Auth Pages** (`/login`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/account-status`) | Username/password login, recovery, account suspension/expiry/archive screen | **Supabase Auth + Local Dev Hybrid** | `/login` uses `POST /api/auth/login`; `/forgot-password`, `/reset-password`, `/auth/callback` use Supabase Auth directly and must be migrated to MySQL app auth. |

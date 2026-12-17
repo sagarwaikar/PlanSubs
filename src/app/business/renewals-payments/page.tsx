@@ -494,7 +494,7 @@ export default function RenewalsPaymentsPage() {
     const bizWrap = doc.createElement("div");
     const bizEl = doc.createElement("div");
     bizEl.className = "biz";
-    bizEl.textContent = currentBusiness?.name || "WAIKORA";
+    bizEl.textContent = currentBusiness?.name || "MemSubs";
     const phoneEl = doc.createElement("div");
     phoneEl.className = "sub";
     phoneEl.textContent = currentBusiness?.phone || "";
@@ -537,7 +537,7 @@ export default function RenewalsPaymentsPage() {
 
     const footer = doc.createElement("div");
     footer.className = "ft";
-    footer.textContent = "Thank you for your payment • Powered by WAIKORA";
+    footer.textContent = "Thank you for your payment • Powered by MemSubs";
     box.appendChild(footer);
 
     doc.body.appendChild(box);
@@ -1818,8 +1818,8 @@ export default function RenewalsPaymentsPage() {
         enableDateRange
         enableSourceFilter
         sourceOptions={[
-          { value: "all", label: "All Payment Origins (WAIKORA Live + Imported)" },
-          { value: "manual", label: "WAIKORA Live Collections Only" },
+          { value: "all", label: "All Payment Origins (MemSubs Live + Imported)" },
+          { value: "manual", label: "MemSubs Live Collections Only" },
           { value: "import", label: "Imported Historical Payments Only" },
         ]}
         presets={[

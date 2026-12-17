@@ -9,13 +9,13 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
   ({ className, wrapperClassName, ...props }, ref) => (
     <div
       className={cn(
-        "relative w-full overflow-x-auto rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-white",
+        "relative w-full overflow-x-auto rounded-xl border border-[var(--memsubs-border,#EAE5EF)] bg-white shadow-[var(--memsubs-shadow-card)]",
         wrapperClassName
       )}
     >
       <table
         ref={ref}
-        className={cn("w-full min-w-[740px] caption-bottom text-sm text-left xl:min-w-0", className)}
+        className={cn("w-full min-w-[680px] caption-bottom text-left text-sm xl:min-w-0", className)}
         {...props}
       />
     </div>
@@ -30,7 +30,7 @@ const TableHeader = React.forwardRef<
   <thead
     ref={ref}
     className={cn(
-      "sticky top-0 z-10 bg-[#FAFAFC] border-b border-[var(--waikora-border,#EAE5EF)] text-xs uppercase tracking-[0.05em] text-[var(--waikora-muted,#5F5768)] font-semibold",
+      "sticky top-0 z-10 bg-[#FAFAFC] border-b border-[var(--memsubs-border,#EAE5EF)] text-xs uppercase tracking-[0.05em] text-[var(--memsubs-muted,#5F5768)] font-semibold",
       className
     )}
     {...props}
@@ -72,7 +72,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-11 px-4 text-left align-middle font-semibold text-[var(--waikora-muted,#5F5768)] [&:has([role=checkbox])]:pr-0",
+      "h-11 px-4 text-left align-middle font-semibold text-[var(--memsubs-muted,#5F5768)] [&:has([role=checkbox])]:pr-0",
       className
     )}
     {...props}

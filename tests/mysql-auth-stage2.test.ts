@@ -277,7 +277,7 @@ describe("Stage 2 – Application-Managed MySQL Auth & Sessions", () => {
     vi.clearAllMocks();
     mockCookieMap.clear();
     activePrismaMock = createInMemoryPrismaMock();
-    process.env.DATABASE_URL = "mysql://user:pass@127.0.0.1:3306/waikora_test";
+    process.env.DATABASE_URL = "mysql://user:pass@127.0.0.1:3306/memsubs_test";
   });
 
   afterEach(() => {
@@ -291,15 +291,15 @@ describe("Stage 2 – Application-Managed MySQL Auth & Sessions", () => {
   it("hashes passwords with scrypt and verifies matching/non-matching passwords cleanly", async () => {
     const { hashPassword, verifyPassword, sha256Hex } = await import("@/lib/password-hash");
 
-    const hashA = await hashPassword("Waikora#Pass123");
-    const hashB = await hashPassword("Waikora#Pass123");
+    const hashA = await hashPassword("MemSubs#Pass123");
+    const hashB = await hashPassword("MemSubs#Pass123");
 
     expect(hashA.startsWith("scrypt$")).toBe(true);
     expect(hashA.split("$")).toHaveLength(3);
     expect(hashA).not.toBe(hashB);
-    expect(await verifyPassword("Waikora#Pass123", hashA)).toBe(true);
+    expect(await verifyPassword("MemSubs#Pass123", hashA)).toBe(true);
     expect(await verifyPassword("WrongPassword", hashA)).toBe(false);
-    expect(await verifyPassword("Waikora#Pass123", "invalid-hash-format")).toBe(false);
+    expect(await verifyPassword("MemSubs#Pass123", "invalid-hash-format")).toBe(false);
     expect(sha256Hex("token")).toHaveLength(64);
   });
 
@@ -311,7 +311,7 @@ describe("Stage 2 – Application-Managed MySQL Auth & Sessions", () => {
     activePrismaMock.users.set("user-biz", {
       id: "user-biz",
       username: "ironfit",
-      email: "ironfit@demo.waikora.app",
+      email: "ironfit@demo.memsubs.plansubs.com",
       fullName: "Iron Fit Owner",
       role: "business_admin",
       businessId: "biz-1",
@@ -392,7 +392,7 @@ describe("Stage 2 – Application-Managed MySQL Auth & Sessions", () => {
     (activePrismaMock.users.get("user-biz")!.business as Record<string, unknown>).accountLifecycleStatus =
       "archived";
     const archivedResult = await authenticateWithMysql({
-      identifier: "ironfit@demo.waikora.app",
+      identifier: "ironfit@demo.memsubs.plansubs.com",
       password: "GymSecret#2026",
       rememberMe: false,
     });
@@ -413,7 +413,7 @@ describe("Stage 2 – Application-Managed MySQL Auth & Sessions", () => {
     activePrismaMock.users.set("user-sa", {
       id: "user-sa",
       username: "superadmin",
-      email: "admin@demo.waikora.app",
+      email: "admin@demo.memsubs.plansubs.com",
       fullName: "Platform Super Admin",
       role: "super_admin",
       businessId: null,
@@ -427,7 +427,7 @@ describe("Stage 2 – Application-Managed MySQL Auth & Sessions", () => {
       rememberMe: false,
     });
     const s2 = await authenticateWithMysql({
-      identifier: "admin@demo.waikora.app",
+      identifier: "admin@demo.memsubs.plansubs.com",
       password: "OldSuperPass#1",
       rememberMe: false,
     });
@@ -505,7 +505,7 @@ describe("Stage 2 – Application-Managed MySQL Auth & Sessions", () => {
     activePrismaMock.users.set("user-api", {
       id: "user-api",
       username: "apisa",
-      email: "apisa@demo.waikora.app",
+      email: "apisa@demo.memsubs.plansubs.com",
       fullName: "API Admin",
       role: "super_admin",
       businessId: null,

@@ -1,4 +1,4 @@
-# WAIKORA — Security Audit (`SECURITY_AUDIT.md`)
+# MemSubs — Security Audit (`SECURITY_AUDIT.md`)
 
 > **Phase:** Phase 1 Read-Only Security Audit (Complements existing `docs/SECURITY_AUDIT.md` with full current-state findings across all 44 API routes, 22 migrations, and MySQL migration security controls.)
 
@@ -47,4 +47,4 @@ Because MySQL **does not have PostgreSQL Row Level Security (RLS)** or Supabase 
 4. **Database Rate Limiting & Brute-Force Protection:**
    - Move login rate limits (per IP + per account), QR check-in rate limits (per IP + per phone), and public enquiry rate limits (per IP) into an ACID MySQL `rate_limits` table failing **closed (`503`)** on database failure for public endpoints.
 5. **Authenticated File Access (`member-photos`):**
-   - Never store uploaded member photos inside `public/`. Store outside the web root (`WAIKORA_UPLOAD_DIR`), validate magic bytes + size (`<= 1 MiB`) + MIME (`jpeg`/`png`/`webp`), and stream files through `GET /api/business/members/[id]/photo` only after verifying `business_id === ctx.businessId` and path prefix `${businessId}/${memberId}/`.
+   - Never store uploaded member photos inside `public/`. Store outside the web root (`MEMSUBS_UPLOAD_DIR`), validate magic bytes + size (`<= 1 MiB`) + MIME (`jpeg`/`png`/`webp`), and stream files through `GET /api/business/members/[id]/photo` only after verifying `business_id === ctx.businessId` and path prefix `${businessId}/${memberId}/`.

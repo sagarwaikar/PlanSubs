@@ -604,7 +604,7 @@ export function DataImportWizard({
           )}
 
           {/* ============================================================== */}
-          {/* STEP 2: MAP EXCEL COLUMNS TO WAIKORA FIELDS */}
+          {/* STEP 2: MAP EXCEL COLUMNS TO MemSubs FIELDS */}
           {/* ============================================================== */}
           {step === 2 && parsed && (
             <div className="space-y-4">
@@ -646,7 +646,7 @@ export function DataImportWizard({
                     <TableRow className="bg-[#FAFAFC]">
                       <TableHead className="text-xs">Your Excel / CSV Column</TableHead>
                       <TableHead className="text-xs">Sample Values (from file)</TableHead>
-                      <TableHead className="text-xs">Maps to WAIKORA Field</TableHead>
+                      <TableHead className="text-xs">Maps to MemSubs Field</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -711,8 +711,8 @@ export function DataImportWizard({
                     Unrecognized Membership Plan Names Found ({unmatchedExcelPlans.length})
                   </div>
                   <p className="text-[11px] text-amber-800">
-                    Map each plan name from your file to an existing WAIKORA plan, or choose{" "}
-                    <strong>Profile-Only</strong> (no membership created). WAIKORA never auto-creates messy plans.
+                    Map each plan name from your file to an existing MemSubs plan, or choose{" "}
+                    <strong>Profile-Only</strong> (no membership created). MemSubs never auto-creates messy plans.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {unmatchedExcelPlans.map((label) => (
@@ -1383,7 +1383,7 @@ export function DataImportWizard({
                       <li>
                         Imported <strong>Amount Paid</strong> values are stored as historical
                         opening balances on the membership record and will{" "}
-                        <strong>NOT create synthetic WAIKORA cash/UPI payment receipts</strong>.
+                        <strong>NOT create synthetic MemSubs cash/UPI payment receipts</strong>.
                       </li>
                       <li>
                         Expired and incomplete records will keep their true date-derived or
@@ -1407,7 +1407,7 @@ export function DataImportWizard({
                       <li>
                         All imported payment rows are permanently tagged as{" "}
                         <strong>Imported Historical</strong> (<code>data_source = import</code>) and
-                        separated from live WAIKORA collections in Collection Reports.
+                        separated from live MemSubs collections in Collection Reports.
                       </li>
                       <li>
                         Existing confirmed payments are never overwritten or deleted; duplicate rows

@@ -195,7 +195,7 @@ async function PublicBusinessEnquiryContent({
 
       {/* Minimal Footer */}
       <footer className="mt-6 text-center text-xs text-[#716879]">
-        Powered by <span className="font-semibold text-[#581C87]">WAIKORA</span>
+        Powered by <span className="font-semibold text-[#581C87]">MemSubs</span>
       </footer>
     </main>
   );

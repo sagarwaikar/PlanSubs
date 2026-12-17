@@ -1,7 +1,7 @@
-# WAIKORA — Complete Project Audit (`PROJECT_AUDIT.md`)
+# MemSubs — Complete Project Audit (`PROJECT_AUDIT.md`)
 
 > **Phase:** Phase 1 Read-Only Application Audit (No application source, config, or schema files were modified during this audit.)  
-> **Project:** WAIKORA — Membership & Renewal Manager SaaS  
+> **Project:** MemSubs — Membership & Renewal Manager SaaS  
 > **Repository Root:** `c:\Users\HP EliteBook\Desktop\wow`
 
 ---
@@ -9,7 +9,7 @@
 ## 1. Technology Stack & Configuration
 
 ### Dependencies (`package.json`)
-| Category | Package / Version | Actual Role in WAIKORA |
+| Category | Package / Version | Actual Role in MemSubs |
 |---|---|---|
 | Framework | `next` (`16.4.6`, Turbopack), `react` (`19.3.0`), `react-dom` (`19.3.0`) | App Router SSR/PPR pages, 44 API Route Handlers, `src/proxy.ts` request guard |
 | Language & Tooling | `typescript` (`^5`), `eslint` (`^9`), `eslint-config-next` (`16.4.6`), `vitest` (`^4.1.12`) | Strict TypeScript checking (`strict: true`), ESLint Flat Config, 13 Vitest suites (60 tests) |
@@ -55,7 +55,7 @@ src/
     ├── use-attendance.ts         # API-only React hook for attendance records & audit logs
     ├── security.ts               # CSRF (verifySameOriginRequest), bounded JSON parser, rate-limit HMAC hashing, image URL validation, error sanitization
     ├── dev-auth.ts               # HMAC-SHA256 fallback cookie + dev/demo account gates (isDevAuthEnabled)
-    └── auth-username.ts          # Username normalization, W+<10-digit mobile> generation, @auth.waikora.local internal mapping
+    └── auth-username.ts          # Username normalization, W+<10-digit mobile> generation, @auth.memsubs.local internal mapping
 ```
 
 ---
@@ -87,7 +87,7 @@ Both portals strictly enforce **5 main sidebar navigation items** (desktop sideb
 
 ## 4. Database Communication & Hybrid Persistence Patterns
 
-1. **Pure API + Supabase (with `.waikora-local-data/*.json` dev fallback):**
+1. **Pure API + Supabase (with `.memsubs-local-data/*.json` dev fallback):**
    - Super Admin portal (`/api/admin/**` + `admin-server.ts`, `export-server.ts`)
    - Notifications (`/api/notifications` + `notifications-server.ts`)
    - Attendance & GPS verification (`/api/business/attendance/**`, `/api/public/attendance/qr-checkin` + `attendance-server.ts`)

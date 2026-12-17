@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
     {
       userId: "demo-admin",
       username: "admin",
-      email: "admin@waikora.com",
+      email: "admin@memsubs.plansubs.com",
       fullName: "Platform Super Admin",
       role: "super_admin",
       accountStatus: "active",

@@ -66,7 +66,7 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "rounded-2xl border p-5 shadow-[var(--waikora-shadow-card)] transition-all duration-200",
+        "rounded-xl border p-4 shadow-[var(--memsubs-shadow-card)] transition-shadow duration-200 sm:p-5",
         styles.card,
         className
       )}
@@ -78,7 +78,7 @@ export function StatCard({
           </p>
           <div
             className={cn(
-              "mt-2 text-[26px] font-bold leading-tight tracking-tight tabular-nums",
+              "mt-2 text-2xl font-bold leading-tight tracking-[-0.04em] tabular-nums sm:text-[26px]",
               styles.value
             )}
           >

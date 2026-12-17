@@ -1,4 +1,4 @@
-# WAIKORA — Membership & Renewal Manager (SaaS)
+# MemSubs — Membership & Renewal Manager (SaaS)
 
 > A lightweight, multi-tenant SaaS application designed for small membership-based businesses (gyms, fitness studios, coaching classes, libraries, academies) to manage members, memberships, renewals, payments, leads, and GPS-verified QR attendance.
 
@@ -73,15 +73,15 @@ Copy `.env.example` to `.env` (or `.env.local`) and set your MySQL `DATABASE_URL
 
 ```env
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-DATABASE_URL=mysql://DB_USER:DB_PASSWORD@127.0.0.1:3306/waikora_prod
-WAIKORA_SESSION_SECRET=<64-char-random-hex>
-WAIKORA_RATE_LIMIT_SALT=<64-char-random-hex>
-WAIKORA_UPLOAD_DIR=/var/www/waikora/uploads
-WAIKORA_ENABLE_DEMO_AUTH=false
+DATABASE_URL=mysql://DB_USER:DB_PASSWORD@127.0.0.1:3306/memsubs_prod
+MEMSUBS_SESSION_SECRET=<64-char-random-hex>
+MEMSUBS_RATE_LIMIT_SALT=<64-char-random-hex>
+MEMSUBS_UPLOAD_DIR=/var/www/memsubs/uploads
+MEMSUBS_ENABLE_DEMO_AUTH=false
 
 # Used once by `npx tsx prisma/seed.ts` to create the initial Super Admin
-WAIKORA_BOOTSTRAP_ADMIN_USERNAME=admin
-WAIKORA_BOOTSTRAP_ADMIN_PASSWORD=YourStrongPassword!2026
+MEMSUBS_BOOTSTRAP_ADMIN_USERNAME=admin
+MEMSUBS_BOOTSTRAP_ADMIN_PASSWORD=YourStrongPassword!2026
 ```
 
 ### 3. Setup MySQL Database & Seed Super Admin

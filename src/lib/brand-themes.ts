@@ -8,7 +8,7 @@ export interface BrandThemePreset extends BrandThemeConfig {
 }
 
 export const DEFAULT_BRAND_THEME: BrandThemeConfig = {
-  preset: "waikora-purple",
+  preset: "memsubs-purple",
   primary: "#581C87",
   primaryHover: "#3B0764",
   secondary: "#9333EA",
@@ -19,9 +19,9 @@ export const DEFAULT_BRAND_THEME: BrandThemeConfig = {
 
 export const CURATED_BRAND_THEMES: BrandThemePreset[] = [
   {
-    id: "waikora-purple",
-    preset: "waikora-purple",
-    label: "WAIKORA Purple",
+    id: "memsubs-purple",
+    preset: "memsubs-purple",
+    label: "MemSubs Purple",
     tagline: "Official signature SaaS brand palette",
     primary: "#581C87",
     primaryHover: "#3B0764",
@@ -190,7 +190,7 @@ export function sanitizeBrandTheme(raw: unknown): BrandThemeConfig {
   const obj = raw as Record<string, unknown>;
   const presetId = typeof obj.preset === "string" ? obj.preset.trim() : "";
 
-  if (obj.mode === "default" || presetId === "waikora-purple") {
+  if (obj.mode === "default" || presetId === "memsubs-purple") {
     const matched = CURATED_BRAND_THEMES[0];
     if (!isValidHexColor(obj.primary) || obj.primary.toUpperCase() === matched.primary) {
       return { ...DEFAULT_BRAND_THEME };

@@ -49,7 +49,7 @@ function buildUrl(slug: string, origin?: string): string {
   const cleanOrigin = (
     origin ||
     process.env.NEXT_PUBLIC_APP_URL ||
-    "https://waikora.com"
+    "https://memsubs.plansubs.com"
   ).replace(/\/$/, "");
   return `${cleanOrigin}/e/${slug}`;
 }

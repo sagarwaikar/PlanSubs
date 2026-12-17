@@ -308,8 +308,8 @@ export function BusinessBrandingPanel({
                 <Palette className="w-4 h-4" style={{ color: "var(--brand-primary, #581C87)" }} />
                 2. Brand Colour Palette
               </CardTitle>
-              <CardDescription className="text-xs text-[var(--waikora-muted,#5F5768)]">
-                WAIKORA Purple is the official brand theme. You can also fine-tune your custom primary and accent hex colours below. Semantic status colours (Paid green, Pending amber, Expired red) stay locked for clarity.
+              <CardDescription className="text-xs text-[var(--memsubs-muted,#5F5768)]">
+                MemSubs Purple is the official brand theme. You can also fine-tune your custom primary and accent hex colours below. Semantic status colours (Paid green, Pending amber, Expired red) stay locked for clarity.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-5 pt-2 space-y-5">
@@ -425,7 +425,7 @@ export function BusinessBrandingPanel({
                   onClick={() => void handleResetDefault()}
                   className="text-xs gap-1.5"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset to Default WAIKORA Theme
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset to Default MemSubs Theme
                 </Button>
 
                 <Button

@@ -87,7 +87,7 @@ async function QrCheckInContent({
         </div>
 
         <footer className="text-center text-[11px] text-[#716879]">
-          Powered by <span className="font-semibold text-[#581C87]">WAIKORA</span>
+          Powered by <span className="font-semibold text-[#581C87]">MemSubs</span>
         </footer>
       </div>
     </div>

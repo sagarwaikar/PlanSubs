@@ -12,7 +12,7 @@ import {
 } from "@/lib/member-capacity";
 import type { MemberCapacitySummary, SaaSPlan } from "@/types";
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_MEMBER_REGISTRY_FILE = path.join(LOCAL_DIR, "local-member-registry.json");
 const LOCAL_ADMIN_FILE = path.join(LOCAL_DIR, "admin-store.json");
 const LOCAL_IMPORTS_FILE = path.join(LOCAL_DIR, "imports.json");

@@ -13,11 +13,14 @@ import {
   AlertTriangle,
   Clock,
   Lock,
+  Archive,
+  RotateCcw,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -56,7 +59,10 @@ export default function SuperAdminSettingsPage() {
     null
   );
 
-  // Plan modal
+  // Plan modal & archive state
+  const [planFilter, setPlanFilter] = useState<"active" | "archived">("active");
+  const [archivePlanTarget, setArchivePlanTarget] = useState<SaaSPlan | null>(null);
+  const [planToggleBusyId, setPlanToggleBusyId] = useState<string | null>(null);
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [savingPlan, setSavingPlan] = useState(false);
   const [planForm, setPlanForm] = useState<{
@@ -233,6 +239,45 @@ export default function SuperAdminSettingsPage() {
     }
   };
 
+  const handleTogglePlanArchive = async (plan: SaaSPlan, nextActive: boolean) => {
+    setPlanToggleBusyId(plan.id);
+    try {
+      const res = await fetch("/api/admin/saas-plans", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: plan.id,
+          name: plan.name,
+          price: Number(plan.price),
+          billing_cycle: plan.billing_cycle || "monthly",
+          custom_cycle_label: plan.custom_cycle_label || "",
+          duration_days: Number(plan.duration_days || 30),
+          max_members: plan.max_members ?? null,
+          is_popular: Boolean(plan.is_popular),
+          is_active: nextActive,
+          features: plan.features || [],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast("error", data?.error || "Could not update SaaS plan status.");
+        return;
+      }
+      setArchivePlanTarget(null);
+      await loadSettings();
+      showToast(
+        "success",
+        nextActive
+          ? `SaaS plan "${plan.name}" restored to Active.`
+          : `SaaS plan "${plan.name}" archived.`
+      );
+    } catch {
+      showToast("error", "Network error updating SaaS plan.");
+    } finally {
+      setPlanToggleBusyId(null);
+    }
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!settings) return;
@@ -324,7 +369,7 @@ export default function SuperAdminSettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Platform Settings"
-        description="Configure WAIKORA SaaS subscription plans, platform defaults, admin profile, and security audit logs."
+        description="Configure MemSubs SaaS subscription plans, platform defaults, admin profile, and security audit logs."
       />
 
       {feedback && (
@@ -362,92 +407,174 @@ export default function SuperAdminSettingsPage() {
 
         {/* TAB 1: SAAS PLANS & PRICING */}
         <TabsContent value="plans" className="space-y-4 mt-5">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-[#18121F]">SaaS Subscription Plans</h2>
               <p className="text-xs text-[#716879]">
-                Persisted plans available when onboarding businesses or processing renewals.
+                Persisted plans available when onboarding businesses or processing renewals. Archive unused plans without affecting existing tenants.
               </p>
             </div>
-            <Button
-              size="sm"
-              onClick={openCreatePlan}
-              className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add SaaS Plan
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-1">
+                <button
+                  type="button"
+                  onClick={() => setPlanFilter("active")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    planFilter === "active"
+                      ? "bg-white text-[#581C87] shadow-2xs"
+                      : "text-[#5F5768] hover:text-[#18121F]"
+                  }`}
+                >
+                  Active ({plans.filter((p) => p.is_active !== false).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlanFilter("archived")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    planFilter === "archived"
+                      ? "bg-white text-[#581C87] shadow-2xs"
+                      : "text-[#5F5768] hover:text-[#18121F]"
+                  }`}
+                >
+                  Archived ({plans.filter((p) => p.is_active === false).length})
+                </button>
+              </div>
+              <Button
+                size="sm"
+                onClick={openCreatePlan}
+                className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add SaaS Plan
+              </Button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {plans.map((plan) => (
-              <Card
-                key={plan.id}
-                className={`border-[#EAE5EF] bg-white flex flex-col justify-between ${
-                  plan.is_popular ? "ring-1 ring-[#9333EA]/40" : ""
-                }`}
-              >
-                <CardContent className="p-5 space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-base font-bold text-[#18121F]">{plan.name}</h3>
-                        {plan.is_popular && (
-                          <Badge className="text-[10px] bg-[#581C87] text-white">Popular</Badge>
+          {(() => {
+            const visiblePlans = plans.filter((p) =>
+              planFilter === "active" ? p.is_active !== false : p.is_active === false
+            );
+            if (visiblePlans.length === 0) {
+              return (
+                <div className="rounded-2xl border border-dashed border-[#EAE5EF] bg-[#FAFAFC] p-10 text-center text-xs text-[#5F5768]">
+                  {planFilter === "archived"
+                    ? "No archived SaaS plans."
+                    : "No active SaaS plans. Click Add SaaS Plan to create one."}
+                </div>
+              );
+            }
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {visiblePlans.map((plan) => {
+                  const isPlanActive = plan.is_active !== false;
+                  const busy = planToggleBusyId === plan.id;
+                  return (
+                    <Card
+                      key={plan.id}
+                      className={`border-[#EAE5EF] bg-white flex flex-col justify-between ${
+                        plan.is_popular && isPlanActive ? "ring-1 ring-[#9333EA]/40" : ""
+                      }`}
+                    >
+                      <CardContent className="p-5 space-y-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-base font-bold text-[#18121F]">{plan.name}</h3>
+                              {plan.is_popular && (
+                                <Badge className="text-[10px] bg-[#581C87] text-white">Popular</Badge>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#716879] capitalize mt-0.5">
+                              {plan.billing_cycle.replace("_", " ")} • {plan.duration_days || 30} days
+                            </div>
+                          </div>
+                          <Badge
+                            variant={isPlanActive ? "success" : "secondary"}
+                            className="text-[10px]"
+                          >
+                            {isPlanActive ? "Active" : "Archived"}
+                          </Badge>
+                        </div>
+
+                        <div>
+                          <span className="text-2xl font-bold text-[#581C87]">
+                            {formatCurrency(plan.price)}
+                          </span>
+                          <span className="text-xs text-[#716879]">
+                            {" "}
+                            / {plan.custom_cycle_label || plan.billing_cycle.replace("_", " ")}
+                          </span>
+                          <div className="text-xs text-[#716879] mt-1">
+                            {plan.max_members === null ? (
+                              <strong className="text-[#18121F]">Unlimited members</strong>
+                            ) : (
+                              <>
+                                Up to <strong className="text-[#18121F]">{plan.max_members}</strong> members
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <ul className="space-y-1.5 text-xs text-[#716879]">
+                          {(plan.features || []).map((feat, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </CardContent>
+                      <div className="p-4 pt-0 flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openEditPlan(plan)}
+                          className="flex-1 text-xs gap-1.5 border-[#EAE5EF] text-[#581C87] hover:bg-[#F3EFF7]"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit
+                        </Button>
+                        {isPlanActive ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => setArchivePlanTarget(plan)}
+                            className="text-xs gap-1.5 border-slate-200 text-slate-700 hover:bg-slate-50"
+                          >
+                            <Archive className="w-3.5 h-3.5" /> Archive
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => void handleTogglePlanArchive(plan, true)}
+                            className="text-xs gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Restore
+                          </Button>
                         )}
                       </div>
-                      <div className="text-xs text-[#716879] capitalize mt-0.5">
-                        {plan.billing_cycle.replace("_", " ")} • {plan.duration_days || 30} days
-                      </div>
-                    </div>
-                    <Badge
-                      variant={plan.is_active !== false ? "success" : "secondary"}
-                      className="text-[10px]"
-                    >
-                      {plan.is_active !== false ? "Active" : "Archived"}
-                    </Badge>
-                  </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
-                  <div>
-                    <span className="text-2xl font-bold text-[#581C87]">
-                      {formatCurrency(plan.price)}
-                    </span>
-                    <span className="text-xs text-[#716879]">
-                      {" "}
-                      / {plan.custom_cycle_label || plan.billing_cycle.replace("_", " ")}
-                    </span>
-                    <div className="text-xs text-[#716879] mt-1">
-                      {plan.max_members === null ? (
-                        <strong className="text-[#18121F]">Unlimited members</strong>
-                      ) : (
-                        <>
-                          Up to <strong className="text-[#18121F]">{plan.max_members}</strong> members
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <ul className="space-y-1.5 text-xs text-[#716879]">
-                    {(plan.features || []).map((feat, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-                <div className="p-4 pt-0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openEditPlan(plan)}
-                    className="w-full text-xs gap-1.5 border-[#EAE5EF] text-[#581C87] hover:bg-[#F3EFF7]"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" /> Edit Plan
-                  </Button>
-                </div>
-              </Card>
-            ))}
-          </div>
+          <ConfirmDialog
+            open={Boolean(archivePlanTarget)}
+            onOpenChange={(open) => {
+              if (!open) setArchivePlanTarget(null);
+            }}
+            title={`Archive "${archivePlanTarget?.name}" plan?`}
+            description="Archived SaaS plans are hidden from new business onboarding but remain preserved for existing businesses already subscribed to them. You can restore the plan anytime."
+            confirmLabel="Archive Plan"
+            destructive
+            loading={Boolean(archivePlanTarget && planToggleBusyId === archivePlanTarget.id)}
+            onConfirm={() => {
+              if (archivePlanTarget) void handleTogglePlanArchive(archivePlanTarget, false);
+            }}
+          />
         </TabsContent>
 
         {/* TAB 2: GENERAL PLATFORM SETTINGS */}
@@ -711,7 +838,7 @@ export default function SuperAdminSettingsPage() {
                       ? "MySQL (Prisma ORM) connected"
                       : security?.supabaseConfigured
                         ? "Supabase PostgreSQL connected"
-                        : "Local JSON persistence (.waikora-local-data)"}
+                        : "Local JSON persistence (.memsubs-local-data)"}
                   </div>
                 </div>
               </div>

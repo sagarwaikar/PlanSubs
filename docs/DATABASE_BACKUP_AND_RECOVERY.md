@@ -1,4 +1,4 @@
-# WAIKORA — Database Backup & Recovery Plan
+# MemSubs — Database Backup & Recovery Plan
 
 ## 1. Recovery Objectives
 - **RPO (Recovery Point Objective):**
@@ -22,10 +22,10 @@ Run from an isolated backup worker or cron (never storing unencrypted dumps on d
 #!/usr/bin/env bash
 set -euo pipefail
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT="/tmp/waikora_${STAMP}.dump.gpg"
+OUT="/tmp/memsubs_${STAMP}.dump.gpg"
 pg_dump "${SUPABASE_DB_DIRECT_SSL_URL}" --format=custom --no-owner --no-privileges \
-  | gpg --symmetric --cipher-algo AES256 --batch --passphrase-file /etc/waikora/backup.passphrase -o "${OUT}"
-# Upload to off-site bucket (e.g., rclone copy "${OUT}" r2:waikora-backups/db/)
+  | gpg --symmetric --cipher-algo AES256 --batch --passphrase-file /etc/memsubs/backup.passphrase -o "${OUT}"
+# Upload to off-site bucket (e.g., rclone copy "${OUT}" r2:memsubs-backups/db/)
 shred -u "${OUT}"
 ```
 

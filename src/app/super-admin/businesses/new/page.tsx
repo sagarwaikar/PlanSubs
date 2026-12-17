@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Save, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -59,8 +59,10 @@ export default function AddBusinessPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (Array.isArray(data?.plans) && data.plans.length) {
-          setPlans(data.plans);
-          const growth = data.plans.find((p: SaaSPlan) => p.name === "Growth") || data.plans[0];
+          const activePlans = data.plans.filter((p: SaaSPlan) => p.is_active !== false);
+          const usablePlans = activePlans.length > 0 ? activePlans : data.plans;
+          setPlans(usablePlans);
+          const growth = usablePlans.find((p: SaaSPlan) => p.name === "Growth") || usablePlans[0];
           setForm((prev) => ({
             ...prev,
             plan: growth.name,
@@ -154,7 +156,7 @@ export default function AddBusinessPage() {
         setError(data?.error || "Could not add the business.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       router.push(`/super-admin/businesses/${data.business.id}`);
     } catch {
       setError("Network error while adding the business.");
@@ -206,7 +208,7 @@ export default function AddBusinessPage() {
         </Card>
 
         <Card className="border-[#EAE5EF] bg-white">
-          <CardHeader className="p-5 pb-3"><CardTitle className="text-sm">Account Information</CardTitle><CardDescription>Login credentials use the existing WAIKORA username system.</CardDescription></CardHeader>
+          <CardHeader className="p-5 pb-3"><CardTitle className="text-sm">Account Information</CardTitle><CardDescription>Login credentials use the existing MemSubs username system.</CardDescription></CardHeader>
           <CardContent className="p-5 pt-2 grid grid-cols-1 md:grid-cols-3 gap-4">
             <Field label="Business Username"><div className="h-9 flex items-center rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-3 font-mono text-xs text-[#581C87]">@{username || "mobile username"}</div></Field>
             <Field label="Password *"><Input type="password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>

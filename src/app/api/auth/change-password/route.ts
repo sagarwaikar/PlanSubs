@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
     return noStoreJson(
       {
         error:
-          "In local demo mode, update WAIKORA_DEV_ADMIN_PASSWORD in .env.local or ask Super Admin to reset business passwords.",
+          "In local demo mode, update MEMSUBS_DEV_ADMIN_PASSWORD in .env.local or ask Super Admin to reset business passwords.",
       },
       { status: 400 }
     );

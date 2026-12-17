@@ -129,7 +129,7 @@ export function ExportDialog({
       const blob = await res.blob();
       const fileName =
         res.headers.get("X-Export-File-Name") ||
-        `WAIKORA_${module}_${new Date().toISOString().slice(0, 10)}.${format}`;
+        `MEMSUBS_${module}_${new Date().toISOString().slice(0, 10)}.${format}`;
       const exportedCount = res.headers.get("X-Export-Record-Count") || "0";
 
       triggerBlobDownload(blob, fileName);

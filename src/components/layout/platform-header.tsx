@@ -144,7 +144,7 @@ export function PlatformHeader() {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#EAE5EF] bg-white/95 backdrop-blur-sm">
-      <div className="flex h-[68px] items-center justify-between px-4 sm:px-6 lg:px-8 gap-4 max-w-[1440px] w-full mx-auto">
+      <div className="mx-auto flex h-[var(--memsubs-header-h)] w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:gap-4 sm:px-6 lg:px-8">
         {/* Left: Mobile Menu + Brand */}
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -159,14 +159,14 @@ export function PlatformHeader() {
 
           {isSuperAdmin ? (
             <div className="flex items-center gap-3 min-w-0">
-              {/* Mobile shows WAIKORA logo + Super Admin; Desktop avoids duplicating sidebar logo */}
+              {/* Mobile shows MemSubs logo + Super Admin; Desktop avoids duplicating sidebar logo */}
               <Link href="/super-admin" className="flex items-center gap-2.5 min-w-0 md:hidden">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#581C87] text-white font-bold tracking-tight shrink-0">
-                  W
+                  M
                 </div>
                 <div className="min-w-0">
                   <span className="text-sm font-bold tracking-tight text-[#18121F] block leading-tight truncate">
-                    WAIKORA
+                    MemSubs
                   </span>
                   <span className="text-[11px] text-[#716879] font-medium block leading-tight truncate">
                     Super Admin Console
@@ -214,7 +214,7 @@ export function PlatformHeader() {
         </div>
 
         {/* Right: Notification Bell & Compact Profile Menu */}
-        <div className="min-w-0 flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-3">
           <NotificationBell />
           <div className="relative" ref={profileMenuRef}>
             <button
@@ -249,7 +249,7 @@ export function PlatformHeader() {
             {profileOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#EAE5EF] bg-white p-1.5 shadow-[var(--waikora-shadow-pop)] z-50"
+                className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#EAE5EF] bg-white p-1.5 shadow-[var(--memsubs-shadow-pop)] z-50"
               >
                 <div className="px-3 py-2 border-b border-[#F1ECF5] mb-1">
                   <div className="text-xs font-semibold text-[#18121F] truncate">

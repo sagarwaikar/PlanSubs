@@ -5,8 +5,8 @@ import { cookies } from "next/headers";
 import { isSupabaseConfigured, timingSafeStringEqual } from "@/lib/security";
 import type { Business } from "@/types";
 
-export const DEV_AUTH_COOKIE = "waikora-dev-session";
-export const AUTH_SESSION_COOKIE = "waikora-auth-session";
+export const DEV_AUTH_COOKIE = "memsubs-dev-session";
+export const AUTH_SESSION_COOKIE = "memsubs-auth-session";
 
 const MAX_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days hard cap
 
@@ -104,15 +104,15 @@ export const DEMO_BUSINESSES: Record<string, Business> = {
 export const DEMO_ACCOUNTS: DemoAccount[] = [
   {
     username: "admin",
-    email: "admin@waikora.com",
+    email: "admin@memsubs.plansubs.com",
     fullName: "Platform Super Admin",
-    passwords: ["admin", "admin123", "password", process.env.WAIKORA_DEV_ADMIN_PASSWORD || "admin123"],
+    passwords: ["admin", "admin123", "password", process.env.MEMSUBS_DEV_ADMIN_PASSWORD || "admin123"],
     role: "super_admin",
     accountStatus: "active",
   },
   {
     username: "superadmin",
-    email: "superadmin@waikora.com",
+    email: "superadmin@memsubs.plansubs.com",
     fullName: "Platform Super Admin",
     passwords: ["admin", "admin123", "password"],
     role: "super_admin",
@@ -171,7 +171,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
 ];
 
 function getSessionSigningSecret(): string | null {
-  const configured = process.env.WAIKORA_SESSION_SECRET?.trim();
+  const configured = process.env.MEMSUBS_SESSION_SECRET?.trim();
   if (configured && configured.length >= 32) {
     return configured;
   }
@@ -182,7 +182,7 @@ function getSessionSigningSecret(): string | null {
   }
 
   // Local non-production fallback only (never uses SUPABASE_SERVICE_ROLE_KEY)
-  return configured || "waikora-local-dev-only-signing-key-32b";
+  return configured || "memsubs-local-dev-only-signing-key-32b";
 }
 
 function signPayload(payloadB64: string): string | null {
@@ -203,8 +203,8 @@ export function findDemoAccount(identifier: string): DemoAccount | null {
     ) ?? null;
   if (!match) return null;
 
-  // If WAIKORA_DEV_ADMIN_PASSWORD is explicitly configured, don't allow hardcoded weak fallbacks for admin
-  const customAdminPass = process.env.WAIKORA_DEV_ADMIN_PASSWORD?.trim();
+  // If MEMSUBS_DEV_ADMIN_PASSWORD is explicitly configured, don't allow hardcoded weak fallbacks for admin
+  const customAdminPass = process.env.MEMSUBS_DEV_ADMIN_PASSWORD?.trim();
   if (customAdminPass && (match.username === "admin" || match.username === "superadmin")) {
     return { ...match, passwords: [customAdminPass] };
   }
@@ -220,7 +220,7 @@ export function verifyDemoAccountPassword(account: DemoAccount, password: string
 
 /**
  * Serializes session data into an HMAC-SHA256 signed token with mandatory `iat` & `exp` claims:
- * `<payload>.<signature>`. Throws in production if `WAIKORA_SESSION_SECRET` is missing.
+ * `<payload>.<signature>`. Throws in production if `MEMSUBS_SESSION_SECRET` is missing.
  */
 export function serializeSession(
   session: SessionData,
@@ -237,7 +237,7 @@ export function serializeSession(
   const signature = signPayload(payload);
   if (!signature) {
     throw new Error(
-      "WAIKORA_SESSION_SECRET (min 32 characters) must be configured in production."
+      "MEMSUBS_SESSION_SECRET (min 32 characters) must be configured in production."
     );
   }
   return `${payload}.${signature}`;
@@ -295,25 +295,25 @@ export function isDevAuthEnabled(): boolean {
   if (process.env.NODE_ENV === "production") {
     // Never allow dev/demo auth in production when Supabase is configured
     if (isSupabaseConfigured()) return false;
-    return process.env.WAIKORA_ENABLE_DEMO_AUTH === "true";
+    return process.env.MEMSUBS_ENABLE_DEMO_AUTH === "true";
   }
-  if (process.env.WAIKORA_ENABLE_DEMO_AUTH === "false") return false;
+  if (process.env.MEMSUBS_ENABLE_DEMO_AUTH === "false") return false;
   return true;
 }
 
 export function getDevAdminUsername(): string {
-  return process.env.WAIKORA_DEV_ADMIN_USERNAME || "admin";
+  return process.env.MEMSUBS_DEV_ADMIN_USERNAME || "admin";
 }
 
 export function getDevAdminPassword(): string {
-  return process.env.WAIKORA_DEV_ADMIN_PASSWORD || "admin123";
+  return process.env.MEMSUBS_DEV_ADMIN_PASSWORD || "admin123";
 }
 
 export function isDevAdminCredentials(username: string, password: string): boolean {
   if (!isDevAuthEnabled()) return false;
   const norm = username.trim().toLowerCase();
   const configuredUser = getDevAdminUsername().toLowerCase();
-  const customEnvPass = process.env.WAIKORA_DEV_ADMIN_PASSWORD?.trim();
+  const customEnvPass = process.env.MEMSUBS_DEV_ADMIN_PASSWORD?.trim();
 
   if (customEnvPass) {
     return norm === configuredUser && timingSafeStringEqual(password, customEnvPass);

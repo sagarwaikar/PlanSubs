@@ -112,11 +112,11 @@ export function NotificationBell({ onOpenHistory }: NotificationBellProps) {
     }, POLL_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("waikora:notifications-refresh", handleCustomRefresh);
+    window.addEventListener("memsubs:notifications-refresh", handleCustomRefresh);
     return () => {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("waikora:notifications-refresh", handleCustomRefresh);
+      window.removeEventListener("memsubs:notifications-refresh", handleCustomRefresh);
     };
   }, [expandedCount, fetchNotifications]);
 
@@ -250,7 +250,7 @@ export function NotificationBell({ onOpenHistory }: NotificationBellProps) {
         <div
           role="dialog"
           aria-label="Recent notifications"
-          className="fixed inset-x-3 top-[74px] sm:inset-auto sm:absolute sm:right-0 sm:top-[calc(100%+8px)] sm:w-[390px] z-50 rounded-2xl border border-[#EAE5EF] bg-white shadow-[var(--waikora-shadow-pop)] overflow-hidden"
+          className="fixed inset-x-3 top-[74px] sm:inset-auto sm:absolute sm:right-0 sm:top-[calc(100%+8px)] sm:w-[390px] z-50 rounded-2xl border border-[#EAE5EF] bg-white shadow-[var(--memsubs-shadow-pop)] overflow-hidden"
         >
           {/* Header */}
           <div className="px-4 py-3 border-b border-[#EAE5EF] bg-[#FAFAFC] flex items-center justify-between gap-2">

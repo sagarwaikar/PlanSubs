@@ -89,7 +89,7 @@ export function BusinessSidebar() {
   return (
     <aside
       style={{ backgroundColor: "var(--brand-sidebar, #241238)" }}
-      className="hidden md:flex w-[256px] text-white flex-col shrink-0 min-h-screen sticky top-0 h-screen border-r border-white/5 transition-colors duration-200"
+      className="sticky top-0 hidden h-screen min-h-screen w-[var(--memsubs-sidebar-w)] shrink-0 flex-col border-r border-white/5 text-white transition-colors duration-200 md:flex"
     >
       {/* Business Branding Header — aligned with 68px PlatformHeader */}
       <div className="px-5 h-[68px] flex items-center border-b border-white/10 shrink-0">
@@ -128,7 +128,7 @@ export function BusinessSidebar() {
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative flex h-10 items-center justify-between gap-2.5 px-3 rounded-xl text-[13px] font-medium transition-all group",
+                "group relative flex h-10 items-center justify-between gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors",
                 isActive
                   ? "bg-white/14 text-white font-semibold shadow-2xs ring-1 ring-white/12"
                   : "text-purple-100/75 hover:bg-white/8 hover:text-white"

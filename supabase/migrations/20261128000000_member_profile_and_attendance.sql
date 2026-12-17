@@ -1,5 +1,5 @@
 -- ==============================================================================
--- WAIKORA — MEMBER PROFILE ENHANCEMENTS & INDIVIDUAL MANUAL ATTENDANCE
+-- MemSubs — MEMBER PROFILE ENHANCEMENTS & INDIVIDUAL MANUAL ATTENDANCE
 -- ==============================================================================
 -- Preserves all existing businesses, members, memberships, and payment records.
 -- Adds minimal member profile fields, business timezone/attendance preference,

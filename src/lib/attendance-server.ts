@@ -221,7 +221,7 @@ interface LocalAttendanceStoreData {
   memberBusinessMap: Record<string, string>;
 }
 
-const LOCAL_DATA_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DATA_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_ATTENDANCE_FILE = path.join(LOCAL_DATA_DIR, "attendance.json");
 
 function readLocalStore(): LocalAttendanceStoreData {

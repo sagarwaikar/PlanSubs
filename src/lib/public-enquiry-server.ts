@@ -52,7 +52,7 @@ export const RESERVED_PUBLIC_SLUGS = new Set([
   "super-admin",
   "support",
   "terms",
-  "waikora",
+  "memsubs",
   "www",
 ]);
 
@@ -206,7 +206,7 @@ interface LocalPublicEnquiryStore {
   rateLimits: Record<string, number[]>; // rateKey -> array of epoch ms timestamps
 }
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_FILE = path.join(LOCAL_DIR, "public-enquiries.json");
 
 function createSeedLocalBusinesses(): Record<string, LocalBusinessRecord> {

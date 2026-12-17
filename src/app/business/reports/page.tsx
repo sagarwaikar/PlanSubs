@@ -205,7 +205,7 @@ export default function BusinessReportsPage() {
       }
       const blob = await response.blob();
       const fileName = response.headers.get("X-Export-File-Name") ||
-        `WAIKORA_${activeReport.key}.${format}`;
+        `MEMSUBS_${activeReport.key}.${format}`;
       triggerBlobDownload(blob, fileName);
       setNotice(`Downloaded ${fileName}.`);
     } catch {

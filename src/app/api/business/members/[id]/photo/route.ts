@@ -26,10 +26,10 @@ const EXT_MIMES: Record<string, string> = {
 };
 
 function resolveUploadRoot(): string {
-  const configured = process.env.WAIKORA_UPLOAD_DIR?.trim();
+  const configured = process.env.MEMSUBS_UPLOAD_DIR?.trim();
   const base = configured
     ? path.resolve(configured)
-    : path.resolve(process.cwd(), ".waikora-local-data", "member-photos");
+    : path.resolve(process.cwd(), ".memsubs-local-data", "member-photos");
   return base;
 }
 

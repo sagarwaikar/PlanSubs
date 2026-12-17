@@ -121,7 +121,7 @@ export default function BusinessDashboardPage() {
       (() => {
         try {
           return (
-            window.localStorage.getItem(`waikora-onboarding-dismissed-${currentBusiness?.id}`) ===
+            window.localStorage.getItem(`memsubs-onboarding-dismissed-${currentBusiness?.id}`) ===
             "1"
           );
         } catch {
@@ -136,7 +136,7 @@ export default function BusinessDashboardPage() {
       (() => {
         try {
           return (
-            window.localStorage.getItem(`waikora-first-reminder-${currentBusiness?.id}`) === "1"
+            window.localStorage.getItem(`memsubs-first-reminder-${currentBusiness?.id}`) === "1"
           );
         } catch {
           return false;
@@ -271,7 +271,7 @@ export default function BusinessDashboardPage() {
     setFirstReminderSentLocal(true);
     if (currentBusiness?.id && typeof window !== "undefined") {
       try {
-        window.localStorage.setItem(`waikora-first-reminder-${currentBusiness.id}`, "1");
+        window.localStorage.setItem(`memsubs-first-reminder-${currentBusiness.id}`, "1");
       } catch {
         // Ignore storage errors
       }
@@ -331,7 +331,7 @@ export default function BusinessDashboardPage() {
   return (
     <div className="space-y-6">
       {/* Branded Workspace Header & Quick Actions */}
-      <div className="rounded-2xl border border-[#EAE5EF] bg-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[var(--waikora-shadow-card)]">
+      <div className="rounded-2xl border border-[#EAE5EF] bg-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[var(--memsubs-shadow-card)]">
         <div className="flex items-center gap-3.5 min-w-0">
           <BusinessBrandMark
             name={currentBusiness?.name}
@@ -423,7 +423,7 @@ export default function BusinessDashboardPage() {
                       {completedCount} / 3 done
                     </Badge>
                   </div>
-                  <p className="mt-0.5 text-xs text-[var(--waikora-muted,#5F5768)]">
+                  <p className="mt-0.5 text-xs text-[var(--memsubs-muted,#5F5768)]">
                     Complete these 3 steps to get your daily operations running smoothly.
                   </p>
                 </div>
@@ -435,7 +435,7 @@ export default function BusinessDashboardPage() {
                     if (currentBusiness?.id && typeof window !== "undefined") {
                       try {
                         window.localStorage.setItem(
-                          `waikora-onboarding-dismissed-${currentBusiness.id}`,
+                          `memsubs-onboarding-dismissed-${currentBusiness.id}`,
                           "1"
                         );
                       } catch {
@@ -443,7 +443,7 @@ export default function BusinessDashboardPage() {
                       }
                     }
                   }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--waikora-muted,#5F5768)] hover:bg-white hover:text-[#18121F] transition"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--memsubs-muted,#5F5768)] hover:bg-white hover:text-[#18121F] transition"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -474,7 +474,7 @@ export default function BusinessDashboardPage() {
                     className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
                       step.done
                         ? "border-emerald-200 bg-emerald-50/60 text-emerald-800"
-                        : "border-[var(--waikora-border,#EAE5EF)] bg-white text-[#18121F]"
+                        : "border-[var(--memsubs-border,#EAE5EF)] bg-white text-[#18121F]"
                     }`}
                   >
                     <span className="flex items-center gap-2 font-medium min-w-0">
@@ -864,7 +864,7 @@ export default function BusinessDashboardPage() {
                         className={`inline-flex min-h-10 sm:min-h-8 items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                           active
                             ? "bg-[var(--brand-primary,#581C87)] text-white shadow-xs"
-                            : "border border-[var(--waikora-border,#EAE5EF)] bg-white text-[#52495A] hover:border-[var(--brand-soft-border,#E5DAF1)]"
+                            : "border border-[var(--memsubs-border,#EAE5EF)] bg-white text-[#52495A] hover:border-[var(--brand-soft-border,#E5DAF1)]"
                         }`}
                       >
                         <span>{tab.label}</span>
@@ -902,7 +902,7 @@ export default function BusinessDashboardPage() {
                       return (
                         <div
                           key={member.id}
-                          className="p-4 rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-white hover:border-[var(--brand-soft-border,#D8C9EC)] transition flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                          className="p-4 rounded-xl border border-[var(--memsubs-border,#EAE5EF)] bg-white hover:border-[var(--brand-soft-border,#D8C9EC)] transition flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -913,12 +913,12 @@ export default function BusinessDashboardPage() {
                                 {member.full_name}
                               </Link>
                               <MemberStatusBadge status={member.status} />
-                              <span className="text-xs text-[var(--waikora-muted,#5F5768)] font-mono">
+                              <span className="text-xs text-[var(--memsubs-muted,#5F5768)] font-mono">
                                 {member.member_code}
                               </span>
                             </div>
 
-                            <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-[var(--waikora-muted,#5F5768)]">
+                            <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-[var(--memsubs-muted,#5F5768)]">
                               <span>{mship?.plan_name}</span>
                               <span>•</span>
                               <span>
@@ -950,7 +950,7 @@ export default function BusinessDashboardPage() {
 
                             <a href={`tel:${member.phone}`} aria-label={`Call ${member.full_name}`}>
                               <Button size="icon" variant="outline" title="Call Phone">
-                                <Phone className="w-3.5 h-3.5 text-[var(--waikora-muted,#5F5768)]" />
+                                <Phone className="w-3.5 h-3.5 text-[var(--memsubs-muted,#5F5768)]" />
                               </Button>
                             </a>
 

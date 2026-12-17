@@ -217,8 +217,8 @@ export async function migrateSnapshotToMysql(params: {
         r.value && typeof r.value === "object"
           ? r.value
           : {
-              platform_name: r.platform_name ?? "WAIKORA",
-              support_email: r.support_email ?? "support@waikora.com",
+              platform_name: r.platform_name ?? "MemSubs",
+              support_email: r.support_email ?? "support@memsubs.plansubs.com",
               support_phone: r.support_phone ?? "",
               default_currency: r.default_currency ?? "INR",
               default_timezone: r.default_timezone ?? "Asia/Kolkata",
@@ -303,7 +303,7 @@ export async function migrateSnapshotToMysql(params: {
     const userPayloads = await Promise.all(
       profiles.map(async (r) => {
         const id = asStr(r.id, crypto.randomUUID());
-        const email = asStr(r.email, `${id}@waikora.local`).trim().toLowerCase();
+        const email = asStr(r.email, `${id}@memsubs.local`).trim().toLowerCase();
         const username = asStr(r.username, email.split("@")[0] || id.slice(0, 12)).trim();
         const role =
           asStr(r.role, "business_admin") === "super_admin" ? "super_admin" : "business_admin";

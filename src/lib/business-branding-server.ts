@@ -28,7 +28,7 @@ export interface LocalBusinessBrandingRecord {
   grace_period_days?: number;
 }
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_FILE = path.join(LOCAL_DIR, "business-branding.json");
 const LOCAL_LOCATION_AUDIT_FILE = path.join(LOCAL_DIR, "location-audit.json");
 

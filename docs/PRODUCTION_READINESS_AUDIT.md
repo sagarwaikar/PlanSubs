@@ -1,4 +1,4 @@
-# WAIKORA — Final Production Readiness Audit & Release Gate Report
+# MemSubs — Final Production Readiness Audit & Release Gate Report
 
 **Audit & Remediation Date:** 2026-12-06
 **Stack:** Next.js `16.4.6` (App Router, Turbopack), React `19.3.0`, TypeScript `5`, Tailwind CSS `4.3.3`, Supabase SSR/JS + PostgreSQL, ExcelJS, PapaParse, QRCode, Ubuntu 24.04 LTS + Nginx + PM2.
@@ -12,7 +12,7 @@
 **Rationale (Strictly Evidence-Based):**
 All critical authentication, session signing/expiration, RBAC separation, DOM XSS, QR rate-limiting/verification, open-redirect, upload OOM/zip-bomb, formula-injection, RLS/SQL hardening, security-header, error-boundary, and critical dependency fixes have been implemented in the repository and verified (`tsc --noEmit`: 0 errors, `eslint`: 0 errors/warnings, `vitest`: 20/20 passed, live HTTP security suite: 23/23 passed, `next build`: 49/49 routes).
 
-Per the Release Gate criteria, WAIKORA is **not** marked `READY FOR PRODUCTION` yet because the following mandatory production prerequisites require live staging/infrastructure execution and one remaining frontend persistence migration:
+Per the Release Gate criteria, MemSubs is **not** marked `READY FOR PRODUCTION` yet because the following mandatory production prerequisites require live staging/infrastructure execution and one remaining frontend persistence migration:
 1. **Frontend Business Operational Persistence (`CRIT-07` partial):** `localStorage` shared-PC PII leakage and quota crashes are fixed, but interactive Business Admin CRUD screens (Members, Renewals/Payments, Plans, Manual Leads) still persist via browser `localStorage` (`src/lib/data-store.ts`) rather than end-to-end Supabase CRUD APIs.
 2. **Live Staging & Infrastructure Verification Not Yet Executed:** Production Supabase env vars are not yet provisioned; all 11 migrations must be applied and verified in Supabase Security Advisor; HTTPS/Certbot, Sentry DSN, staging DB backup restore, physical mobile testing, and VPS rollback drill must be executed on the Ubuntu 24.04 LTS staging/prod host.
 
@@ -31,11 +31,11 @@ Per the Release Gate criteria, WAIKORA is **not** marked `READY FOR PRODUCTION` 
 | **Tests Passed / Failed** | **43 passed, 0 failed** (4/4 static/build gates passed) |
 | **Dependency Vulnerabilities (`npm audit`)** | **0 Critical, 0 High, 7 Moderate** (all 7 are non-reachable `exceljs@4.4.0` transitives: `glob`, `uuid`; down from 15 total / 1 Critical) |
 | **Database Security Status** | **Hardened in Migration `20261206000000`** — pending execution & Security Advisor check on live Supabase |
-| **Authentication Status** | **Hardened & Verified** — fail-closed `WAIKORA_SESSION_SECRET`, signed `iat`/`exp`, revocable Supabase SSR sessions in prod, DB-backed login rate limit, salted `scrypt` local hash |
+| **Authentication Status** | **Hardened & Verified** — fail-closed `MEMSUBS_SESSION_SECRET`, signed `iat`/`exp`, revocable Supabase SSR sessions in prod, DB-backed login rate limit, salted `scrypt` local hash |
 | **Authorization Status** | **Hardened & Verified** — all 26 admin/business APIs enforce `requireApiRole()`, `DELETE /api/business/attendance/[id]` gated, cross-role `403` verified, live DB suspension check in `proxy.ts` |
 | **QR Attendance Security Status** | **Hardened & Verified** — RPC param mismatch fixed & fail-closed, Member ID / DOB verification replaces weak phone-suffix PIN, PII enumeration removed, `api.qrserver.com` leak removed |
 | **File Import/Export Security Status** | **Hardened & Verified** — pre-buffer `5 MB` limit, `.xlsx` zip-bomb uncompressed size cap (`25 MB` / 250 entries), formula injection neutralized across templates, error reports & client/server exports |
-| **VPS Configuration Status** | **Prepared** (`deploy/nginx/waikora.conf`, `deploy/ecosystem.config.cjs`, `deploy/deploy.sh`, `deploy/rollback.sh`) — pending installation on Ubuntu 24.04 LTS |
+| **VPS Configuration Status** | **Prepared** (`deploy/nginx/memsubs.conf`, `deploy/ecosystem.config.cjs`, `deploy/deploy.sh`, `deploy/rollback.sh`) — pending installation on Ubuntu 24.04 LTS |
 | **Backup & Restore Status** | **Documented** (`docs/DATABASE_BACKUP_AND_RECOVERY.md`) — pending first staging restore test |
 | **Monitoring Status** | **Error Boundaries & Safe Correlation Logging Built** (`global-error.tsx`, `error.tsx`, `WK-ERR-*`) — pending Sentry DSN & Uptime/VPS alerts |
 
@@ -45,7 +45,7 @@ Per the Release Gate criteria, WAIKORA is **not** marked `READY FOR PRODUCTION` 
 
 | Finding | Severity | File / Location | Impact | Fix Applied | Verification |
 |---|---|---|---|---|---|
-| **CRIT-01:** Hardcoded fallback HMAC secret & `SUPABASE_SERVICE_ROLE_KEY` reuse | CRITICAL | `src/lib/dev-auth.ts` | Arbitrary `super_admin` cookie forgery | Fail closed in prod if `WAIKORA_SESSION_SECRET` (<32 chars) unset; removed key reuse | Vitest (`session-and-auth.test.ts`) + Live 401 test |
+| **CRIT-01:** Hardcoded fallback HMAC secret & `SUPABASE_SERVICE_ROLE_KEY` reuse | CRITICAL | `src/lib/dev-auth.ts` | Arbitrary `super_admin` cookie forgery | Fail closed in prod if `MEMSUBS_SESSION_SECRET` (<32 chars) unset; removed key reuse | Vitest (`session-and-auth.test.ts`) + Live 401 test |
 | **CRIT-02:** Stateless session cookies lack `exp` & revocation | CRITICAL | `src/lib/dev-auth.ts`, `src/app/api/auth/login/route.ts` | Indefinite session reuse after logout/reset | Added verified `iat`/`exp` claims; Supabase logins no longer mint stateless dev cookie | Vitest expired-token test |
 | **CRIT-03:** Suspension bypass & prod fallback to demo `biz-1` | CRITICAL | `src/proxy.ts`, `src/lib/supabase/auth.ts` | Suspended tenants retain access; expired sessions map to `biz-1` | Supabase verified FIRST in `proxy.ts`; `getActiveSession()` disabled in prod when Supabase configured | Vitest + `tsc` + code review |
 | **CRIT-04:** QR rate-limit RPC param mismatch & fail-open | CRITICAL | `src/lib/attendance-server.ts`, `supabase/migrations/20261128020000` | Unlimited unauthenticated QR check-in requests in prod | Fixed RPC params (`p_rate_key`, `p_max_attempts`, `p_window_minutes`), fail-closed `503`, enforced Supabase phone lockout | `tsc` + `eslint` + code audit |
@@ -75,8 +75,8 @@ Per the Release Gate criteria, WAIKORA is **not** marked `READY FOR PRODUCTION` 
 ## 4. Remaining Deployment Blockers Before Production Go-Live
 
 1. **Migrate remaining Business Admin frontend CRUD (`src/lib/data-store.ts`) to Supabase APIs** so multi-device business operations do not depend on browser `localStorage` (`CRIT-07`).
-2. **Provision Production Environment Variables** in `/var/www/waikora/shared/.env.production` (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `WAIKORA_SESSION_SECRET`, `WAIKORA_RATE_LIMIT_SALT`, `WAIKORA_ENABLE_DEMO_AUTH=false`, `NEXT_PUBLIC_APP_URL`).
+2. **Provision Production Environment Variables** in `/var/www/memsubs/shared/.env.production` (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `MEMSUBS_SESSION_SECRET`, `MEMSUBS_RATE_LIMIT_SALT`, `MEMSUBS_ENABLE_DEMO_AUTH=false`, `NEXT_PUBLIC_APP_URL`).
 3. **Push all 11 SQL migrations** to production Supabase and verify **0 Security Advisor errors**, **Enforce SSL**, and Auth redirect URLs (`docs/SUPABASE_SECURITY.md`).
 4. **Execute Staging Backup Restore Test** (`docs/DATABASE_BACKUP_AND_RECOVERY.md`) and confirm RPO/RTO.
-5. **Provision Ubuntu 24.04 LTS VPS** with `deploy/nginx/waikora.conf`, Certbot HTTPS, UFW firewall, PM2 (`deploy/ecosystem.config.cjs`), and run a live `deploy/rollback.sh` drill.
+5. **Provision Ubuntu 24.04 LTS VPS** with `deploy/nginx/memsubs.conf`, Certbot HTTPS, UFW firewall, PM2 (`deploy/ecosystem.config.cjs`), and run a live `deploy/rollback.sh` drill.
 6. **Configure Sentry DSN + Uptime Monitoring** and complete physical iOS/Android mobile testing (QR scan, Member Profile header & photo lightbox, Excel import/export).

@@ -18,7 +18,7 @@ describe("Signed Session Security (HMAC-SHA256, Expiration & Production Fail-Clo
   beforeEach(() => {
     process.env = { ...originalEnv };
     (process.env as Record<string, string | undefined>).NODE_ENV = "development";
-    process.env.WAIKORA_SESSION_SECRET = "a".repeat(64);
+    process.env.MEMSUBS_SESSION_SECRET = "a".repeat(64);
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   });
@@ -85,34 +85,34 @@ describe("Signed Session Security (HMAC-SHA256, Expiration & Production Fail-Clo
     expect(deserializeSession(expiredToken)).toBeNull();
   });
 
-  it("fails closed in production if WAIKORA_SESSION_SECRET is missing (never uses SUPABASE_SERVICE_ROLE_KEY)", () => {
+  it("fails closed in production if MEMSUBS_SESSION_SECRET is missing (never uses SUPABASE_SERVICE_ROLE_KEY)", () => {
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
-    delete process.env.WAIKORA_SESSION_SECRET;
+    delete process.env.MEMSUBS_SESSION_SECRET;
     process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-secret-value-should-never-sign";
 
     expect(() =>
       serializeSession({
         userId: "user-1",
         username: "admin",
-        email: "admin@waikora.com",
+        email: "admin@memsubs.plansubs.com",
         fullName: "Admin",
         role: "super_admin",
       })
-    ).toThrow(/WAIKORA_SESSION_SECRET/);
+    ).toThrow(/MEMSUBS_SESSION_SECRET/);
   });
 
   it("disables dev/demo auth in production when Supabase is configured even if flag is set", () => {
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://demo.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
-    process.env.WAIKORA_ENABLE_DEMO_AUTH = "true";
+    process.env.MEMSUBS_ENABLE_DEMO_AUTH = "true";
 
     expect(isDevAuthEnabled()).toBe(false);
   });
 
-  it("rejects hardcoded weak admin123 password when WAIKORA_DEV_ADMIN_PASSWORD is set", () => {
-    process.env.WAIKORA_DEV_ADMIN_USERNAME = "admin";
-    process.env.WAIKORA_DEV_ADMIN_PASSWORD = "SuperStrongLocalPassword!99";
+  it("rejects hardcoded weak admin123 password when MEMSUBS_DEV_ADMIN_PASSWORD is set", () => {
+    process.env.MEMSUBS_DEV_ADMIN_USERNAME = "admin";
+    process.env.MEMSUBS_DEV_ADMIN_PASSWORD = "SuperStrongLocalPassword!99";
 
     expect(isDevAdminCredentials("admin", "admin123")).toBe(false);
     expect(isDevAdminCredentials("admin", "admin")).toBe(false);

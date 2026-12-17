@@ -29,7 +29,7 @@ export function isMysqlDatabaseConfigured(): boolean {
 }
 
 /**
- * Local filesystem JSON fallback (.waikora-local-data) is ONLY permitted when
+ * Local filesystem JSON fallback (.memsubs-local-data) is ONLY permitted when
  * neither MySQL nor Supabase is configured AND we are outside production (or explicitly opted in
  * for dev/demo evaluation). Never fall back silently when MySQL or Supabase IS configured.
  */
@@ -37,8 +37,8 @@ export function allowLocalFallback(): boolean {
   if (isMysqlDatabaseConfigured() || isSupabaseConfigured() || isSupabaseAdminConfigured()) {
     return false;
   }
-  if (process.env.WAIKORA_ENABLE_DEMO_AUTH === "true") return true;
-  if (process.env.WAIKORA_ENABLE_DEMO_AUTH === "false") return false;
+  if (process.env.MEMSUBS_ENABLE_DEMO_AUTH === "true") return true;
+  if (process.env.MEMSUBS_ENABLE_DEMO_AUTH === "false") return false;
   return process.env.NODE_ENV !== "production";
 }
 
@@ -274,9 +274,9 @@ export function extractTrustedClientIp(request: NextRequest): string {
  */
 export function hashRateLimitKey(rawKey: string): string {
   const salt =
-    process.env.WAIKORA_RATE_LIMIT_SALT?.trim() ||
-    process.env.WAIKORA_SESSION_SECRET?.trim() ||
-    "waikora-dev-rate-limit-salt";
+    process.env.MEMSUBS_RATE_LIMIT_SALT?.trim() ||
+    process.env.MEMSUBS_SESSION_SECRET?.trim() ||
+    "memsubs-dev-rate-limit-salt";
   return crypto.createHmac("sha256", salt).update(rawKey).digest("hex").slice(0, 32);
 }
 

@@ -1,7 +1,7 @@
-# WAIKORA — Master QA Test Report
+# MemSubs — Master QA Test Report
 
 **Date:** 2026-12-12  
-**Application:** WAIKORA Membership & Renewal Manager SaaS (Next.js `16.4.6`, TypeScript strict, Prisma `6.19.3` + MySQL)
+**Application:** MemSubs Membership & Renewal Manager SaaS (Next.js `16.4.6`, TypeScript strict, Prisma `6.19.3` + MySQL)
 
 ---
 

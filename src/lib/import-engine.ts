@@ -135,7 +135,7 @@ export const MEMBER_IMPORT_FIELDS: ImportFieldDef[] = [
     key: "plan_name",
     label: "Membership Plan",
     group: "membership",
-    description: "Plan name matching your WAIKORA plans",
+    description: "Plan name matching your MemSubs plans",
     synonyms: [
       "membership plan",
       "plan",
@@ -464,7 +464,7 @@ function normalizeHeaderKey(header: string): string {
 }
 
 /**
- * Automatically maps uploaded Excel/CSV column headers to WAIKORA fields using
+ * Automatically maps uploaded Excel/CSV column headers to MemSubs fields using
  * optional saved presets first, followed by exact/fuzzy synonym matching.
  */
 export function autoDetectColumnMapping(
@@ -1577,7 +1577,7 @@ export function validatePaymentRows(params: {
       paymentMode = "manual";
       modeNoteSuffix = `[Imported Historical Online: ${fields.payment_method}]`;
       warnings.push(
-        `Imported "${fields.payment_method}" stored as historical manual entry (never represented as a live WAIKORA gateway settlement).`
+        `Imported "${fields.payment_method}" stored as historical manual entry (never represented as a live MemSubs gateway settlement).`
       );
     } else {
       paymentMode = "manual";

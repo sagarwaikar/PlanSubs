@@ -1,5 +1,5 @@
 -- ==============================================================================
--- WAIKORA — SIMPLE PUBLIC ENQUIRY FORM ENHANCEMENTS
+-- MemSubs — SIMPLE PUBLIC ENQUIRY FORM ENHANCEMENTS
 -- ==============================================================================
 -- Reuses existing businesses and leads tables without duplicating core schemas.
 

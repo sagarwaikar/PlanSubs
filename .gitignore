@@ -43,4 +43,4 @@ dev-server*.log
 next-env.d.ts
 
 # local dev fallback data
-/.waikora-local-data/
+/.memsubs-local-data/

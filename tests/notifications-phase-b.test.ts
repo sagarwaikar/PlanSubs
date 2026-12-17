@@ -8,7 +8,7 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const FILES_TO_BACKUP = [
   "notifications.json",
   "admin-store.json",
@@ -553,7 +553,7 @@ describe("Phase B – Notifications Database & Backend Logic", () => {
       requireAnyApiRole: vi.fn(async () => ({
         context: {
           userId: "sa-1",
-          email: "admin@waikora.com",
+          email: "admin@memsubs.plansubs.com",
           fullName: "Super Admin",
           role: "super_admin",
           businessId: null,

@@ -1,8 +1,8 @@
-# WAIKORA — MySQL Hosting, Deployment, Migration & Backup Guide
+# MemSubs — MySQL Hosting, Deployment, Migration & Backup Guide
 
 ## 1. Shared Hosting Compatibility Checklist
 
-WAIKORA runs on **Next.js 16.4.6 App Router** (server-rendered pages + Node.js API routes) with **Prisma ORM + MySQL**.
+MemSubs runs on **Next.js 16.4.6 App Router** (server-rendered pages + Node.js API routes) with **Prisma ORM + MySQL**.
 
 Before deploying to any hosting plan, verify all of the following:
 
@@ -14,13 +14,13 @@ Before deploying to any hosting plan, verify all of the following:
 | **Database User Privileges** | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES` | `CREATE/ALTER/INDEX/REFERENCES` needed during `prisma migrate deploy` |
 | **Build RAM** | `>= 1.5 GB` RAM (or build in CI/CD and upload `.next`) | `next build` (Turbopack + TypeScript) may OOM on `512 MB` shared plans |
 | **Environment Variables** | Server-only `.env` / hosting env panel | Holds `DATABASE_URL` and secrets securely outside Git |
-| **Writable Private Upload Dir** | Outside `public/` (`WAIKORA_UPLOAD_DIR`) | Stores private member photos served only after tenant auth checks |
+| **Writable Private Upload Dir** | Outside `public/` (`MEMSUBS_UPLOAD_DIR`) | Stores private member photos served only after tenant auth checks |
 
 > **Important Note on PHP-Only Shared Hosting:**
 > Standard PHP/cPanel shared hosting without Node.js App support **cannot run Next.js natively** simply because it provides MySQL. Do **not** convert the application to PHP/Laravel. Instead, use the smallest practical alternative:
 > 1. **cPanel / Hostinger Business or Cloud hosting with Node.js App (Phusion Passenger)** + local MySQL, **or**
 > 2. **Small Linux VPS (1–2 vCPU, 2 GB RAM)** running Node.js 20 + PM2 + Nginx reverse proxy (HTTPS via Certbot) + MySQL 8, **or**
-> 3. **Managed Node/Next.js host (Vercel / Render / Railway)** connected over TLS to a **Managed MySQL 8** database (Note: serverless hosts require persistent disk/object storage for `WAIKORA_UPLOAD_DIR`).
+> 3. **Managed Node/Next.js host (Vercel / Render / Railway)** connected over TLS to a **Managed MySQL 8** database (Note: serverless hosts require persistent disk/object storage for `MEMSUBS_UPLOAD_DIR`).
 
 ---
 
@@ -32,13 +32,13 @@ Copy [.env.example](../../.env.example) and configure these server-only variable
 |---|---|---|
 | `DATABASE_URL` | **Yes** | MySQL connection string: `mysql://USER:PASS@HOST:3306/DB_NAME` |
 | `NEXT_PUBLIC_APP_URL` | **Yes** | Canonical HTTPS URL (e.g. `https://app.yourdomain.com`) |
-| `WAIKORA_SESSION_SECRET` | **Yes** | 64-char hex secret (`openssl rand -hex 32`) |
-| `WAIKORA_RATE_LIMIT_SALT` | **Yes** | 64-char hex salt (`openssl rand -hex 32`) |
-| `WAIKORA_UPLOAD_DIR` | **Yes** | Absolute writable path outside `public/` for private member photos |
-| `WAIKORA_ENABLE_DEMO_AUTH` | **Yes** | Set to `false` in production |
-| `WAIKORA_ADMIN_EMAIL` | Seed only | Initial Super Admin email for `prisma/seed.ts` |
-| `WAIKORA_ADMIN_USERNAME` | Seed only | Initial Super Admin username for `prisma/seed.ts` |
-| `WAIKORA_ADMIN_PASSWORD` | Seed only | Initial Super Admin password for `prisma/seed.ts` |
+| `MEMSUBS_SESSION_SECRET` | **Yes** | 64-char hex secret (`openssl rand -hex 32`) |
+| `MEMSUBS_RATE_LIMIT_SALT` | **Yes** | 64-char hex salt (`openssl rand -hex 32`) |
+| `MEMSUBS_UPLOAD_DIR` | **Yes** | Absolute writable path outside `public/` for private member photos |
+| `MEMSUBS_ENABLE_DEMO_AUTH` | **Yes** | Set to `false` in production |
+| `MEMSUBS_ADMIN_EMAIL` | Seed only | Initial Super Admin email for `prisma/seed.ts` |
+| `MEMSUBS_ADMIN_USERNAME` | Seed only | Initial Super Admin username for `prisma/seed.ts` |
+| `MEMSUBS_ADMIN_PASSWORD` | Seed only | Initial Super Admin password for `prisma/seed.ts` |
 
 ---
 
@@ -60,7 +60,7 @@ npx tsx prisma/seed.ts
 # 5. Build production bundle
 npm run build
 
-# 6. Start persistent production server (or use PM2: pm2 start npm --name waikora -- start)
+# 6. Start persistent production server (or use PM2: pm2 start npm --name memsubs -- start)
 npm start
 ```
 
@@ -94,21 +94,21 @@ Backups are managed on the server/hosting side (not inside the application UI).
 ```bash
 # Dump MySQL database consistently without locking InnoDB reads
 mysqldump --single-transaction --routines --triggers --quick \
-  -u waikora_user -p'YOUR_PASSWORD' waikora_prod \
-  | gzip > /backups/waikora_db_$(date +%F).sql.gz
+  -u memsubs_user -p'YOUR_PASSWORD' memsubs_prod \
+  | gzip > /backups/memsubs_db_$(date +%F).sql.gz
 
 # Archive private member photos alongside DB backup
-tar -czf /backups/waikora_uploads_$(date +%F).tar.gz -C /var/www/waikora uploads
+tar -czf /backups/memsubs_uploads_$(date +%F).tar.gz -C /var/www/memsubs uploads
 ```
 
 ### Restoration
 ```bash
-# 1. Stop the Node.js application process (e.g., pm2 stop waikora)
+# 1. Stop the Node.js application process (e.g., pm2 stop memsubs)
 # 2. Restore the MySQL dump into a clean or target database
-gunzip < /backups/waikora_db_YYYY-MM-DD.sql.gz | mysql -u waikora_user -p'YOUR_PASSWORD' waikora_prod
+gunzip < /backups/memsubs_db_YYYY-MM-DD.sql.gz | mysql -u memsubs_user -p'YOUR_PASSWORD' memsubs_prod
 
 # 3. Restore private uploaded member photos
-tar -xzf /backups/waikora_uploads_YYYY-MM-DD.tar.gz -C /var/www/waikora
+tar -xzf /backups/memsubs_uploads_YYYY-MM-DD.tar.gz -C /var/www/memsubs
 
-# 4. Restart the application (e.g., pm2 start waikora)
+# 4. Restart the application (e.g., pm2 start memsubs)
 ```

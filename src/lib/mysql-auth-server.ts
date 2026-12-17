@@ -10,7 +10,7 @@ import { buildMemberCapacitySummary, parsePositiveCapacityInt } from "@/lib/memb
 import type { AuthContext } from "@/lib/supabase/auth";
 import type { BrandThemeConfig, Business, BusinessCategory, MembershipPauseSettings } from "@/types";
 
-export const APP_SESSION_COOKIE = "waikora-session";
+export const APP_SESSION_COOKIE = "memsubs-session";
 
 const DEFAULT_SESSION_TIMEOUT_DAYS = 30;
 const SHORT_SESSION_DAYS = 1;
@@ -167,7 +167,7 @@ export async function authenticateWithMysql(params: {
     return {
       ok: false,
       statusCode: 403,
-      error: "This account is not linked to an active WAIKORA workspace.",
+      error: "This account is not linked to an active MemSubs workspace.",
     };
   }
 

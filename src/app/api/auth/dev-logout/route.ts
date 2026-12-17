@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     path: "/",
     maxAge: 0,
   });
-  response.cookies.set("waikora-remember", "", {
+  response.cookies.set("memsubs-remember", "", {
     sameSite: "lax",
     secure: isProd,
     path: "/",

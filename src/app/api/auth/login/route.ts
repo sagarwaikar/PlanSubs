@@ -76,7 +76,7 @@ function attachDevSignedSessionCookie(
     path: "/",
     maxAge,
   });
-  response.cookies.set("waikora-remember", rememberMe ? "1" : "0", {
+  response.cookies.set("memsubs-remember", rememberMe ? "1" : "0", {
     httpOnly: false,
     sameSite: "lax",
     secure: isProd,
@@ -173,7 +173,7 @@ export async function POST(request: NextRequest) {
       path: "/",
       maxAge: authRes.maxAgeSeconds,
     });
-    response.cookies.set("waikora-remember", rememberMe ? "1" : "0", {
+    response.cookies.set("memsubs-remember", rememberMe ? "1" : "0", {
       httpOnly: false,
       sameSite: "lax",
       secure: isProd,

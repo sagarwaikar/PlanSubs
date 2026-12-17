@@ -51,10 +51,10 @@ export function SuperAdminSidebar() {
     const onAdminUpdated = () => {
       void loadCounts();
     };
-    window.addEventListener("waikora:admin-updated", onAdminUpdated);
+    window.addEventListener("memsubs:admin-updated", onAdminUpdated);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("waikora:admin-updated", onAdminUpdated);
+      window.removeEventListener("memsubs:admin-updated", onAdminUpdated);
     };
   }, [loadCounts]);
 
@@ -103,16 +103,16 @@ export function SuperAdminSidebar() {
   ];
 
   return (
-    <aside className="hidden md:flex w-[256px] bg-[#241238] text-white flex-col shrink-0 sticky top-0 h-screen border-r border-white/8 select-none">
+    <aside className="sticky top-0 hidden h-screen w-[var(--memsubs-sidebar-w)] shrink-0 flex-col border-r border-white/8 bg-[#241238] text-white select-none md:flex">
       {/* Aligned cleanly with the 68px PlatformHeader height */}
       <div className="h-[68px] px-5 border-b border-white/10 flex items-center shrink-0">
         <Link href="/super-admin" className="flex items-center gap-3 min-w-0 w-full group">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#A855F7] text-sm font-bold tracking-tight text-white shadow-sm group-hover:bg-[#9333EA] transition">
-            W
+            M
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[15px] font-bold tracking-tight text-white leading-tight truncate">
-              WAIKORA
+              MemSubs
             </div>
             <div className="mt-0.5 text-[11px] font-medium text-purple-200/70 leading-tight truncate">
               Super Admin Console
@@ -141,7 +141,7 @@ export function SuperAdminSidebar() {
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative flex h-10 items-center justify-between gap-2.5 px-3 rounded-xl text-[13px] font-medium transition-all group",
+                "group relative flex h-10 items-center justify-between gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors",
                 isActive
                   ? "bg-white/14 text-white font-semibold shadow-2xs ring-1 ring-white/12"
                   : "text-purple-100/75 hover:bg-white/8 hover:text-white"

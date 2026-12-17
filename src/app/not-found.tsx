@@ -9,7 +9,7 @@ export default function NotFound() {
         </div>
         <h1 className="text-xl font-bold text-[#18121F]">Page Not Found</h1>
         <p className="text-sm text-[#716879]">
-          The WAIKORA page you requested does not exist or is no longer available.
+          The MemSubs page you requested does not exist or is no longer available.
         </p>
         <div className="pt-2">
           <Link

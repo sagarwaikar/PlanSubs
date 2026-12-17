@@ -16,7 +16,7 @@ import {
 import { updateLocalBusinessAttendanceFeatures } from "@/lib/business-features-server";
 import { submitQrAttendanceCheckIn } from "@/lib/attendance-server";
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const FILES_TO_BACKUP = [
   "business-branding.json",
   "business-features.json",

@@ -86,7 +86,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
         return;
       }
 
-      setError("This account does not have an active WAIKORA role.");
+      setError("This account does not have an active MemSubs role.");
       setBusy(false);
     } catch {
       setError("Unable to connect to login service. Please check your network connection.");
@@ -109,12 +109,12 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
   return (
     <main className="min-h-screen bg-[#FAFAFC] px-4 py-8 sm:grid sm:place-items-center sm:py-12">
       <section className="mx-auto w-full max-w-md">
-        <Link href="/" className="mb-6 flex items-center justify-center gap-3" aria-label="WAIKORA home">
+        <Link href="/" className="mb-6 flex items-center justify-center gap-3" aria-label="MemSubs home">
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#581C87] text-xl font-bold text-white shadow-md shadow-purple-900/20">
             W
           </span>
           <span>
-            <span className="block text-xl font-bold tracking-tight text-[#18121F]">WAIKORA</span>
+            <span className="block text-xl font-bold tracking-tight text-[#18121F]">MemSubs</span>
             <span className="text-xs text-[#716879]">Membership & Renewal Manager</span>
           </span>
         </Link>
@@ -124,7 +124,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
             <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#9333EA]">
               Secure Access
             </p>
-            <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">Sign in to WAIKORA</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">Sign in to MemSubs</h1>
             <p className="mt-1.5 text-sm text-[#716879]">
               Enter your username or email to access your workspace.
             </p>
@@ -259,7 +259,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
         </div>
 
         <p className="mt-4 text-center text-xs text-[#9b93a3]">
-          WAIKORA SaaS • Membership & Renewal Manager
+          MemSubs SaaS • Membership & Renewal Manager
         </p>
       </section>
     </main>

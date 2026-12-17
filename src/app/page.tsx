@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-export default function HomePage() {
+function LegacyHomePage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#FAF7FC] via-white to-[#F5F0FA] flex flex-col font-sans">
       {/* Header */}
@@ -27,7 +27,7 @@ export default function HomePage() {
             </div>
             <div>
               <span className="font-bold text-[#18121F] text-base leading-tight block tracking-tight">
-                WAIKORA
+                MemSubs
               </span>
               <span className="text-xs text-[#716879] font-medium">
                 Membership & Renewal Manager
@@ -168,3 +168,5 @@ export default function HomePage() {
     </div>
   );
 }
+
+export { default } from "@/components/memsubs-homepage";

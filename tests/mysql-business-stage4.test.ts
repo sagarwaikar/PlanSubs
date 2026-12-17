@@ -482,22 +482,22 @@ vi.mock("@/lib/supabase/auth", () => ({
 
 describe("Stage 4 – Business Core (Members, Plans, Payments, Renewals, Pause & Photos) on MySQL", () => {
   const originalDbUrl = process.env.DATABASE_URL;
-  const originalUploadDir = process.env.WAIKORA_UPLOAD_DIR;
+  const originalUploadDir = process.env.MEMSUBS_UPLOAD_DIR;
   let tempUploadDir: string;
 
   beforeEach(async () => {
     vi.clearAllMocks();
     activePrismaMock = createStage4PrismaMock();
-    process.env.DATABASE_URL = "mysql://user:pass@127.0.0.1:3306/waikora_test";
-    tempUploadDir = await fs.mkdtemp(path.join(os.tmpdir(), "waikora-photos-"));
-    process.env.WAIKORA_UPLOAD_DIR = tempUploadDir;
+    process.env.DATABASE_URL = "mysql://user:pass@127.0.0.1:3306/memsubs_test";
+    tempUploadDir = await fs.mkdtemp(path.join(os.tmpdir(), "memsubs-photos-"));
+    process.env.MEMSUBS_UPLOAD_DIR = tempUploadDir;
   });
 
   afterEach(async () => {
     if (originalDbUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = originalDbUrl;
-    if (originalUploadDir === undefined) delete process.env.WAIKORA_UPLOAD_DIR;
-    else process.env.WAIKORA_UPLOAD_DIR = originalUploadDir;
+    if (originalUploadDir === undefined) delete process.env.MEMSUBS_UPLOAD_DIR;
+    else process.env.MEMSUBS_UPLOAD_DIR = originalUploadDir;
     await fs.rm(tempUploadDir, { recursive: true, force: true }).catch(() => undefined);
   });
 

@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
         "Paid Amount": m.paid_amount,
         Balance: m.balance_amount,
         Status: m.status,
-        Source: m.data_source === "import" ? "Imported Historical" : "WAIKORA",
+        Source: m.data_source === "import" ? "Imported Historical" : "MemSubs",
       }));
   } else if (["renewal_report", "upcoming_renewals", "expired_members", "grace_period_members"].includes(reportKey)) {
     const wanted = reportKey === "expired_members" ? "expired" : reportKey === "grace_period_members" ? "grace_period" : "expiring_soon";
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
         "Payment Method": p.payment_mode,
         Reference: p.transaction_ref || "",
         Status: p.status,
-        Origin: p.data_source === "import" ? "Imported Historical" : "WAIKORA Live",
+        Origin: p.data_source === "import" ? "Imported Historical" : "MemSubs Live",
       }));
     if (reportKey === "partial_advance_payments") rows = rows.filter((row) => Number(row.Amount) > 0);
   } else if (reportKey === "pending_balances") {

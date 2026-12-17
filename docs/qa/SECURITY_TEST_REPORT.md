@@ -1,4 +1,4 @@
-# WAIKORA — Security & Multi-Tenant Test Report
+# MemSubs — Security & Multi-Tenant Test Report
 
 **Date:** 2026-12-12
 
@@ -48,4 +48,4 @@ Verified across `tests/mysql-admin-stage3.test.ts`, `tests/mysql-business-stage4
 | Critical | 0 | None found |
 | High | 0 | None found |
 | Medium | 0 | None found |
-| Low / Operational | 1 | Ensure `WAIKORA_SESSION_SECRET` and `WAIKORA_RATE_LIMIT_SALT` are set to 64-hex random secrets and `WAIKORA_ENABLE_DEMO_AUTH=false` in production |
+| Low / Operational | 1 | Ensure `MEMSUBS_SESSION_SECRET` and `MEMSUBS_RATE_LIMIT_SALT` are set to 64-hex random secrets and `MEMSUBS_ENABLE_DEMO_AUTH=false` in production |

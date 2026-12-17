@@ -28,7 +28,7 @@ export function ChartCard({
   return (
     <section
       className={cn(
-        "flex flex-col rounded-2xl border border-[#EAE5EF] bg-white shadow-[var(--waikora-shadow-card)]",
+        "flex flex-col rounded-2xl border border-[#EAE5EF] bg-white shadow-[var(--memsubs-shadow-card)]",
         className
       )}
     >
@@ -39,7 +39,7 @@ export function ChartCard({
             <span className="truncate">{title}</span>
           </h2>
           {description && (
-            <p className="mt-0.5 text-xs leading-relaxed text-[var(--waikora-muted,#5F5768)]">
+            <p className="mt-0.5 text-xs leading-relaxed text-[var(--memsubs-muted,#5F5768)]">
               {description}
             </p>
           )}

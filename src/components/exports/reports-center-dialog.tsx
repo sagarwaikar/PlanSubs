@@ -41,7 +41,7 @@ const BUSINESS_REPORTS: ReportItem[] = [
   {
     key: "collection_report",
     title: "Collection Report",
-    description: "Collections by Cash/UPI/Bank/Razorpay, separating live WAIKORA receipts from imported historical entries.",
+    description: "Collections by Cash/UPI/Bank/Razorpay, separating live MemSubs receipts from imported historical entries.",
     usesDateRange: true,
   },
   {
@@ -152,7 +152,7 @@ export function ReportsCenterDialog({
       const blob = await res.blob();
       const fileName =
         res.headers.get("X-Export-File-Name") ||
-        `WAIKORA_${reportKey}_${new Date().toISOString().slice(0, 10)}.${format}`;
+        `MEMSUBS_${reportKey}_${new Date().toISOString().slice(0, 10)}.${format}`;
       triggerBlobDownload(blob, fileName);
       setNotice(`Downloaded ${fileName}.`);
     } catch {

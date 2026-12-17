@@ -19,13 +19,13 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between",
         className
       )}
     >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">{title}</h1>
+          <h1 className="text-xl font-bold tracking-[-0.025em] text-[#18121F] sm:text-2xl">{title}</h1>
           {badge}
         </div>
         {description && (
@@ -33,7 +33,7 @@ export function PageHeader({
         )}
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap shrink-0">{actions}</div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:justify-end">{actions}</div>
       )}
     </div>
   );

@@ -11,7 +11,7 @@ import {
 } from "@/lib/payment-options";
 
 const PLATFORM_SETTING_KEY = "business_payment_options";
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_FILE = path.join(LOCAL_DIR, "business-payment-options.json");
 
 type PaymentOptionsMap = Record<string, BusinessPaymentOptions>;

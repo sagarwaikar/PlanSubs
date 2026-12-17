@@ -24,10 +24,10 @@ describe("Stage 1 – Prisma & MySQL Setup Guards", () => {
     expect(db.getPrismaClient()).toBeNull();
     expect(() => db.requirePrismaClient()).toThrow("MySQL DATABASE_URL is not configured.");
 
-    process.env.DATABASE_URL = "postgres://user:pass@localhost:5432/waikora";
+    process.env.DATABASE_URL = "postgres://user:pass@localhost:5432/memsubs";
     expect(db.isMysqlConfigured()).toBe(false);
 
-    process.env.DATABASE_URL = "mysql://user:pass@127.0.0.1:3306/waikora";
+    process.env.DATABASE_URL = "mysql://user:pass@127.0.0.1:3306/memsubs";
     expect(db.isMysqlConfigured()).toBe(true);
     const client = db.getPrismaClient();
     expect(client).not.toBeNull();

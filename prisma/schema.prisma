@@ -1,4 +1,4 @@
-// WAIKORA Membership & Renewal Manager — MySQL Schema (Prisma v6)
+// MemSubs Membership & Renewal Manager — MySQL Schema (Prisma v6)
 // Mirrors all 26 audited PostgreSQL domain tables plus application-managed auth tables.
 
 generator client {

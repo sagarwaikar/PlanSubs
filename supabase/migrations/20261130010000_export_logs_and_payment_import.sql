@@ -1,10 +1,10 @@
 -- ==============================================================================
--- WAIKORA — UNIFIED EXPORT HISTORY & CONTROLLED HISTORICAL PAYMENT IMPORT
+-- MemSubs — UNIFIED EXPORT HISTORY & CONTROLLED HISTORICAL PAYMENT IMPORT
 -- ==============================================================================
 -- Non-destructive additive migration:
 -- 1. Creates public.export_logs for Business Admin & Super Admin export auditing.
 -- 2. Adds data_source & import_job_id provenance columns on member_payments so
---    imported historical payments are strictly isolated from live WAIKORA receipts.
+--    imported historical payments are strictly isolated from live MemSubs receipts.
 -- 3. Expands import_jobs.import_type to support 'member_payments'.
 
 -- 1. UNIFIED EXPORT LOGS (BUSINESS + PLATFORM)

@@ -169,7 +169,7 @@ export default function SuperAdminDashboardPage() {
         return;
       }
 
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setRecordPaymentOpen(false);
       toast({
         variant: "success",
@@ -492,7 +492,7 @@ export default function SuperAdminDashboardPage() {
                       </span>
                     </div>
                     <p className="text-[#716879] leading-relaxed">{log.description}</p>
-                    <div className="text-[10px] text-[var(--waikora-muted)]">By {log.user_name}</div>
+                    <div className="text-[10px] text-[var(--memsubs-muted)]">By {log.user_name}</div>
                   </div>
                 ))}
               </div>

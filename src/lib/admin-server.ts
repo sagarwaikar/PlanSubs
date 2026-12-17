@@ -134,22 +134,22 @@ interface LocalAdminStore {
   platformSettings: PlatformSettings;
 }
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_ADMIN_FILE = path.join(LOCAL_DIR, "admin-store.json");
 const LOCAL_ATTENDANCE_FILE = path.join(LOCAL_DIR, "attendance.json");
 
 const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
-  platform_name: "WAIKORA",
-  support_email: "support@waikora.com",
+  platform_name: "MemSubs",
+  support_email: "support@memsubs.plansubs.com",
   support_phone: "+91 98000 00000",
   default_currency: "INR",
   default_timezone: "Asia/Kolkata",
   default_trial_days: 14,
   renewal_reminder_days: 15,
   renewal_alert_template:
-    "Dear {business_name} Owner, your WAIKORA SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!",
+    "Dear {business_name} Owner, your MemSubs SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!",
   super_admin_name: "Platform Super Admin",
-  super_admin_email: "admin@waikora.com",
+  super_admin_email: "admin@memsubs.plansubs.com",
   enforce_strong_passwords: true,
   session_timeout_days: 30,
 };
@@ -225,7 +225,7 @@ function verifyLocalPasswordHash(password: string, storedHash: string): boolean 
   // Legacy local dev fallback hash migration (constant-time)
   const legacy = crypto
     .createHash("sha256")
-    .update(`waikora-local-pw:${password}`)
+    .update(`memsubs-local-pw:${password}`)
     .digest("hex");
   const a = Buffer.from(legacy, "utf8");
   const b = Buffer.from(storedHash, "utf8");
@@ -2594,7 +2594,7 @@ export async function updateAdminPlatformSettings(
     entity_type: "saas",
     entity_id: "platform-settings",
     action: "Platform Settings Updated",
-    description: "Updated WAIKORA platform configuration",
+    description: "Updated MemSubs platform configuration",
   });
   writeLocalAdminStore(store);
   return next;

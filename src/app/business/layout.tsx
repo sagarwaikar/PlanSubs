@@ -11,16 +11,18 @@ async function BusinessAccessGuard({ children }: { children: React.ReactNode }) 
   return (
     <BusinessScopeProvider businessId={context.businessId} business={context.business}>
       <BusinessThemeScope initialTheme={context.business.brand_theme}>
-        <Suspense fallback={<div className="hidden md:block w-[256px] bg-[#241238] shrink-0" />}>
-          <BusinessSidebar />
-        </Suspense>
-        <div className="min-w-0 flex-1 flex flex-col">
-          <Suspense fallback={<div className="h-16 border-b border-[#EAE5EF] bg-white" />}>
-            <PlatformHeader />
+        <div className="min-h-screen overflow-x-clip bg-[#FAFAFC] font-sans md:flex">
+          <Suspense fallback={<div className="hidden w-[var(--memsubs-sidebar-w)] shrink-0 bg-[#241238] md:block" />}>
+            <BusinessSidebar />
           </Suspense>
-          <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-            {children}
-          </main>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Suspense fallback={<div className="h-[var(--memsubs-header-h)] border-b border-[#EAE5EF] bg-white" />}>
+              <PlatformHeader />
+            </Suspense>
+            <main className="mx-auto min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8 max-w-[1440px] w-full">
+              {children}
+            </main>
+          </div>
         </div>
       </BusinessThemeScope>
     </BusinessScopeProvider>

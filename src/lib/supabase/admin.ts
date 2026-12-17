@@ -3,7 +3,7 @@ import "server-only";
 /**
  * Legacy Supabase admin client stub.
  *
- * WAIKORA has completed its migration from Supabase PostgreSQL/Auth to MySQL + Prisma ORM.
+ * MemSubs has completed its migration from Supabase PostgreSQL/Auth to MySQL + Prisma ORM.
  * `@supabase/supabase-js` has been removed from dependencies; this helper always returns `null`
  * so legacy fallback paths remain inactive and TypeScript stays strictly typed without any
  * Supabase SDK dependency.

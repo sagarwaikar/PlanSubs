@@ -118,7 +118,7 @@ export function QrAttendancePosterCard({
 
     const footer = doc.createElement("div");
     footer.className = "footer";
-    footer.textContent = "Powered by WAIKORA";
+    footer.textContent = "Powered by MemSubs";
 
     card.append(badge, heading, subtitle, img, steps, footer);
     doc.body.appendChild(card);
@@ -226,7 +226,7 @@ export function QrAttendancePosterCard({
                 variant="ghost"
                 onClick={() => setConfirmRegenOpen(true)}
                 disabled={regenerating}
-                className="text-xs gap-1.5 text-[var(--waikora-muted,#5F5768)] hover:text-[#18121F]"
+                className="text-xs gap-1.5 text-[var(--memsubs-muted,#5F5768)] hover:text-[#18121F]"
               >
                 <MoreHorizontal className="w-3.5 h-3.5" />{" "}
                 {regenerating ? "Regenerating…" : "QR security actions"}

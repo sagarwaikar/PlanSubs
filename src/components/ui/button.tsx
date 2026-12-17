@@ -11,11 +11,11 @@ const buttonVariants = cva(
           "bg-[var(--brand-primary,#581C87)] text-[var(--brand-primary-fg,#ffffff)] hover:bg-[var(--brand-primary-hover,#3B0764)] shadow-sm",
         destructive: "bg-rose-600 text-white hover:bg-rose-700 shadow-sm",
         outline:
-          "border border-[var(--waikora-border,#EAE5EF)] bg-white hover:bg-[var(--brand-soft,#FAF7FC)] text-[var(--foreground,#18121F)]",
+          "border border-[var(--memsubs-border,#EAE5EF)] bg-white hover:bg-[var(--brand-soft,#FAF7FC)] text-[var(--foreground,#18121F)]",
         secondary:
           "bg-[var(--brand-soft,#F3EFF7)] text-[var(--brand-primary,#581C87)] hover:bg-[var(--brand-soft-border,#EAE5EF)]",
         ghost:
-          "hover:bg-[var(--brand-soft,#F3EFF7)] text-[var(--waikora-muted,#5F5768)] hover:text-[var(--foreground,#18121F)] shadow-none active:scale-100",
+          "hover:bg-[var(--brand-soft,#F3EFF7)] text-[var(--memsubs-muted,#5F5768)] hover:text-[var(--foreground,#18121F)] shadow-none active:scale-100",
         link: "text-[var(--brand-primary,#581C87)] underline-offset-4 hover:underline shadow-none",
         whatsapp: "bg-[#25D366] text-white hover:bg-[#20ba5a] shadow-[#25D366]/20 font-semibold",
       },

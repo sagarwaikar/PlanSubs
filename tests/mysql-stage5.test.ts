@@ -82,7 +82,7 @@ function createStage5PrismaMock() {
   platformSettings.set("general_settings", {
     key: "general_settings",
     value: {
-      platform_name: "WAIKORA",
+      platform_name: "MemSubs",
       renewal_reminder_days: 15,
     },
   });

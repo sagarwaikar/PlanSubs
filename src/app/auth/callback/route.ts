@@ -3,7 +3,7 @@ import { validateSafeRedirectPath } from "@/lib/security";
 
 /**
  * Legacy OAuth/recovery callback redirect handler.
- * WAIKORA uses application-managed MySQL authentication and token-based password reset
+ * MemSubs uses application-managed MySQL authentication and token-based password reset
  * at `/reset-password?token=...`.
  */
 export async function GET(request: NextRequest) {

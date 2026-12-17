@@ -1,4 +1,4 @@
-# WAIKORA — Authentication & Authorization Audit (`AUTHENTICATION_AUDIT.md`)
+# MemSubs — Authentication & Authorization Audit (`AUTHENTICATION_AUDIT.md`)
 
 > **Phase:** Phase 1 Read-Only Authentication Audit  
 > **Scope:** `src/app/api/auth/*`, `src/proxy.ts`, `src/lib/supabase/*`, `src/lib/dev-auth.ts`, `src/lib/auth-username.ts`, `src/app/{login,forgot-password,reset-password,auth/callback,account-status}/*`, and `PlatformHeader`.
@@ -7,16 +7,16 @@
 
 ## 1. Current Authentication Architecture
 
-WAIKORA uses **two authentication mechanisms** depending on environment configuration:
+MemSubs uses **two authentication mechanisms** depending on environment configuration:
 
 ### A. Production Path — Supabase Auth + `public.profiles` + SSR Cookies
 1. **Sign-In (`POST /api/auth/login` in `src/app/api/auth/login/route.ts`):**
    - Validates same-origin (`verifySameOriginRequest`), rate-limits by IP (15/min) and identifier (20/5min) via `consume_auth_rate_limit` PostgreSQL RPC, and reads JSON up to 4,096 bytes.
-   - If the identifier has no `@` (username login — standard for WAIKORA), queries `public.profiles` via `admin.from("profiles").select(...).ilike("username", escapeIlikePattern(lower))` to resolve the internal auth email (`admin@auth.waikora.local` or `w<10-digit-mobile>@auth.waikora.local`).
+   - If the identifier has no `@` (username login — standard for MemSubs), queries `public.profiles` via `admin.from("profiles").select(...).ilike("username", escapeIlikePattern(lower))` to resolve the internal auth email (`admin@auth.memsubs.local` or `w<10-digit-mobile>@auth.memsubs.local`).
    - Calls `supabase.auth.signInWithPassword({ email, password })` via `createServerSupabaseClient()`, setting Supabase SSR session cookies (`sb-*-auth-token`).
    - Verifies the user has a valid `public.profiles` row with `role IN ('super_admin', 'business_admin')` and non-null `business_id` for `business_admin`.
    - Rejects `archived` businesses (`403` + `signOut()`).
-   - Writes `waikora-remember` (`"1"` or `"0"`, non-HttpOnly) and clears `waikora-auth-session` so Supabase SSR is authoritative.
+   - Writes `memsubs-remember` (`"1"` or `"0"`, non-HttpOnly) and clears `memsubs-auth-session` so Supabase SSR is authoritative.
 2. **Browser-Side Password Flows (Directly Coupled to `@supabase/ssr`):**
    - `src/app/forgot-password/page.tsx`: Calls `createClient().auth.resetPasswordForEmail(...)` from the browser.
    - `src/app/auth/callback/route.ts`: Handles Supabase PKCE `code` (`exchangeCodeForSession`) and OTP `token_hash` (`verifyOtp`), validating `next` with `validateSafeRedirectPath()`.
@@ -24,15 +24,15 @@ WAIKORA uses **two authentication mechanisms** depending on environment configur
    - `src/app/business/settings/page.tsx` & `src/app/super-admin/settings/page.tsx`: Enforce `>= 8` chars and call `createClient().auth.updateUser({ password })` directly from browser.
    - `src/components/layout/platform-header.tsx`: Calls `POST /api/auth/logout` AND browser `createClient()?.auth.signOut()`, then clears `localStorage` (`membership_renewal_saas_store_v1`).
 3. **Admin User Lifecycle (`src/lib/admin-server.ts`):**
-   - `createAdminBusiness()`: Generates `username = W<10-digit-mobile>` (`src/lib/auth-username.ts`), maps to `w<digits>@auth.waikora.local`, calls `admin.auth.admin.createUser({ email_confirm: true, password })`, and upserts `public.profiles` (rolling back `deleteUser` + business delete if profile link fails).
+   - `createAdminBusiness()`: Generates `username = W<10-digit-mobile>` (`src/lib/auth-username.ts`), maps to `w<digits>@auth.memsubs.local`, calls `admin.auth.admin.createUser({ email_confirm: true, password })`, and upserts `public.profiles` (rolling back `deleteUser` + business delete if profile link fails).
    - `resetAdminBusinessPassword()`: Calls `admin.auth.admin.updateUserById(profile.id, { password })`.
    - `getAdminBusinessDetails()`: Calls `admin.auth.admin.getUserById()` solely to display `last_sign_in_at`.
 
 ### B. Development / Local Fallback Path — Signed HMAC Cookies
-- Implemented in `src/lib/dev-auth.ts` (`AUTH_SESSION_COOKIE = "waikora-auth-session"`).
-- `isDevAuthEnabled()` returns `false` in production when Supabase is configured, and `false` by default in production unless `WAIKORA_ENABLE_DEMO_AUTH === "true"` without Supabase.
-- `serializeSession()` signs `SessionData` JSON with HMAC-SHA256 using `WAIKORA_SESSION_SECRET` (fails closed in production if `< 32` chars).
-- Local businesses created in `.waikora-local-data/admin-store.json` hash passwords using salted `scrypt` (`crypto.scryptSync` + `timingSafeEqual`).
+- Implemented in `src/lib/dev-auth.ts` (`AUTH_SESSION_COOKIE = "memsubs-auth-session"`).
+- `isDevAuthEnabled()` returns `false` in production when Supabase is configured, and `false` by default in production unless `MEMSUBS_ENABLE_DEMO_AUTH === "true"` without Supabase.
+- `serializeSession()` signs `SessionData` JSON with HMAC-SHA256 using `MEMSUBS_SESSION_SECRET` (fails closed in production if `< 32` chars).
+- Local businesses created in `.memsubs-local-data/admin-store.json` hash passwords using salted `scrypt` (`crypto.scryptSync` + `timingSafeEqual`).
 
 ---
 
@@ -67,4 +67,4 @@ Replacing Supabase Auth completely requires migrating all of the above cleanly:
 4. **Honoring `session_timeout_days`:**
    - Wire `platform_settings.general_settings.session_timeout_days` (`1..90`) directly into session expiration calculation rather than hardcoding 30d/400d.
 5. **Bootstrap Super Admin Seeding:**
-   - Replace manual Supabase Dashboard user creation + SQL `UPDATE profiles` with an idempotent CLI/seed command (`prisma/seed.ts` or setup script reading `WAIKORA_BOOTSTRAP_ADMIN_PASSWORD` or secure prompt) creating the initial `super_admin` user (`username: "admin"`) safely with hashed password.
+   - Replace manual Supabase Dashboard user creation + SQL `UPDATE profiles` with an idempotent CLI/seed command (`prisma/seed.ts` or setup script reading `MEMSUBS_BOOTSTRAP_ADMIN_PASSWORD` or secure prompt) creating the initial `super_admin` user (`username: "admin"`) safely with hashed password.

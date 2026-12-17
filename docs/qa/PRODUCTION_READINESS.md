@@ -1,4 +1,4 @@
-# WAIKORA — Production Readiness Assessment
+# MemSubs — Production Readiness Assessment
 
 **Date:** 2026-12-12  
 **Verdict:** **CONDITIONAL GO** — Ready for staging/production deployment after executing the live MySQL cutover and browser visual smoke checks on the target host.
@@ -37,7 +37,7 @@
 
 1. **Hosting Selection:** Deploy on a Node.js `20.9+` runtime (cPanel/Hostinger Node.js App with Passenger, or a 2 GB RAM Linux VPS with PM2 + Nginx HTTPS + MySQL `8.0+`). Do **not** deploy to PHP-only shared hosting without Node.js support.
 2. **Pre-Launch Staging Smoke Test (Required to clear the 2 blocked checks):**
-   - Set production env vars from `.env.example` (`DATABASE_URL`, `WAIKORA_SESSION_SECRET`, `WAIKORA_RATE_LIMIT_SALT`, `WAIKORA_UPLOAD_DIR`, `WAIKORA_ENABLE_DEMO_AUTH=false`).
+   - Set production env vars from `.env.example` (`DATABASE_URL`, `MEMSUBS_SESSION_SECRET`, `MEMSUBS_RATE_LIMIT_SALT`, `MEMSUBS_UPLOAD_DIR`, `MEMSUBS_ENABLE_DEMO_AUTH=false`).
    - Run `npx prisma migrate deploy` and `npx tsx prisma/seed.ts`.
    - Test real Super Admin & Business Admin login, member creation, renewal, partial payment, QR attendance GPS check-in on a real mobile browser over HTTPS, and mobile viewport layout (`390px`).
-3. **Server-Side Backups:** Configure daily `mysqldump --single-transaction --routines --triggers` + `tar` backup of `WAIKORA_UPLOAD_DIR` as documented in `docs/mysql-migration/HOSTING_AND_DEPLOYMENT.md`.
+3. **Server-Side Backups:** Configure daily `mysqldump --single-transaction --routines --triggers` + `tar` backup of `MEMSUBS_UPLOAD_DIR` as documented in `docs/mysql-migration/HOSTING_AND_DEPLOYMENT.md`.

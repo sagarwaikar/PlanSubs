@@ -539,7 +539,7 @@ describe("Stage 3 – Super Admin Portal & Platform Billing on MySQL", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     activePrismaMock = createStage3PrismaMock();
-    process.env.DATABASE_URL = "mysql://user:pass@127.0.0.1:3306/waikora_test";
+    process.env.DATABASE_URL = "mysql://user:pass@127.0.0.1:3306/memsubs_test";
   });
 
   afterEach(() => {

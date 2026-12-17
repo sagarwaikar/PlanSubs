@@ -9,7 +9,7 @@ interface LocalMembershipPauseEntry {
   membership_id: string;
 }
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_FILE = path.join(LOCAL_DIR, "membership-pauses.json");
 
 function isLocalPauseEntry(entry: unknown): entry is LocalMembershipPauseEntry {

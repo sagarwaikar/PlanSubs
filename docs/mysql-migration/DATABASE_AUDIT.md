@@ -1,4 +1,4 @@
-# WAIKORA — PostgreSQL Database & MySQL Schema Audit (`DATABASE_AUDIT.md`)
+# MemSubs — PostgreSQL Database & MySQL Schema Audit (`DATABASE_AUDIT.md`)
 
 > **Phase:** Phase 1 Read-Only Database Audit  
 > **Source Audited:** `supabase/config.toml` and all 22 SQL migration files in `supabase/migrations/` (`20261111000000` through `20261214000000`).
@@ -85,4 +85,4 @@
 | **Functional Indexes (`regexp_replace`, `lower()`)** | `lower(username)`, normalized phone digits on `members` & `leads` | Store normalized `phone_digits` (`VARCHAR(20)`) with standard composite index `(business_id, phone_digits)`; MySQL `utf8mb4_0900_ai_ci` / `utf8mb4_unicode_ci` handles case-insensitive `username`. |
 | **`pg_advisory_xact_lock` + `FOR UPDATE` Triggers/RPCs** | Member capacity trigger (`enforce_business_member_capacity_on_insert`), `start_membership_pause`, `resume_membership_pause`, `submit_public_enquiry`, rate limits | Interactive `prisma.$transaction(async (tx) => { ... })` using row-level `SELECT ... FOR UPDATE` on `businesses` / `memberships` / `leads`, removing trigger dependency and fixing current non-atomic multi-step HTTP writes! |
 | **`UUID` / `JSONB` / `TIMESTAMPTZ` / `NUMERIC`** | Used across all tables | Prisma maps `UUID -> @db.Char(36)` (app-generated `crypto.randomUUID()`), `JSONB -> Json` (native MySQL `JSON` — Note: older MariaDB `< 10.2.7` or strict JSON checks need `JSON`/`LONGTEXT` verification in Phase 5), `TIMESTAMPTZ -> DateTime @db.DateTime(3)`, `DATE -> @db.Date`, `NUMERIC(p,s) -> @db.Decimal(p,s)`. |
-| **`Supabase Storage` (`member-photos`)** | Private bucket (`1 MiB`, MIME restricted) + `createSignedUrl` | Authenticated filesystem storage (`WAIKORA_UPLOAD_DIR` outside `public/`) + `GET /api/business/members/[id]/photo` streaming after `business_id` session validation (or S3-compatible optional driver). |
+| **`Supabase Storage` (`member-photos`)** | Private bucket (`1 MiB`, MIME restricted) + `createSignedUrl` | Authenticated filesystem storage (`MEMSUBS_UPLOAD_DIR` outside `public/`) + `GET /api/business/members/[id]/photo` streaming after `business_id` session validation (or S3-compatible optional driver). |

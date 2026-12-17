@@ -52,14 +52,14 @@ export async function POST(request: NextRequest) {
     return noStoreJson({
       ok: true,
       message:
-        "If a matching account exists, recovery instructions have been recorded. Contact your WAIKORA platform administrator if outbound email delivery is not enabled.",
+        "If a matching account exists, recovery instructions have been recorded. Contact your MemSubs platform administrator if outbound email delivery is not enabled.",
     });
   }
 
   return noStoreJson(
     {
       error:
-        "Password reset email delivery is not configured in this environment. Please contact your WAIKORA platform administrator for assistance.",
+        "Password reset email delivery is not configured in this environment. Please contact your MemSubs platform administrator for assistance.",
     },
     { status: 503 }
   );

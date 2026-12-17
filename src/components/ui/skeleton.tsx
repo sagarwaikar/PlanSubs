@@ -22,14 +22,14 @@ export function TableSkeleton({
     <div
       role="status"
       aria-label="Loading records"
-      className="rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-white overflow-hidden"
+      className="rounded-xl border border-[var(--memsubs-border,#EAE5EF)] bg-white overflow-hidden"
     >
-      <div className="border-b border-[var(--waikora-border,#EAE5EF)] bg-[#FAFAFC] px-4 py-3 flex gap-4">
+      <div className="border-b border-[var(--memsubs-border,#EAE5EF)] bg-[#FAFAFC] px-4 py-3 flex gap-4">
         {Array.from({ length: columns }).map((_, idx) => (
           <Skeleton key={idx} className="h-3.5 flex-1 max-w-[140px]" />
         ))}
       </div>
-      <div className="divide-y divide-[var(--waikora-border,#EAE5EF)]">
+      <div className="divide-y divide-[var(--memsubs-border,#EAE5EF)]">
         {Array.from({ length: rows }).map((_, rowIdx) => (
           <div key={rowIdx} className="flex items-center gap-4 px-4 py-3.5">
             <Skeleton className="h-9 w-9 rounded-full shrink-0" />
@@ -53,7 +53,7 @@ export function CardSkeleton({ className }: { className?: string }) {
     <div
       aria-hidden="true"
       className={cn(
-        "rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-white p-5 space-y-3",
+        "rounded-xl border border-[var(--memsubs-border,#EAE5EF)] bg-white p-5 space-y-3",
         className
       )}
     >

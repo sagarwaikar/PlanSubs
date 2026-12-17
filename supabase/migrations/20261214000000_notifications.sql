@@ -1,4 +1,4 @@
--- Persistent multi-tenant notification system for WAIKORA
+-- Persistent multi-tenant notification system for MemSubs
 -- Strictly isolates Super Admin and per-business Business Admin notifications.
 
 CREATE TABLE IF NOT EXISTS public.notifications (

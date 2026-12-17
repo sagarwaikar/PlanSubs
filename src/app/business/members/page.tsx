@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDataStore } from "@/lib/use-store";
 import { useAttendance } from "@/lib/use-attendance";
-import { formatCurrency, formatDate, buildWhatsAppLink, generateUPILink } from "@/lib/utils";
+import { formatCurrency, formatDate, buildWhatsAppLink } from "@/lib/utils";
 import {
   DEFAULT_BUSINESS_TIMEZONE,
   getBusinessLocalDateString,
@@ -22,8 +22,6 @@ import {
   CheckCircle2,
   UserCheck,
   RotateCcw,
-  MoreHorizontal,
-  QrCode,
   Loader2,
   Pencil,
 } from "lucide-react";
@@ -32,8 +30,7 @@ import { Input } from "@/components/ui/input";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
-import { getEnabledMemberPaymentModes, isDirectUpiEnabled } from "@/lib/payment-options";
-import { QRCodeCanvas } from "@/components/ui/qr-code";
+import { getEnabledMemberPaymentModes } from "@/lib/payment-options";
 import {
   Table,
   TableHeader,
@@ -76,7 +73,6 @@ export default function MembersPage() {
   const toast = useToast();
   const [renewSubmitting, setRenewSubmitting] = useState(false);
   const [renewFormError, setRenewFormError] = useState("");
-  const [upiQrMember, setUpiQrMember] = useState<Member | null>(null);
   const {
     currentBusiness,
     businessMembers,
@@ -143,7 +139,13 @@ export default function MembersPage() {
   const [expiryTo, setExpiryTo] = useState("");
   const [sortBy, setSortBy] = useState<MemberDirectorySort>(DEFAULT_MEMBER_DIRECTORY_SORT);
   const [page, setPage] = useState(1);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [dateFilterError, setDateFilterError] = useState("");
+  const [dateDraft, setDateDraft] = useState({
+    joinedFrom: "",
+    joinedTo: "",
+    expiryFrom: "",
+    expiryTo: "",
+  });
 
   // Modals state
   const [renewModalMember, setRenewModalMember] = useState<typeof businessMembers[0] | null>(null);
@@ -239,6 +241,7 @@ export default function MembersPage() {
       : []),
     { value: "expired", label: "Expired", count: countExpired },
     { value: "inactive", label: "Inactive", count: countInactive },
+    { value: "archived", label: "Archived", count: countArchived },
   ];
 
   // Actions
@@ -376,6 +379,34 @@ export default function MembersPage() {
     }
   };
 
+  const applyDateFilters = () => {
+    if (dateDraft.joinedFrom && dateDraft.joinedTo && dateDraft.joinedFrom > dateDraft.joinedTo) {
+      setDateFilterError("Joining date From cannot be later than To.");
+      return;
+    }
+    if (dateDraft.expiryFrom && dateDraft.expiryTo && dateDraft.expiryFrom > dateDraft.expiryTo) {
+      setDateFilterError("Expiry date From cannot be later than To.");
+      return;
+    }
+
+    setDateFilterError("");
+    setJoinedFrom(dateDraft.joinedFrom);
+    setJoinedTo(dateDraft.joinedTo);
+    setExpiryFrom(dateDraft.expiryFrom);
+    setExpiryTo(dateDraft.expiryTo);
+    setPage(1);
+  };
+
+  const clearDateFilters = () => {
+    setDateDraft({ joinedFrom: "", joinedTo: "", expiryFrom: "", expiryTo: "" });
+    setJoinedFrom("");
+    setJoinedTo("");
+    setExpiryFrom("");
+    setExpiryTo("");
+    setDateFilterError("");
+    setPage(1);
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Title & Top Actions */}
@@ -401,42 +432,6 @@ export default function MembersPage() {
             <Download className="w-3.5 h-3.5" /> Export
             {selectedMemberIds.length > 0 ? ` (${selectedMemberIds.length})` : ""}
           </Button>
-
-          <div className="relative">
-            <Button
-              size="sm"
-              variant="outline"
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
-              className="text-xs gap-1.5"
-            >
-              <MoreHorizontal className="w-3.5 h-3.5" /> More
-            </Button>
-            {moreOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 z-20 mt-2 min-w-48 rounded-xl border border-[#EAE5EF] bg-white p-1.5 shadow-lg"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#342A3E] hover:bg-[#F3EFF7]"
-                  onClick={() => {
-                    setActiveTab("archived");
-                    setPage(1);
-                    setMoreOpen(false);
-                  }}
-                >
-                  <span>Archived Members</span>
-                  <span className="ml-3 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
-                    {countArchived}
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
 
           <Button
             size="sm"
@@ -503,7 +498,7 @@ export default function MembersPage() {
         ].map((item) => (
           <div
             key={item.label}
-            className="rounded-2xl border border-[#EAE5EF] bg-white p-4 shadow-[var(--waikora-shadow-card)] transition-colors hover:border-[#D8C9E8]"
+            className="rounded-2xl border border-[#EAE5EF] bg-white p-4 shadow-[var(--memsubs-shadow-card)] transition-colors hover:border-[#D8C9E8]"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
@@ -578,11 +573,17 @@ export default function MembersPage() {
                 ? selected
                   ? "border-[#581C87] bg-[#F3EFF7] text-[#581C87]"
                   : "border-[#EAE5EF] bg-white text-[#716879]"
-                : getMemberStatusBadgeClassName(filter.value);
+                : filter.value === "archived"
+                  ? selected
+                    ? "border-slate-300 bg-slate-100 text-slate-800"
+                    : "border-slate-200 bg-white text-slate-600"
+                  : getMemberStatusBadgeClassName(filter.value);
             const countClass =
               filter.value === "all"
                 ? "border-[#EAE5EF] bg-[#F3EFF7] text-[#581C87]"
-                : getMemberStatusBadgeClassName(filter.value);
+                : filter.value === "archived"
+                  ? "border-slate-200 bg-slate-100 text-slate-700"
+                  : getMemberStatusBadgeClassName(filter.value);
 
             return (
               <button
@@ -607,6 +608,20 @@ export default function MembersPage() {
             );
           })}
         </div>
+
+        {activeTab === "archived" && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Archived Members</h2>
+              <p className="text-xs text-slate-600">
+                Historical records and outstanding balances are preserved. Restore members from their row when needed.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+              {countArchived} total
+            </span>
+          </div>
+        )}
 
         {/* Search & Filter Controls */}
         <div className="space-y-2 rounded-xl border border-[#EAE5EF] bg-white p-3">
@@ -665,10 +680,7 @@ export default function MembersPage() {
                 setSearchQuery("");
                 setSelectedPlanFilter("all");
                 setActiveTab("all");
-                setJoinedFrom("");
-                setJoinedTo("");
-                setExpiryFrom("");
-                setExpiryTo("");
+                clearDateFilters();
                 setSortBy(DEFAULT_MEMBER_DIRECTORY_SORT);
                 setPage(1);
               }}
@@ -678,59 +690,77 @@ export default function MembersPage() {
             </Button>
           </div>
 
-          <details className="rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-3 py-2">
-            <summary className="cursor-pointer text-sm font-medium text-[#581C87]">
-              Date filters
+          <details className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3">
+            <summary className="cursor-pointer list-none text-sm font-semibold text-[#581C87]">
+              <span className="flex items-center justify-between gap-3">
+                <span>Date filters</span>
+                <span className="text-xs font-normal text-[#716879]">
+                  {joinedFrom || joinedTo || expiryFrom || expiryTo ? "Applied" : "Optional"}
+                </span>
+              </span>
             </summary>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-1 text-xs font-medium text-[#716879]">
-                Joined from
+                Joining date from
                 <Input
                   type="date"
-                  value={joinedFrom}
+                  value={dateDraft.joinedFrom}
                   onChange={(event) => {
-                    setJoinedFrom(event.target.value);
-                    setPage(1);
+                    setDateDraft((prev) => ({ ...prev, joinedFrom: event.target.value }));
+                    setDateFilterError("");
                   }}
                   className="h-10 text-sm"
                 />
               </label>
               <label className="space-y-1 text-xs font-medium text-[#716879]">
-                Joined to
+                Joining date to
                 <Input
                   type="date"
-                  value={joinedTo}
+                  value={dateDraft.joinedTo}
                   onChange={(event) => {
-                    setJoinedTo(event.target.value);
-                    setPage(1);
+                    setDateDraft((prev) => ({ ...prev, joinedTo: event.target.value }));
+                    setDateFilterError("");
                   }}
                   className="h-10 text-sm"
                 />
               </label>
               <label className="space-y-1 text-xs font-medium text-[#716879]">
-                Expiry from
+                Expiry date from
                 <Input
                   type="date"
-                  value={expiryFrom}
+                  value={dateDraft.expiryFrom}
                   onChange={(event) => {
-                    setExpiryFrom(event.target.value);
-                    setPage(1);
+                    setDateDraft((prev) => ({ ...prev, expiryFrom: event.target.value }));
+                    setDateFilterError("");
                   }}
                   className="h-10 text-sm"
                 />
               </label>
               <label className="space-y-1 text-xs font-medium text-[#716879]">
-                Expiry to
+                Expiry date to
                 <Input
                   type="date"
-                  value={expiryTo}
+                  value={dateDraft.expiryTo}
                   onChange={(event) => {
-                    setExpiryTo(event.target.value);
-                    setPage(1);
+                    setDateDraft((prev) => ({ ...prev, expiryTo: event.target.value }));
+                    setDateFilterError("");
                   }}
                   className="h-10 text-sm"
                 />
               </label>
+            </div>
+            {dateFilterError && (
+              <p className="mt-3 text-xs font-medium text-rose-700" role="alert">
+                {dateFilterError}
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#EAE5EF] pt-3">
+              <Button type="button" size="sm" variant="ghost" onClick={clearDateFilters} className="text-xs">
+                Clear date filters
+              </Button>
+              <Button type="button" size="sm" onClick={applyDateFilters} className="text-xs">
+                Apply filters
+              </Button>
             </div>
           </details>
         </div>
@@ -933,26 +963,12 @@ export default function MembersPage() {
                           <MessageSquare className="w-4 h-4" />
                         </Button>
 
-                        {/* Pay via UPI QR (only when Direct UPI is enabled by Super Admin) */}
-                        {isDirectUpiEnabled(currentBusiness?.payment_options) && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setUpiQrMember(member)}
-                            className="h-8 w-8 p-0 text-[var(--waikora-muted,#5F5768)] hover:bg-[var(--brand-soft,#F3EFF7)] hover:text-[var(--brand-primary,#581C87)]"
-                            title="Pay via UPI QR"
-                            aria-label={`Show UPI QR for ${member.full_name}`}
-                          >
-                            <QrCode className="w-4 h-4" />
-                          </Button>
-                        )}
-
                         {/* Direct Phone Call */}
                         <a href={`tel:${member.phone}`} aria-label={`Call ${member.full_name}`}>
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-8 w-8 p-0 text-[var(--waikora-muted,#5F5768)] hover:bg-[var(--brand-soft,#F3EFF7)] hover:text-[var(--brand-primary,#581C87)]"
+                            className="h-8 w-8 p-0 text-[var(--memsubs-muted,#5F5768)] hover:bg-[var(--brand-soft,#F3EFF7)] hover:text-[var(--brand-primary,#581C87)]"
                             title="Call Phone"
                           >
                             <Phone className="w-4 h-4" />
@@ -990,7 +1006,7 @@ export default function MembersPage() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-8 w-8 p-0 text-[var(--waikora-muted,#5F5768)] hover:text-[var(--brand-primary,#581C87)]"
+                            className="h-8 w-8 p-0 text-[var(--memsubs-muted,#5F5768)] hover:text-[var(--brand-primary,#581C87)]"
                             title="View / Edit Member"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -1172,6 +1188,12 @@ export default function MembersPage() {
                         >
                           <RefreshCw className="h-4 w-4" /> Renew
                         </Button>
+                        <Link
+                          href={`/business/members/${member.id}`}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#EAE5EF] px-3 text-sm font-medium text-[#581C87] hover:bg-[#F3EFF7]"
+                        >
+                          <Pencil className="h-4 w-4" /> Edit
+                        </Link>
                       </>
                     )}
                   </div>
@@ -1354,81 +1376,6 @@ export default function MembersPage() {
             </DialogFooter>
           </form>
         )}
-      </Dialog>
-
-      {/* ============================================================== */}
-      {/* MODAL: PAY VIA UPI QR */}
-      {/* ============================================================== */}
-      <Dialog
-        open={!!upiQrMember}
-        onOpenChange={(open) => !open && setUpiQrMember(null)}
-        className="max-w-md"
-      >
-        <DialogHeader>
-          <DialogTitle>Pay via UPI QR — {upiQrMember?.full_name}</DialogTitle>
-          <DialogDescription>
-            Scan with any UPI app to pay the pending balance or plan fee. Record payment separately after confirming receipt.
-          </DialogDescription>
-        </DialogHeader>
-        {upiQrMember && (() => {
-          const amount =
-            (upiQrMember.current_membership?.balance_amount || 0) > 0
-              ? upiQrMember.current_membership!.balance_amount
-              : upiQrMember.current_membership?.plan_fee || 0;
-          const upiLink = currentBusiness?.upi_id
-            ? generateUPILink({
-                vpa: currentBusiness.upi_id,
-                name: currentBusiness.upi_name || currentBusiness.name,
-                amount,
-                note: `${upiQrMember.full_name} - ${upiQrMember.current_membership?.plan_name || "Membership"}`,
-              })
-            : "";
-          return (
-            <div className="space-y-4 text-center">
-              {!upiLink ? (
-                <EmptyState
-                  icon={<QrCode className="h-5 w-5" />}
-                  title="UPI ID not configured"
-                  description="Add your Business UPI ID in Settings to generate instant member payment QR codes."
-                  actionLabel="Open Settings"
-                  onAction={() => {
-                    setUpiQrMember(null);
-                    router.push("/business/settings?tab=profile");
-                  }}
-                />
-              ) : (
-                <>
-                  <div className="mx-auto inline-flex flex-col items-center gap-2 rounded-2xl border border-[var(--brand-soft-border,#E5DAF1)] bg-[var(--brand-soft,#F3EFF7)] p-4">
-                    <div className="rounded-xl bg-white p-3 border border-[var(--waikora-border,#EAE5EF)]">
-                      <QRCodeCanvas text={upiLink} size={184} />
-                    </div>
-                    <div className="text-xs font-semibold text-[var(--brand-primary,#581C87)]">
-                      {currentBusiness?.upi_id}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-[var(--waikora-border,#EAE5EF)] bg-[#FAFAFC] px-4 py-3 text-xs space-y-1">
-                    <div className="text-[var(--waikora-muted,#5F5768)]">Amount to Pay</div>
-                    <div className="text-lg font-bold text-[#18121F]">{formatCurrency(amount)}</div>
-                  </div>
-                  <DialogFooter className="sm:justify-between">
-                    <Button
-                      type="button"
-                      variant="whatsapp"
-                      size="sm"
-                      onClick={() => handleSendWhatsApp(upiQrMember)}
-                      className="gap-1.5"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5" /> Send Reminder
-                    </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setUpiQrMember(null)}>
-                      Close
-                    </Button>
-                  </DialogFooter>
-                </>
-              )}
-            </div>
-          );
-        })()}
       </Dialog>
 
       {/* ============================================================== */}

@@ -1716,7 +1716,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 Attendance Feature Not Enabled
               </h3>
               <p className="text-xs text-[#716879] max-w-md mx-auto">
-                Manual attendance is managed at the platform level. Please contact WAIKORA support to enable attendance for your business.
+                Manual attendance is managed at the platform level. Please contact MemSubs support to enable attendance for your business.
               </p>
             </Card>
           ) : (
@@ -2838,7 +2838,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
         <DialogHeader>
           <DialogTitle>Payment Receipt</DialogTitle>
           <DialogDescription>
-            {currentBusiness?.name || "WAIKORA"} • Ref: {viewReceiptPayment?.transaction_ref || "—"}
+            {currentBusiness?.name || "MemSubs"} • Ref: {viewReceiptPayment?.transaction_ref || "—"}
           </DialogDescription>
         </DialogHeader>
 

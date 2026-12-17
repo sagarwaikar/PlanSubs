@@ -61,7 +61,7 @@ import type {
   MembershipPlan,
 } from "@/types";
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_IMPORTS_FILE = path.join(LOCAL_DIR, "imports.json");
 
 interface LocalImportStore {
@@ -2018,7 +2018,7 @@ export async function generateImportTemplateBuffer(params: {
     const csv = Papa.unparse(csvRows, { columns: headers });
     return {
       buffer: Buffer.from(`\uFEFF${csv}`, "utf-8"),
-      fileName: `WAIKORA_${fileLabel}_Template.csv`,
+      fileName: `MEMSUBS_${fileLabel}_Template.csv`,
       contentType: "text/csv; charset=utf-8",
     };
   }
@@ -2046,7 +2046,7 @@ export async function generateImportTemplateBuffer(params: {
   const arrayBuffer = await workbook.xlsx.writeBuffer();
   return {
     buffer: Buffer.from(arrayBuffer),
-    fileName: `WAIKORA_${fileLabel}_Template.xlsx`,
+    fileName: `MEMSUBS_${fileLabel}_Template.xlsx`,
     contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   };
 }

@@ -210,7 +210,7 @@ export default function SuperAdminRenewalsPage() {
         setModalError(body?.error || "Could not process renewal.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setModalOpen(false);
       const summaryText =
         modalMode === "plan_change"
@@ -235,7 +235,7 @@ export default function SuperAdminRenewalsPage() {
     const phone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
     const template =
       settings?.renewal_alert_template ||
-      "Dear {business_name} Owner, your WAIKORA SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!";
+      "Dear {business_name} Owner, your MemSubs SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!";
     const message = template
       .replaceAll("{business_name}", biz.name)
       .replaceAll("{plan_name}", biz.subscription_plan)

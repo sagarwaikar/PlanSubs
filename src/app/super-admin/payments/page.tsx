@@ -211,7 +211,7 @@ export default function SuperAdminPaymentsPage() {
         setFormError(data?.error || "Could not record payment.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setRecordOpen(false);
       toast({
         variant: "success",
@@ -236,7 +236,7 @@ export default function SuperAdminPaymentsPage() {
         body: JSON.stringify({ paymentId, status }),
       });
       if (res.ok) {
-        window.dispatchEvent(new Event("waikora:admin-updated"));
+        window.dispatchEvent(new Event("memsubs:admin-updated"));
         toast({
           variant: "success",
           title: status === "completed" ? "Payment marked paid" : "Payment marked failed",
@@ -285,7 +285,7 @@ export default function SuperAdminPaymentsPage() {
       <div className="rounded-xl border border-[#E5DAF1] bg-[#FCFAFD] px-4 py-2.5 flex items-center gap-2 text-xs text-[#581C87]">
         <ShieldCheck className="w-4 h-4 shrink-0" />
         <span>
-          <strong>SaaS Billing Ledger:</strong> Records here reflect WAIKORA platform subscription fees only and remain strictly isolated from tenant member payments.
+          <strong>SaaS Billing Ledger:</strong> Records here reflect MemSubs platform subscription fees only and remain strictly isolated from tenant member payments.
         </span>
       </div>
 
@@ -798,7 +798,7 @@ export default function SuperAdminPaymentsPage() {
         {receiptPayment && (
           <div className="space-y-4">
             <DialogHeader>
-              <DialogTitle className="text-[#18121F]">WAIKORA SaaS Receipt</DialogTitle>
+              <DialogTitle className="text-[#18121F]">MemSubs SaaS Receipt</DialogTitle>
               <DialogDescription className="text-[#716879]">
                 {receiptPayment.invoice_number} • {formatDate(receiptPayment.paid_at)}
               </DialogDescription>

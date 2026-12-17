@@ -17,16 +17,16 @@ async function main() {
     create: {
       key: "general_settings",
       value: {
-        platform_name: "WAIKORA",
-        support_email: "support@waikora.com",
+        platform_name: "MemSubs",
+        support_email: "support@memsubs.plansubs.com",
         default_currency: "INR",
         default_timezone: "Asia/Kolkata",
         default_trial_days: 14,
         renewal_reminder_days: 15,
         renewal_alert_template:
-          "Dear {business_name} Owner, your WAIKORA SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!",
+          "Dear {business_name} Owner, your MemSubs SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!",
         super_admin_name: "Platform Super Admin",
-        super_admin_email: "admin@waikora.com",
+        super_admin_email: "admin@memsubs.plansubs.com",
         enforce_strong_passwords: true,
         session_timeout_days: 30,
       },
@@ -97,14 +97,14 @@ async function main() {
   }
 
   // 3. Optionally bootstrap initial Super Admin ONLY when explicitly configured via env
-  const bootstrapPass = process.env.WAIKORA_BOOTSTRAP_ADMIN_PASSWORD?.trim();
-  const bootstrapUser = (process.env.WAIKORA_BOOTSTRAP_ADMIN_USERNAME || "admin")
+  const bootstrapPass = process.env.MEMSUBS_BOOTSTRAP_ADMIN_PASSWORD?.trim();
+  const bootstrapUser = (process.env.MEMSUBS_BOOTSTRAP_ADMIN_USERNAME || "admin")
     .trim()
     .toLowerCase();
 
   if (bootstrapPass) {
     if (bootstrapPass.length < 10) {
-      throw new Error("WAIKORA_BOOTSTRAP_ADMIN_PASSWORD must be at least 10 characters.");
+      throw new Error("MEMSUBS_BOOTSTRAP_ADMIN_PASSWORD must be at least 10 characters.");
     }
     const existingSuperAdmin = await prisma.user.findFirst({
       where: { role: "super_admin" },
@@ -115,7 +115,7 @@ async function main() {
         data: {
           id: crypto.randomUUID(),
           username: bootstrapUser,
-          email: `${bootstrapUser}@auth.waikora.local`,
+          email: `${bootstrapUser}@auth.memsubs.local`,
           passwordHash: hashPasswordScrypt(bootstrapPass),
           fullName: "Platform Super Admin",
           role: "super_admin",

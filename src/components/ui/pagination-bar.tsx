@@ -27,7 +27,7 @@ export function PaginationBar({
   const end = Math.min(totalItems, safePage * pageSize);
 
   return (
-    <div className="flex flex-col gap-2.5 border-t border-[var(--waikora-border,#EAE5EF)] bg-[#FAFAFC] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-2.5 border-t border-[var(--memsubs-border,#EAE5EF)] bg-[#FAFAFC] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-xs text-[#5F5768]">
         Showing <span className="font-semibold text-[#18121F]">{start}–{end}</span> of{" "}
         <span className="font-semibold text-[#18121F]">{totalItems}</span> {itemLabel}

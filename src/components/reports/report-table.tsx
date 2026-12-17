@@ -167,7 +167,7 @@ export function ReportTable({
         <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-xl bg-[#F8F4FB] px-4 py-3 text-sm text-[#342A3E]">
           <span><strong>{result.summary.count.toLocaleString()}</strong> matching transactions</span>
           <span>Total amount: <strong>₹{result.summary.amount.toLocaleString("en-IN")}</strong></span>
-          <span>WAIKORA live: <strong>₹{result.summary.liveAmount.toLocaleString("en-IN")}</strong></span>
+          <span>MemSubs live: <strong>₹{result.summary.liveAmount.toLocaleString("en-IN")}</strong></span>
           <span>Imported history: <strong>₹{result.summary.importedAmount.toLocaleString("en-IN")}</strong></span>
         </div>
       )}

@@ -31,17 +31,17 @@ import type {
 } from "@/types";
 
 const MYSQL_DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
-  platform_name: "WAIKORA",
-  support_email: "support@waikora.com",
+  platform_name: "MemSubs",
+  support_email: "support@memsubs.plansubs.com",
   support_phone: "+91 98000 00000",
   default_currency: "INR",
   default_timezone: "Asia/Kolkata",
   default_trial_days: 14,
   renewal_reminder_days: 15,
   renewal_alert_template:
-    "Dear {business_name} Owner, your WAIKORA SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!",
+    "Dear {business_name} Owner, your MemSubs SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!",
   super_admin_name: "Platform Super Admin",
-  super_admin_email: "admin@waikora.com",
+  super_admin_email: "admin@memsubs.plansubs.com",
   enforce_strong_passwords: true,
   session_timeout_days: 30,
 };
@@ -1594,7 +1594,7 @@ export async function mysqlUpdateAdminPlatformSettings(
         entityType: "saas",
         entityId: "platform-settings",
         action: "Platform Settings Updated",
-        description: "Updated WAIKORA platform configuration",
+        description: "Updated MemSubs platform configuration",
       },
     }),
   ]);

@@ -24,7 +24,7 @@ import type {
   SuperAdminNotificationType,
 } from "@/types";
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_NOTIFICATIONS_FILE = path.join(LOCAL_DIR, "notifications.json");
 const LOCAL_IMPORTS_FILE = path.join(LOCAL_DIR, "imports.json");
 const LOCAL_ADMIN_FILE = path.join(LOCAL_DIR, "admin-store.json");

@@ -1,12 +1,12 @@
 -- ==============================================================================
--- WAIKORA — MEMBER & LEAD EXCEL/CSV IMPORT HISTORY & PROVENANCE
+-- MemSubs — MEMBER & LEAD EXCEL/CSV IMPORT HISTORY & PROVENANCE
 -- ==============================================================================
 -- Non-destructive additive migration:
 -- 1. Adds 'excel_import' as an allowed lead source (preserving all existing sources).
 -- 2. Creates tenant-isolated public.import_jobs table with RLS & idempotency key.
 -- 3. Adds nullable provenance columns on members, memberships, and leads so
 --    imported historical membership/payment snapshots are always distinguishable
---    from live WAIKORA-collected payments.
+--    from live MemSubs-collected payments.
 -- 4. Adds normalized-phone indexes for fast per-business duplicate detection.
 
 -- 1. ALLOW 'excel_import' ON LEADS.SOURCE

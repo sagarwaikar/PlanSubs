@@ -1279,7 +1279,7 @@ export default function BusinessSettingsPage() {
                   {currentBusiness?.attendance_enabled === false
                     ? "Attendance is disabled"
                     : "QR Check-In is turned off"}{" "}
-                  by your Super Admin. Contact WAIKORA support to adjust Attendance permissions.
+                  by your Super Admin. Contact MemSubs support to adjust Attendance permissions.
                 </div>
               )}
             </CardContent>

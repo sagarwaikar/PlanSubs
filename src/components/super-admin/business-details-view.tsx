@@ -59,6 +59,7 @@ import type {
   SaaSSubscription,
 } from "@/types";
 import { normalizeBusinessPaymentOptions, type BusinessPaymentOptions } from "@/lib/payment-options";
+import { BusinessMemberErasurePanel } from "@/components/super-admin/business-member-erasure-panel";
 
 interface AdminBusinessRecord {
   id: string;
@@ -322,7 +323,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not save business information.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       await loadDetails();
       showNotice("success", "Business and owner information updated.");
     } catch {
@@ -347,7 +348,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not update account status.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       await loadDetails();
       showNotice(
         "success",
@@ -375,7 +376,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not update feature access.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       await loadDetails();
       showNotice("success", successText);
     } catch {
@@ -451,7 +452,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not process renewal.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setRenewOpen(false);
       await loadDetails();
       showNotice(
@@ -489,7 +490,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not record payment.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setPaymentOpen(false);
       setPaymentForm((prev) => ({ ...prev, referenceNo: "", notes: "" }));
       await loadDetails();
@@ -540,7 +541,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
     .reduce((sum, p) => sum + p.amount, 0);
 
   const appOrigin =
-    typeof window !== "undefined" ? window.location.origin : "https://waikora.com";
+    typeof window !== "undefined" ? window.location.origin : "https://memsubs.plansubs.com";
   const qrCheckInUrl = business.attendance_qr_token
     ? `${appOrigin}/a/${business.attendance_qr_token}`
     : "";
@@ -949,6 +950,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               </CardContent>
             </Card>
           </div>
+
+          <BusinessMemberErasurePanel
+            businessId={business.id}
+            businessCode={business.business_code}
+            businessName={business.name}
+            onPurged={loadDetails}
+          />
         </TabsContent>
 
         {/* TAB 2: BUSINESS & OWNER INFO */}
@@ -1461,6 +1469,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               )}
             </CardContent>
           </Card>
+
         </TabsContent>
 
         {/* TAB 6: FEATURE ACCESS */}
@@ -2173,7 +2182,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         {receiptPayment && (
           <div className="space-y-4">
             <DialogHeader>
-              <DialogTitle className="text-[#18121F]">WAIKORA SaaS Invoice Receipt</DialogTitle>
+              <DialogTitle className="text-[#18121F]">MemSubs SaaS Invoice Receipt</DialogTitle>
               <DialogDescription className="text-[#716879]">
                 {receiptPayment.invoice_number} • {formatDate(receiptPayment.paid_at)}
               </DialogDescription>

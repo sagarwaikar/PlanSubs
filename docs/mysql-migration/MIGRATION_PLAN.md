@@ -1,4 +1,4 @@
-# WAIKORA — MySQL Architecture & Migration Plan (`MIGRATION_PLAN.md`)
+# MemSubs — MySQL Architecture & Migration Plan (`MIGRATION_PLAN.md`)
 
 > **Phase:** Phase 2 Target Architecture & Staged Implementation Plan (Ready for Phase 5 Hosting Check & Approval before coding begins.)  
 > **Non-Negotiable Safety Rule:** Existing Supabase code, env settings, and SQL migrations remain untouched until MySQL + Prisma implementation is complete, tested, and verified.
@@ -14,7 +14,7 @@
 | ORM & Transactions | **Prisma ORM** (`prisma` + `@prisma/client`) | Type-safe queries, migrations, `prisma.$transaction` with row-level `FOR UPDATE`. |
 | Authentication | Application-managed Auth (`users`, `sessions`, `password_reset_tokens`) | Replaces `@supabase/supabase-js`, `@supabase/ssr`, and Supabase Auth completely. |
 | Password Hashing | **Argon2id** (`argon2`) *with shared-hosting ABI fallback review* (`crypto.scrypt` / `bcryptjs`) | Zero external paid auth service; constant-time verification (`timingSafeEqual`). |
-| Member Photos | Private Server Disk Storage (`WAIKORA_UPLOAD_DIR`) + `/api/business/members/[id]/photo` streaming | Replaces Supabase private `member-photos` bucket cleanly at zero external cost. *(Optional S3 adapter if deployed statelessly later.)* |
+| Member Photos | Private Server Disk Storage (`MEMSUBS_UPLOAD_DIR`) + `/api/business/members/[id]/photo` streaming | Replaces Supabase private `member-photos` bucket cleanly at zero external cost. *(Optional S3 adapter if deployed statelessly later.)* |
 | Free Integrations | `qrcode`, `wa.me`, `papaparse`, `exceljs`, `leaflet` + OpenStreetMap + Nominatim | Unchanged; zero paid APIs introduced. |
 
 ---
@@ -72,7 +72,7 @@
 
 > **CRITICAL ARCHITECTURAL GATE (Must be checked BEFORE finalizing dependencies like `argon2` vs `bcryptjs` or deployment scripts):**
 
-Next.js `16.4.6` full-stack applications require a **persistent Node.js runtime (`next start`)**. Shared hosting accounts that ONLY support PHP/Apache **cannot** execute Next.js App Router API routes, server-side sessions, Prisma ORM, or `exceljs` — and WAIKORA cannot be exported as static HTML (`output: 'export'`) because authentication, member billing transactions, GPS verification, and multi-tenant isolation must run on the server.
+Next.js `16.4.6` full-stack applications require a **persistent Node.js runtime (`next start`)**. Shared hosting accounts that ONLY support PHP/Apache **cannot** execute Next.js App Router API routes, server-side sessions, Prisma ORM, or `exceljs` — and MemSubs cannot be exported as static HTML (`output: 'export'`) because authentication, member billing transactions, GPS verification, and multi-tenant isolation must run on the server.
 
 ### Questions & Checks Required for Your Shared Hosting Environment:
 1. **Node.js Support & Version:** Does your hosting panel (e.g., Hostinger hPanel / cPanel **"Setup Node.js App"**) support **Node.js 20.x or 22.x** with an always-running Node process?
@@ -81,9 +81,9 @@ Next.js `16.4.6` full-stack applications require a **persistent Node.js runtime 
    - `argon2` requires compiling or downloading a Linux C++ `.node` binary matching the shared host's OS/GLIBC (which often fails on shared hosting without C++ build tools or mismatched GLIBC).
    - Pure Node `crypto.scrypt` (zero native dependencies, already used in `src/lib/admin-server.ts`) or `bcryptjs` runs reliably on **100%** of shared Linux Node hosts, while `argon2` requires verifying Linux ABI compatibility (or Linux CI build).
 4. **MySQL Version & Connection Limits:** Confirm **MySQL 8.0+** vs **MariaDB 10.x** version, localhost socket vs TCP host (`127.0.0.1:3306`), remote/local DB privileges, and `max_user_connections` (shared hosts commonly cap connections at `15–25`, so Prisma `connection_limit` should be kept low, e.g. `5`).
-5. **Writable Private Directory for Photos:** Confirm a persistent folder outside `public/` (e.g. `../waikora-uploads`) is writable on the shared host so member photos survive deployments.
+5. **Writable Private Directory for Photos:** Confirm a persistent folder outside `public/` (e.g. `../memsubs-uploads`) is writable on the shared host so member photos survive deployments.
 
 ### Smallest Practical Alternative If Shared Hosting Does NOT Support Node.js 20+:
 If your shared hosting only supports **PHP + MySQL** (no Node.js application runner):
-- Do **not** convert WAIKORA to PHP/Laravel silently.
+- Do **not** convert MemSubs to PHP/Laravel silently.
 - Keep your **MySQL database** on your hosting/external DB (if remote MySQL access is enabled) or use a low-cost **Node.js host / Ubuntu KVM VPS** (like Hostinger VPS, already documented in `docs/DEPLOYMENT_GUIDE.md`) for the Next.js Node server, keeping your domain on your existing hosting DNS!

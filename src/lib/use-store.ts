@@ -230,7 +230,7 @@ export function useDataStore() {
   };
   const notifyBellRefresh = () => {
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("waikora:notifications-refresh"));
+      window.dispatchEvent(new Event("memsubs:notifications-refresh"));
     }
   };
 

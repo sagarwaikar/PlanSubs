@@ -223,7 +223,7 @@ export default function SuperAdminBusinessesPage() {
         body: JSON.stringify({ accountStatus: nextStatus }),
       });
       if (res.ok) {
-        window.dispatchEvent(new Event("waikora:admin-updated"));
+        window.dispatchEvent(new Event("memsubs:admin-updated"));
         toast({
           variant: "success",
           title: nextStatus === "suspended" ? "Business suspended" : "Business activated",
