@@ -16,6 +16,9 @@ export async function GET(request: NextRequest) {
   if (ctx.business?.leads_management_enabled === false) {
     return noStoreJson({ error: "Leads Management is disabled for this business." }, { status: 403 });
   }
+  if (ctx.business?.public_enquiry_feature_enabled === false) {
+    return noStoreJson({ error: "Public Enquiry Form is disabled for this business." }, { status: 403 });
+  }
 
   const origin = request.nextUrl.origin;
   const config = await getBusinessPublicEnquiryConfig({
@@ -39,6 +42,9 @@ export async function PATCH(request: NextRequest) {
   }
   if (ctx.business?.leads_management_enabled === false) {
     return noStoreJson({ error: "Leads Management is disabled for this business." }, { status: 403 });
+  }
+  if (ctx.business?.public_enquiry_feature_enabled === false) {
+    return noStoreJson({ error: "Public Enquiry Form is disabled for this business." }, { status: 403 });
   }
 
   const parsed = await readJsonBodyWithLimit<Record<string, unknown>>(request, 65_536);

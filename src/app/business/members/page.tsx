@@ -775,9 +775,9 @@ export default function MembersPage() {
         ) : (
         <>
         <div className="hidden overflow-x-auto xl:block">
-        <Table>
+        <Table embedded>
           <TableHeader>
-            <TableRow className="bg-[#FAFAFC]">
+            <TableRow className="hover:bg-[#F6F3FA]">
               <TableHead className="w-9">
                 <input
                   type="checkbox"

@@ -1319,9 +1319,9 @@ export default function RenewalsPaymentsPage() {
 
           <Card className="hidden md:block border-[#EAE5EF] bg-white overflow-hidden">
             <CardContent className="p-0">
-              <Table>
+              <Table embedded>
                 <TableHeader>
-                  <TableRow className="bg-[#FAFAFC]">
+                  <TableRow className="hover:bg-[#F6F3FA]">
                     <TableHead className="whitespace-nowrap">Date</TableHead>
                     <TableHead className="whitespace-nowrap">Member</TableHead>
                     <TableHead className="whitespace-nowrap">Plan & Note</TableHead>

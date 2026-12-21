@@ -255,6 +255,7 @@ export default function SuperAdminPaymentsPage() {
     <div className="space-y-6">
       {/* Header */}
       <PageHeader
+        icon={<Receipt className="w-5 h-5" />}
         title="SaaS Payments & Invoices"
         description="Track platform subscription collections, pending invoices, and payment receipts."
         actions={
@@ -263,7 +264,7 @@ export default function SuperAdminPaymentsPage() {
               size="sm"
               variant="outline"
               onClick={() => setExportOpen(true)}
-              className="text-xs gap-1.5 border-[#EAE5EF]"
+              className="text-xs gap-1.5 border-[#E5DAF1] hover:border-[#C9B0E3]"
             >
               <Download className="w-3.5 h-3.5" /> Export (Excel / CSV)
             </Button>
@@ -273,7 +274,7 @@ export default function SuperAdminPaymentsPage() {
                 setFormError(null);
                 setRecordOpen(true);
               }}
-              className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white"
+              className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" /> Record SaaS Payment
             </Button>
@@ -282,20 +283,23 @@ export default function SuperAdminPaymentsPage() {
       />
 
       {/* Isolation notice */}
-      <div className="rounded-xl border border-[#E5DAF1] bg-[#FCFAFD] px-4 py-2.5 flex items-center gap-2 text-xs text-[#581C87]">
-        <ShieldCheck className="w-4 h-4 shrink-0" />
+      <div className="rounded-xl border border-[#E5DAF1] border-l-4 border-l-[#581C87] bg-[#F8F5FC] px-4 py-3 flex items-center gap-2.5 text-xs text-[#4C1D95] shadow-2xs">
+        <ShieldCheck className="w-4 h-4 shrink-0 text-[#581C87]" />
         <span>
-          <strong>SaaS Billing Ledger:</strong> Records here reflect MemSubs platform subscription fees only and remain strictly isolated from tenant member payments.
+          <strong className="font-semibold text-[#3B0764]">SaaS Billing Ledger:</strong> Records here reflect MemSubs platform subscription fees only and remain strictly isolated from tenant member payments.
         </span>
       </div>
 
-      {/* KPI Summary (Fillow-inspired StatCard system) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      {/* KPI Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         <StatCard
           label="Total Collected"
           value={<span className="text-[#581C87]">{formatCurrency(metrics.completedTotal)}</span>}
           icon={<CheckCircle2 className="w-5 h-5" />}
           tone="emerald"
+          progressPercent={
+            metrics.totalCount > 0 ? (metrics.completedCount / metrics.totalCount) * 100 : 0
+          }
           subtitle={`${metrics.completedCount} completed payment(s)`}
         />
 
@@ -329,21 +333,23 @@ export default function SuperAdminPaymentsPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
           {error}
         </div>
       )}
 
-      {/* Filters */}
-      <Card className="border-[#EAE5EF] bg-white">
-        <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      {/* Unified Filters + Payments Table */}
+      <Card className="border-[#E6DDF0] bg-white overflow-hidden">
+        <div className="p-4 bg-[#FCFBFD] border-b border-[#EAE5EF] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <Tabs
             value={statusFilter}
-            onValueChange={(v) =>
-              setStatusFilter(v as "all" | "completed" | "pending" | "failed")
-            }
+            onValueChange={(v) => {
+              setStatusFilter(v as "all" | "completed" | "pending" | "failed");
+              setCurrentPage(1);
+            }}
+            className="w-auto space-y-0"
           >
-            <TabsList className="bg-[#FAFAFC] border border-[#EAE5EF]">
+            <TabsList>
               <TabsTrigger value="all" className="text-xs">
                 All ({metrics.totalCount})
               </TabsTrigger>
@@ -365,16 +371,22 @@ export default function SuperAdminPaymentsPage() {
               <Input
                 placeholder="Search business, invoice, UTR..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 h-9 text-xs"
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="pl-9 h-10 sm:h-9 text-xs bg-white border-[#E5DAF1]"
               />
             </div>
 
             <select
               aria-label="Filter by payment method"
               value={methodFilter}
-              onChange={(e) => setMethodFilter(e.target.value)}
-              className="h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
+              onChange={(e) => {
+                setMethodFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-10 sm:h-9 rounded-lg border border-[#E5DAF1] bg-white px-3 text-xs font-medium text-[#18121F] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
             >
               <option value="all">All Methods</option>
               <option value="upi">UPI</option>
@@ -383,11 +395,8 @@ export default function SuperAdminPaymentsPage() {
               <option value="cash">Cash</option>
             </select>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Payments Table */}
-      <Card className="border-[#EAE5EF] bg-white overflow-hidden">
         <CardContent className="p-0">
           {loading ? (
             <div className="p-4">
@@ -499,17 +508,17 @@ export default function SuperAdminPaymentsPage() {
               </div>
 
               <div className="hidden lg:block">
-                <Table>
+                <Table embedded>
                   <TableHeader>
-                    <TableRow className="bg-[#FAFAFC]">
-                      <TableHead className="text-xs">Invoice</TableHead>
-                      <TableHead className="text-xs">Business</TableHead>
-                      <TableHead className="text-xs">Plan</TableHead>
-                      <TableHead className="text-xs">Method & Reference</TableHead>
-                      <TableHead className="text-xs">Date</TableHead>
-                      <TableHead className="text-xs">Status</TableHead>
-                      <TableHead className="text-xs">Amount</TableHead>
-                      <TableHead className="text-xs text-right">Actions</TableHead>
+                    <TableRow className="hover:bg-[#F6F3FA]">
+                      <TableHead className="text-[11px]">Invoice</TableHead>
+                      <TableHead className="text-[11px]">Business</TableHead>
+                      <TableHead className="text-[11px]">Plan</TableHead>
+                      <TableHead className="text-[11px]">Method & Reference</TableHead>
+                      <TableHead className="text-[11px]">Date</TableHead>
+                      <TableHead className="text-[11px]">Status</TableHead>
+                      <TableHead className="text-[11px] text-right">Amount</TableHead>
+                      <TableHead className="text-[11px] text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -561,14 +570,14 @@ export default function SuperAdminPaymentsPage() {
                             {p.plan_name || "—"}
                           </TableCell>
                           <TableCell>
-                            <div className="text-xs font-medium uppercase text-[#18121F]">
+                            <div className="inline-flex items-center rounded-md border border-[#E5DAF1] bg-[#F8F5FC] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#581C87]">
                               {p.payment_method.replace("_", " ")}
                             </div>
-                            <div className="text-[11px] font-mono text-[#5F5768]">
+                            <div className="mt-1 text-[11px] font-mono text-[#5F5768]">
                               {p.reference_no || "—"}
                             </div>
                           </TableCell>
-                          <TableCell className="text-xs text-[#5F5768]">
+                          <TableCell className="text-xs text-[#5F5768] whitespace-nowrap">
                             {formatDate(p.paid_at)}
                           </TableCell>
                           <TableCell>
@@ -592,7 +601,7 @@ export default function SuperAdminPaymentsPage() {
                               {p.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-xs font-bold text-[#581C87]">
+                          <TableCell className="text-right text-sm font-bold tabular-nums text-[#581C87] whitespace-nowrap">
                             {formatCurrency(p.amount)}
                           </TableCell>
                           <TableCell className="text-right">

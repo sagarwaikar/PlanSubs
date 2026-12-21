@@ -14,7 +14,7 @@ async function BusinessAccessGuard({ children }: { children: React.ReactNode }) 
   return (
     <BusinessScopeProvider businessId={context.businessId} business={business}>
       <BusinessThemeScope initialTheme={business.brand_theme}>
-        <div className="min-h-screen overflow-x-clip bg-[#FAFAFC] font-sans md:flex">
+        <div className="min-h-screen w-full min-w-0 flex-1 overflow-x-clip bg-[#FAFAFC] font-sans md:flex">
           <Suspense fallback={<div className="hidden w-[var(--memsubs-sidebar-w)] shrink-0 bg-[#241238] md:block" />}>
             <BusinessSidebar />
           </Suspense>

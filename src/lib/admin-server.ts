@@ -92,6 +92,7 @@ export interface AdminBusinessRecord {
   grace_period_enabled_at: string | null;
   grace_period_days: number;
   leads_management_enabled: boolean;
+  public_enquiry_feature_enabled?: boolean;
   attendance_qr_token: string;
   attendance_latitude?: number | null;
   attendance_longitude?: number | null;
@@ -312,6 +313,7 @@ function createSeedLocalAdminStore(): LocalAdminStore {
       membership_pause_enabled: false,
       grace_period_enabled: false,
       leads_management_enabled: true,
+      public_enquiry_feature_enabled: true,
       grace_period_enabled_at: null,
       grace_period_days: 3,
       attendance_qr_token: features.attendanceQrToken,
@@ -455,6 +457,8 @@ function readLocalAdminStore(): LocalAdminStore {
                 membership_pause_enabled: business.membership_pause_enabled === true,
                 grace_period_enabled: business.grace_period_enabled === true,
                 leads_management_enabled: business.leads_management_enabled !== false,
+                public_enquiry_feature_enabled:
+                  business.public_enquiry_feature_enabled !== false,
                 grace_period_enabled_at: business.grace_period_enabled_at ?? null,
                 grace_period_days: business.grace_period_days ?? 3,
               }))
@@ -665,6 +669,7 @@ export async function listAdminBusinesses(
           membership_pause_enabled: b.membership_pause_enabled === true,
           grace_period_enabled: b.grace_period_enabled === true,
           leads_management_enabled: b.leads_management_enabled !== false,
+          public_enquiry_feature_enabled: b.public_enquiry_feature_enabled !== false,
           grace_period_enabled_at:
             typeof b.grace_period_enabled_at === "string" ? b.grace_period_enabled_at : null,
           grace_period_days: Number(b.grace_period_days || 3),
@@ -732,6 +737,7 @@ export async function listAdminBusinesses(
       membership_pause_enabled: b.membership_pause_enabled === true,
       grace_period_enabled: b.grace_period_enabled === true,
       leads_management_enabled: b.leads_management_enabled !== false,
+      public_enquiry_feature_enabled: b.public_enquiry_feature_enabled !== false,
       grace_period_enabled_at: b.grace_period_enabled_at ?? null,
       grace_period_days: b.grace_period_days || 3,
       attendance_qr_token: features.attendanceQrToken,
@@ -1178,6 +1184,7 @@ export async function updateAdminBusiness(params: {
     membershipPauseEnabled?: boolean;
     gracePeriodEnabled?: boolean;
     leadsManagementEnabled?: boolean;
+    publicEnquiryFeatureEnabled?: boolean;
     regenerateQrToken?: boolean;
   };
 }): Promise<
@@ -1304,6 +1311,12 @@ export async function updateAdminBusiness(params: {
   if (typeof updates.leadsManagementEnabled === "boolean") {
     dbUpdate.leads_management_enabled = updates.leadsManagementEnabled;
     changedLabels.push(`Leads Management (${updates.leadsManagementEnabled ? "enabled" : "disabled"})`);
+  }
+  if (typeof updates.publicEnquiryFeatureEnabled === "boolean") {
+    dbUpdate.public_enquiry_feature_enabled = updates.publicEnquiryFeatureEnabled;
+    changedLabels.push(
+      `Public Enquiry Form (${updates.publicEnquiryFeatureEnabled ? "enabled" : "disabled"})`
+    );
   }
   if (updates.regenerateQrToken) {
     dbUpdate.attendance_qr_token = `qr_${crypto.randomBytes(16).toString("hex")}`;
@@ -1459,6 +1472,9 @@ export async function updateAdminBusiness(params: {
   }
   if (typeof updates.leadsManagementEnabled === "boolean") {
     biz.leads_management_enabled = updates.leadsManagementEnabled;
+  }
+  if (typeof updates.publicEnquiryFeatureEnabled === "boolean") {
+    biz.public_enquiry_feature_enabled = updates.publicEnquiryFeatureEnabled;
   }
   biz.attendance_qr_token = nextFeatures.attendanceQrToken;
 

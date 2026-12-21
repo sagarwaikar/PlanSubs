@@ -44,7 +44,9 @@ import {
 } from "@/components/ui/dialog";
 import { DataImportWizard } from "@/components/imports/data-import-wizard";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar } from "@/components/ui/pagination-bar";
+import { StatCard } from "@/components/ui/stat-card";
 import { useToast } from "@/components/ui/toast";
 import { ExportDialog } from "@/components/exports/export-dialog";
 import type { Lead } from "@/types";
@@ -62,6 +64,9 @@ export default function LeadsPage() {
   const [leadPage, setLeadPage] = useState(1);
   const LEAD_PAGE_SIZE = 10;
   const scope = useBusinessScope();
+  const leadsEnabled = scope?.business.leads_management_enabled !== false;
+  const publicEnquiryAllowed =
+    leadsEnabled && scope?.business.public_enquiry_feature_enabled !== false;
   const {
     currentBusiness,
     businessLeads,
@@ -86,14 +91,18 @@ export default function LeadsPage() {
   const [publicLeads, setPublicLeads] = useState<Lead[]>([]);
 
   useEffect(() => {
+    if (!leadsEnabled) return;
     let mounted = true;
-    Promise.all([
-      fetch("/api/business/public-enquiry", { cache: "no-store" }),
+    const requests: Promise<Response>[] = [
       fetch("/api/business/public-enquiry/leads?all=1", { cache: "no-store" }),
-    ])
-      .then(async ([settingsResponse, leadsResponse]) => {
-        const settings = settingsResponse.ok ? await settingsResponse.json() : null;
-        const leads = leadsResponse.ok ? await leadsResponse.json() : null;
+    ];
+    if (publicEnquiryAllowed) {
+      requests.push(fetch("/api/business/public-enquiry", { cache: "no-store" }));
+    }
+    Promise.all(requests)
+      .then(async ([leadsResponse, settingsResponse]) => {
+        const leads = leadsResponse?.ok ? await leadsResponse.json() : null;
+        const settings = settingsResponse?.ok ? await settingsResponse.json() : null;
         if (!mounted) return;
         if (settings) setPublicSettings(settings);
         if (Array.isArray(leads?.leads)) setPublicLeads(leads.leads);
@@ -104,7 +113,7 @@ export default function LeadsPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [leadsEnabled, publicEnquiryAllowed]);
 
   const allLeads = useMemo(
     () => [
@@ -372,7 +381,7 @@ export default function LeadsPage() {
     }
   };
 
-  if (scope?.business.leads_management_enabled === false) {
+  if (!leadsEnabled) {
     return (
       <div className="min-h-[420px] flex items-center justify-center">
         <Card className="w-full max-w-md border-[#EAE5EF]">
@@ -389,45 +398,41 @@ export default function LeadsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 max-w-full space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-            Leads & Inquiries
-          </h1>
-          <p className="text-sm text-[#5F5768] mt-0.5">
-            Track enquiries from walk-ins and your public form, schedule follow-ups, and convert to members in one click.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setExportModalOpen(true)}
-            className="text-xs gap-1.5 h-9"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-            {selectedLeadIds.length > 0 ? ` (${selectedLeadIds.length})` : ""}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setImportModalOpen(true)}
-            className="text-xs gap-1.5 h-9"
-          >
-            <Upload className="w-3.5 h-3.5" /> Import
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setAddLeadOpen(true)}
-            className="text-xs gap-1.5 h-9"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Lead
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={<UserPlus className="w-5 h-5" />}
+        title="Leads & Inquiries"
+        description="Track enquiries from walk-ins and your public form, schedule follow-ups, and convert to members in one click."
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setExportModalOpen(true)}
+              className="text-xs gap-1.5 h-9"
+            >
+              <Download className="w-3.5 h-3.5" /> Export
+              {selectedLeadIds.length > 0 ? ` (${selectedLeadIds.length})` : ""}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setImportModalOpen(true)}
+              className="text-xs gap-1.5 h-9"
+            >
+              <Upload className="w-3.5 h-3.5" /> Import
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setAddLeadOpen(true)}
+              className="text-xs gap-1.5 h-9"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Lead
+            </Button>
+          </>
+        }
+      />
 
       {importBanner && (
         <div
@@ -446,47 +451,41 @@ export default function LeadsPage() {
       )}
 
       {/* 4-Card Lead Funnel Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
-              Total Inquiries
-            </span>
-            <div className="mt-1 text-2xl font-bold text-[#18121F]">{countAll}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
-              New (Action Needed)
-            </span>
-            <div className="mt-1 text-2xl font-bold text-blue-700">{countNew}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
-              Follow-Up & Trial
-            </span>
-            <div className="mt-1 text-2xl font-bold text-amber-700">
-              {countFollowUp + countTrial}
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
-                Converted
-              </span>
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-            </div>
-            <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-700">{countConverted}</span>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="Total Inquiries"
+          value={countAll}
+          icon={<UserPlus className="w-5 h-5" />}
+          tone="brand"
+          subtitle="All captured prospects"
+        />
+        <StatCard
+          label="New (Action Needed)"
+          value={<span className="text-blue-700">{countNew}</span>}
+          icon={<Sparkles className="w-5 h-5" />}
+          tone="blue"
+          subtitle="Awaiting first contact"
+        />
+        <StatCard
+          label="Follow-Up & Trial"
+          value={<span className="text-amber-700">{countFollowUp + countTrial}</span>}
+          icon={<Clock className="w-5 h-5" />}
+          tone="amber"
+          subtitle={`${countFollowUp} follow-up · ${countTrial} trial`}
+        />
+        <StatCard
+          label="Converted"
+          value={
+            <span className="inline-flex items-baseline gap-2">
+              <span className="text-emerald-700">{countConverted}</span>
               <span className="text-xs font-semibold text-[#5F5768]">({conversionRate}%)</span>
-            </div>
-          </CardContent>
-        </Card>
+            </span>
+          }
+          icon={<TrendingUp className="w-5 h-5" />}
+          tone="emerald"
+          progressPercent={Number(conversionRate)}
+          subtitle="Lead-to-member conversion rate"
+        />
       </div>
 
       {/* Public Enquiry Form Share Card */}
@@ -554,9 +553,9 @@ export default function LeadsPage() {
       )}
 
       {/* Clean White Filter Toolbar */}
-      <div className="space-y-4">
-        <div className="rounded-xl border border-[#EAE5EF] bg-white p-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-auto space-y-0">
+      <div className="min-w-0 max-w-full space-y-4">
+        <div className="min-w-0 max-w-full rounded-xl border border-[#E6DDF0] bg-white p-3 shadow-[var(--memsubs-shadow-card)] flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 max-w-full xl:w-auto space-y-0">
             <TabsList className="p-1 gap-1">
               <TabsTrigger
                 value="all"
@@ -627,14 +626,14 @@ export default function LeadsPage() {
             </TabsList>
           </Tabs>
 
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-60 sm:flex-none">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <div className="relative flex-1 min-w-[180px] sm:w-56 sm:flex-none">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#5F5768]" />
               <Input
                 placeholder="Search leads..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 h-9 text-xs border-[#EAE5EF]"
+                className="pl-9 h-9 text-xs border-[#E5DAF1]"
               />
             </div>
 
@@ -642,7 +641,7 @@ export default function LeadsPage() {
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
               aria-label="Filter by lead source"
-              className="h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F] max-w-[155px]"
+              className="h-9 rounded-lg border border-[#E5DAF1] bg-white px-2.5 text-xs font-medium text-[#18121F] max-w-[155px] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
             >
               <option value="all">All Sources</option>
               <option value="public_enquiry_form">Public Form</option>
@@ -810,10 +809,10 @@ export default function LeadsPage() {
         </div>
 
         {/* Leads Table (Desktop) */}
-        <div className="hidden lg:block">
-        <Table>
+        <Card className="hidden lg:block min-w-0 max-w-full overflow-hidden border-[#E6DDF0] bg-white">
+        <Table embedded>
           <TableHeader>
-            <TableRow>
+            <TableRow className="hover:bg-[#F6F3FA]">
               <TableHead className="w-9">
                 <input
                   type="checkbox"
@@ -994,7 +993,7 @@ export default function LeadsPage() {
             )}
           </TableBody>
         </Table>
-        </div>
+        </Card>
         <PaginationBar
           page={safeLeadPage}
           pageSize={LEAD_PAGE_SIZE}

@@ -201,6 +201,7 @@ export async function mysqlListAdminBusinesses(
       grace_period_enabled_at: b.gracePeriodEnabledAt ? b.gracePeriodEnabledAt.toISOString() : null,
       grace_period_days: Number(b.gracePeriodDays || 3),
       leads_management_enabled: b.leadsManagementEnabled !== false,
+      public_enquiry_feature_enabled: b.publicEnquiryFeatureEnabled !== false,
       attendance_qr_token: b.attendanceQrToken || "",
       attendance_latitude:
         b.attendanceLatitude !== null ? Number(b.attendanceLatitude) : null,
@@ -498,6 +499,7 @@ export async function mysqlUpdateAdminBusiness(params: {
     membershipPauseEnabled?: boolean;
     gracePeriodEnabled?: boolean;
     leadsManagementEnabled?: boolean;
+    publicEnquiryFeatureEnabled?: boolean;
     regenerateQrToken?: boolean;
   };
 }): Promise<
@@ -633,6 +635,12 @@ export async function mysqlUpdateAdminBusiness(params: {
     data.leadsManagementEnabled = updates.leadsManagementEnabled;
     changedLabels.push(
       `Leads Management (${updates.leadsManagementEnabled ? "enabled" : "disabled"})`
+    );
+  }
+  if (typeof updates.publicEnquiryFeatureEnabled === "boolean") {
+    data.publicEnquiryFeatureEnabled = updates.publicEnquiryFeatureEnabled;
+    changedLabels.push(
+      `Public Enquiry Form (${updates.publicEnquiryFeatureEnabled ? "enabled" : "disabled"})`
     );
   }
   if (updates.regenerateQrToken) {

@@ -152,6 +152,7 @@ model Business {
   gracePeriodEnabledAt        DateTime? @map("grace_period_enabled_at") @db.DateTime(3)
   gracePeriodDays             Int       @default(3) @map("grace_period_days")
   leadsManagementEnabled      Boolean   @default(true) @map("leads_management_enabled")
+  publicEnquiryFeatureEnabled Boolean   @default(true) @map("public_enquiry_feature_enabled")
 
   // Archive / Lifecycle Audit Fields
   deletedAt                   DateTime? @map("deleted_at") @db.DateTime(3)

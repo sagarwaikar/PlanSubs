@@ -80,6 +80,7 @@ export interface PublicBusinessProfile {
   phone: string | null; // null unless public_phone_enabled is true
   public_enquiry_enabled: boolean;
   leads_management_enabled: boolean;
+  public_enquiry_feature_enabled: boolean;
   public_enquiry_options: string[];
   is_active: boolean;
 }
@@ -326,7 +327,7 @@ export async function getPublicBusinessBySlug(
     const { data, error } = await admin
       .from("businesses")
       .select(
-        "id,name,category,business_description,logo_url,instagram_url,facebook_url,google_business_url,brand_theme,phone,public_phone_enabled,public_enquiry_enabled,public_enquiry_options,public_enquiry_slug,leads_management_enabled,account_status,account_lifecycle_status,status"
+        "id,name,category,business_description,logo_url,instagram_url,facebook_url,google_business_url,brand_theme,phone,public_phone_enabled,public_enquiry_enabled,public_enquiry_options,public_enquiry_slug,leads_management_enabled,public_enquiry_feature_enabled,account_status,account_lifecycle_status,status"
       )
       .eq("public_enquiry_slug", slug)
       .maybeSingle();
@@ -338,7 +339,8 @@ export async function getPublicBusinessBySlug(
       (data.account_status || data.status || "active") === "active";
     const enquiryEnabled = Boolean(data.public_enquiry_enabled);
     const leadsEnabled = data.leads_management_enabled !== false;
-    const isOpen = isActive && enquiryEnabled && leadsEnabled;
+    const publicEnquiryFeatureEnabled = data.public_enquiry_feature_enabled !== false;
+    const isOpen = isActive && enquiryEnabled && leadsEnabled && publicEnquiryFeatureEnabled;
 
     let finalOptions: string[] = [];
     if (isOpen) {
@@ -368,6 +370,7 @@ export async function getPublicBusinessBySlug(
       phone: isOpen && data.public_phone_enabled && data.phone ? data.phone : null,
       public_enquiry_enabled: enquiryEnabled,
       leads_management_enabled: leadsEnabled,
+      public_enquiry_feature_enabled: publicEnquiryFeatureEnabled,
       public_enquiry_options: finalOptions,
       is_active: isActive,
     };
@@ -383,22 +386,33 @@ export async function getPublicBusinessBySlug(
 
   const adminBiz = getLocalAdminBusinessById(biz.id);
   const leadsEnabled = adminBiz?.leads_management_enabled !== false;
+  const publicEnquiryFeatureEnabled = adminBiz?.public_enquiry_feature_enabled !== false;
+  const enquiryEnabled = Boolean(biz.public_enquiry_enabled);
+  const isActive =
+    biz.account_status === "active" && adminBiz?.account_lifecycle_status !== "archived";
+  const isOpen = isActive && enquiryEnabled && leadsEnabled && publicEnquiryFeatureEnabled;
   return {
     id: biz.id,
     slug: biz.public_enquiry_slug,
     name: localBranding?.name || biz.name,
     category: biz.category,
-    logo_url: localBranding?.logo_url ?? biz.logo_url ?? "",
-    instagram_url: localBranding?.instagram_url || "",
-    facebook_url: localBranding?.facebook_url || "",
-    google_business_url: localBranding?.google_business_url || "",
+    logo_url: isOpen ? localBranding?.logo_url ?? biz.logo_url ?? "" : "",
+    instagram_url: isOpen ? localBranding?.instagram_url || "" : "",
+    facebook_url: isOpen ? localBranding?.facebook_url || "" : "",
+    google_business_url: isOpen ? localBranding?.google_business_url || "" : "",
     brand_theme: sanitizeBrandTheme(localBranding?.brand_theme),
-    business_description: localBranding?.business_description ?? biz.business_description ?? "",
-    phone: biz.public_phone_enabled && (localBranding?.phone || biz.phone) ? (localBranding?.phone || biz.phone) : null,
-    public_enquiry_enabled: Boolean(biz.public_enquiry_enabled),
+    business_description: isOpen
+      ? localBranding?.business_description ?? biz.business_description ?? ""
+      : "",
+    phone:
+      isOpen && biz.public_phone_enabled && (localBranding?.phone || biz.phone)
+        ? localBranding?.phone || biz.phone
+        : null,
+    public_enquiry_enabled: enquiryEnabled,
     leads_management_enabled: leadsEnabled,
-    public_enquiry_options: biz.public_enquiry_options || [],
-    is_active: biz.account_status === "active" && adminBiz?.account_lifecycle_status !== "archived",
+    public_enquiry_feature_enabled: publicEnquiryFeatureEnabled,
+    public_enquiry_options: isOpen ? biz.public_enquiry_options || [] : [],
+    is_active: isActive,
   };
 }
 
@@ -445,7 +459,7 @@ export async function submitPublicEnquiryServer(params: {
   if (admin) {
     const { data: business, error: businessError } = await admin
       .from("businesses")
-      .select("id,account_status,account_lifecycle_status,status,public_enquiry_enabled,leads_management_enabled")
+      .select("id,account_status,account_lifecycle_status,status,public_enquiry_enabled,leads_management_enabled,public_enquiry_feature_enabled")
       .eq("public_enquiry_slug", slug)
       .maybeSingle();
 
@@ -461,6 +475,7 @@ export async function submitPublicEnquiryServer(params: {
       !business ||
       !business.public_enquiry_enabled ||
       business.leads_management_enabled === false ||
+      business.public_enquiry_feature_enabled === false ||
       business.account_lifecycle_status === "archived" ||
       (business.account_status || business.status || "active") !== "active"
     ) {
@@ -551,7 +566,9 @@ export async function submitPublicEnquiryServer(params: {
     !business ||
     !business.public_enquiry_enabled ||
     business.account_status !== "active" ||
-    (adminBiz && adminBiz.leads_management_enabled === false)
+    (adminBiz &&
+      (adminBiz.leads_management_enabled === false ||
+        adminBiz.public_enquiry_feature_enabled === false))
   ) {
     return {
       ok: false,

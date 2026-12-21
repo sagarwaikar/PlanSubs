@@ -82,6 +82,8 @@ export async function getAuthContext(options?: {
           membership_pause_enabled: localAdminBiz.membership_pause_enabled === true,
           grace_period_enabled: localAdminBiz.grace_period_enabled === true,
           leads_management_enabled: localAdminBiz.leads_management_enabled !== false,
+          public_enquiry_feature_enabled:
+            localAdminBiz.public_enquiry_feature_enabled !== false,
           grace_period_enabled_at: localAdminBiz.grace_period_enabled_at ?? null,
           grace_period_days: localAdminBiz.grace_period_days ?? 3,
           created_at: localAdminBiz.created_at,
@@ -135,6 +137,9 @@ export async function getAuthContext(options?: {
         leads_management_enabled:
           localAdminBiz?.leads_management_enabled !== false &&
           baseBiz.leads_management_enabled !== false,
+        public_enquiry_feature_enabled:
+          localAdminBiz?.public_enquiry_feature_enabled !== false &&
+          baseBiz.public_enquiry_feature_enabled !== false,
         member_limit_override: memberLimitOverride,
         member_capacity: memberCapacity,
       },

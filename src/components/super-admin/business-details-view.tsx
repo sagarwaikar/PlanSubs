@@ -87,6 +87,7 @@ interface AdminBusinessRecord {
   membership_pause_enabled: boolean;
   grace_period_enabled: boolean;
   leads_management_enabled: boolean;
+  public_enquiry_feature_enabled?: boolean;
   payment_options?: BusinessPaymentOptions;
   grace_period_enabled_at: string | null;
   grace_period_days: number;
@@ -1861,22 +1862,22 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 Leads Management
               </CardTitle>
               <CardDescription className="text-xs text-[#5F5768]">
-                Independently control Leads and the Public Enquiry Form for this business.
+                Main feature switch for Leads Management, with Public Enquiry Form controlled underneath.
               </CardDescription>
             </CardHeader>
-            <CardContent className="p-5 pt-2">
+            <CardContent className="p-5 pt-2 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl bg-[#FAFAFC] p-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-[#18121F]">Feature availability</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
-                      {business.leads_management_enabled ? "Enabled" : "Disabled"}
+                    <span className="text-sm font-semibold text-[#18121F]">Leads Management (Main Feature)</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled !== false ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
+                      {business.leads_management_enabled !== false ? "Enabled" : "Disabled"}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[#5F5768]">
-                    {business.leads_management_enabled
-                      ? "Leads, Public Enquiry configuration, and submissions are available."
-                      : "Leads and Public Enquiry submissions are blocked. Existing records and settings are retained."}
+                    {business.leads_management_enabled !== false
+                      ? "Leads pipeline and follow-ups are available for this business."
+                      : "Leads and Public Enquiry are blocked. Existing records and settings are retained."}
                   </p>
                 </div>
                 <FeatureToggle
@@ -1885,10 +1886,43 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   disabled={featureBusy}
                   onChange={() =>
                     handleFeatureUpdate(
-                      { leadsManagementEnabled: !business.leads_management_enabled },
-                      `Leads Management ${!business.leads_management_enabled ? "enabled" : "disabled"} for ${business.name}. Existing leads and enquiry history are retained.`
+                      { leadsManagementEnabled: !(business.leads_management_enabled !== false) },
+                      `Leads Management ${business.leads_management_enabled === false ? "enabled" : "disabled"} for ${business.name}. Existing leads and enquiry history are retained.`
                     )
                   }
+                />
+              </div>
+
+              {/* Sub-feature under Leads Management */}
+              <div className="ml-0 sm:ml-4 rounded-xl border border-[#EAE5EF] bg-white p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-[#18121F]">Public Enquiry Form</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled !== false && business.public_enquiry_feature_enabled !== false ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
+                      {business.leads_management_enabled !== false && business.public_enquiry_feature_enabled !== false
+                        ? "Enabled"
+                        : "Disabled"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#5F5768]">
+                    {business.leads_management_enabled === false
+                      ? "Locked because Leads Management is disabled above."
+                      : business.public_enquiry_feature_enabled !== false
+                        ? "Business Admin can configure and open their public enquiry link (/e/...)."
+                        : "Blocked by Super Admin. Business Admin cannot enable or configure the public form; existing enquiries remain preserved."}
+                  </p>
+                </div>
+                <FeatureToggle
+                  label="Public Enquiry Form availability"
+                  checked={business.leads_management_enabled !== false && business.public_enquiry_feature_enabled !== false}
+                  disabled={featureBusy || business.leads_management_enabled === false}
+                  onChange={() => {
+                    const nextAllowed = business.public_enquiry_feature_enabled === false;
+                    handleFeatureUpdate(
+                      { publicEnquiryFeatureEnabled: nextAllowed },
+                      `Public Enquiry Form ${nextAllowed ? "enabled" : "disabled"} for ${business.name}. Existing enquiry records are retained.`
+                    );
+                  }}
                 />
               </div>
             </CardContent>

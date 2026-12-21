@@ -368,6 +368,7 @@ export default function SuperAdminSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        icon={<Sliders className="w-5 h-5" />}
         title="Platform Settings"
         description="Configure MemSubs SaaS subscription plans, platform defaults, admin profile, and security audit logs."
       />
@@ -390,7 +391,7 @@ export default function SuperAdminSettingsPage() {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="bg-white border border-[#EAE5EF] flex flex-wrap h-auto p-1.5 rounded-xl">
+        <TabsList className="flex flex-wrap h-auto p-1 rounded-xl">
           <TabsTrigger value="plans" className="text-xs">
             SaaS Plans & Pricing
           </TabsTrigger>

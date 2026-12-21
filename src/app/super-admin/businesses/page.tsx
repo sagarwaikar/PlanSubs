@@ -344,6 +344,7 @@ export default function SuperAdminBusinessesPage() {
     <div className="space-y-6">
       {/* Header */}
       <PageHeader
+        icon={<Building2 className="w-5 h-5" />}
         title="Registered Businesses"
         description="Click any business row to manage subscriptions, payments, credentials, and feature controls."
         actions={
@@ -450,9 +451,9 @@ export default function SuperAdminBusinessesPage() {
               <TableSkeleton rows={6} columns={7} />
             </div>
           ) : (
-            <Table>
+            <Table embedded>
               <TableHeader>
-                <TableRow className="bg-[#FAFAFC]">
+                <TableRow className="hover:bg-[#F6F3FA]">
                   <TableHead className="w-9">
                     <input
                       type="checkbox"

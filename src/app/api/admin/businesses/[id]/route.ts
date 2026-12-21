@@ -124,6 +124,10 @@ export async function PATCH(
         typeof body.leadsManagementEnabled === "boolean"
           ? body.leadsManagementEnabled
           : undefined,
+      publicEnquiryFeatureEnabled:
+        typeof body.publicEnquiryFeatureEnabled === "boolean"
+          ? body.publicEnquiryFeatureEnabled
+          : undefined,
       regenerateQrToken: body.regenerateQrToken === true,
     },
   });

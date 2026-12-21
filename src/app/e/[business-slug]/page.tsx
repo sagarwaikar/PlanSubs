@@ -24,6 +24,7 @@ export async function generateMetadata({
     !business ||
     !business.public_enquiry_enabled ||
     business.leads_management_enabled === false ||
+    business.public_enquiry_feature_enabled === false ||
     !business.is_active
   ) {
     return { title: "Enquiry Form Unavailable" };
@@ -53,6 +54,7 @@ async function PublicBusinessEnquiryContent({
   const isOpen =
     business.public_enquiry_enabled &&
     business.leads_management_enabled !== false &&
+    business.public_enquiry_feature_enabled !== false &&
     business.is_active;
   const themeVars = buildBrandThemeCssVars(business.brand_theme);
 

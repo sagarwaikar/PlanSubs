@@ -249,7 +249,7 @@ export default function SuperAdminRenewalsPage() {
   ) => (
     <Card className="rounded-2xl border-[#EAE5EF] bg-white overflow-hidden">
       <CardContent className="p-0 md:p-0">
-        <Table wrapperClassName="border-0 rounded-none" className="min-w-[840px]">
+        <Table embedded className="min-w-[840px]">
           <TableHeader>
             <TableRow className="bg-[#FAFAFC] hover:bg-[#FAFAFC]">
               <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] min-w-[240px]">
@@ -363,6 +363,7 @@ export default function SuperAdminRenewalsPage() {
     <div className="space-y-6">
       {/* Page Title & Export Control */}
       <PageHeader
+        icon={<CalendarClock className="w-5 h-5" />}
         title="SaaS Subscription Renewals"
         description="Manage upcoming renewals, expired subscriptions, plan upgrades, and non-destructive subscription history."
         actions={
@@ -393,7 +394,7 @@ export default function SuperAdminRenewalsPage() {
           label={`Upcoming (${reminderWindow}d Window)`}
           value={upcomingList.length}
           icon={<CalendarClock className="w-5 h-5" />}
-          tone={upcomingList.length > 0 ? "amber" : "emerald"}
+          tone={upcomingList.length > 0 ? "blue" : "emerald"}
           subtitle="Businesses due for renewal soon"
         />
 
@@ -498,7 +499,7 @@ export default function SuperAdminRenewalsPage() {
           <TabsContent value="history">
             <Card className="rounded-2xl border-[#EAE5EF] bg-white overflow-hidden">
               <CardContent className="p-0 md:p-0">
-                <Table wrapperClassName="border-0 rounded-none" className="min-w-[820px]">
+                <Table embedded className="min-w-[820px]">
                   <TableHeader>
                     <TableRow className="bg-[#FAFAFC] hover:bg-[#FAFAFC]">
                       <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] min-w-[200px]">

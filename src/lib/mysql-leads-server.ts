@@ -129,6 +129,7 @@ export async function mysqlGetPublicBusinessBySlug(
       publicEnquiryOptions: true,
       publicEnquirySlug: true,
       leadsManagementEnabled: true,
+      publicEnquiryFeatureEnabled: true,
       accountStatus: true,
       accountLifecycleStatus: true,
       status: true,
@@ -141,7 +142,8 @@ export async function mysqlGetPublicBusinessBySlug(
     (data.accountStatus || data.status || "active") === "active";
   const enquiryEnabled = Boolean(data.publicEnquiryEnabled);
   const leadsEnabled = data.leadsManagementEnabled !== false;
-  const isOpen = isActive && enquiryEnabled && leadsEnabled;
+  const publicEnquiryFeatureEnabled = data.publicEnquiryFeatureEnabled !== false;
+  const isOpen = isActive && enquiryEnabled && leadsEnabled && publicEnquiryFeatureEnabled;
 
   let finalOptions: string[] = [];
   if (isOpen) {
@@ -170,6 +172,7 @@ export async function mysqlGetPublicBusinessBySlug(
     phone: isOpen && data.publicPhoneEnabled && data.phone ? data.phone : null,
     public_enquiry_enabled: enquiryEnabled,
     leads_management_enabled: leadsEnabled,
+    public_enquiry_feature_enabled: publicEnquiryFeatureEnabled,
     public_enquiry_options: finalOptions,
     is_active: isActive,
   };
@@ -222,6 +225,7 @@ export async function mysqlSubmitPublicEnquiryServer(params: {
       status: true,
       publicEnquiryEnabled: true,
       leadsManagementEnabled: true,
+      publicEnquiryFeatureEnabled: true,
     },
   });
 
@@ -229,6 +233,7 @@ export async function mysqlSubmitPublicEnquiryServer(params: {
     !business ||
     !business.publicEnquiryEnabled ||
     business.leadsManagementEnabled === false ||
+    business.publicEnquiryFeatureEnabled === false ||
     business.accountLifecycleStatus === "archived" ||
     (business.accountStatus || business.status || "active") !== "active"
   ) {

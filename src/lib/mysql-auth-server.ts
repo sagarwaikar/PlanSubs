@@ -334,6 +334,7 @@ export async function getMysqlAuthContext(options?: {
         : null,
       grace_period_days: Number(data.gracePeriodDays || 3),
       leads_management_enabled: data.leadsManagementEnabled !== false,
+      public_enquiry_feature_enabled: data.publicEnquiryFeatureEnabled !== false,
       member_limit_override: memberLimitOverride,
       member_capacity: memberCapacity,
       created_at: data.createdAt.toISOString(),

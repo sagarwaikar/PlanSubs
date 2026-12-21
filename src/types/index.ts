@@ -63,6 +63,7 @@ export interface Business {
   grace_period_enabled_at?: string | null; // Activation boundary for future membership cycles
   grace_period_days?: number; // Business Admin setting for future membership cycles
   leads_management_enabled?: boolean; // Super Admin availability switch
+  public_enquiry_feature_enabled?: boolean; // Super Admin sub-feature switch under Leads Management
   created_at: string;
   // SaaS plan details for Super Admin view
   current_plan_name?: string;

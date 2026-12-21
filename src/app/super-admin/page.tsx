@@ -216,6 +216,7 @@ export default function SuperAdminDashboardPage() {
     <div className="space-y-6">
       {/* Header & Quick Actions */}
       <PageHeader
+        icon={<TrendingUp className="w-5 h-5" />}
         title="Super Admin Dashboard"
         description="Live SaaS subscription revenue, registered business health, and renewal alerts."
         badge={

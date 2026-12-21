@@ -109,6 +109,9 @@ export default function BusinessSettingsPage() {
     urlParam: string | null;
     tab: string;
   } | null>(null);
+  const leadsEnabled = currentBusiness?.leads_management_enabled !== false;
+  const publicEnquiryAllowed =
+    leadsEnabled && currentBusiness?.public_enquiry_feature_enabled !== false;
   const activeTab =
     (manualTabSelection && manualTabSelection.urlParam === initialTabParam
       ? manualTabSelection.tab
@@ -720,6 +723,7 @@ export default function BusinessSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        icon={<Sliders className="w-5 h-5" />}
         title="Business Settings"
         description="Manage your business profile, brand colour theme, payment options, attendance, plans, templates, and activity logs."
       />
@@ -739,7 +743,9 @@ export default function BusinessSettingsPage() {
             <Sliders className="w-3.5 h-3.5" /> Features
           </TabsTrigger>
           <TabsTrigger value="plans">Membership Plans</TabsTrigger>
-          <TabsTrigger value="templates">Templates & Public Form</TabsTrigger>
+          <TabsTrigger value="templates">
+            {publicEnquiryAllowed ? "Templates & Public Form" : "Templates"}
+          </TabsTrigger>
           <TabsTrigger value="account">Account & Logs</TabsTrigger>
         </TabsList>
 
@@ -1515,11 +1521,13 @@ export default function BusinessSettingsPage() {
             </Card>
           </div>
 
-          <PublicEnquirySettingsCard
-            onDescriptionSync={(nextDescription) =>
-              setProfileForm((prev) => ({ ...prev, business_description: nextDescription }))
-            }
-          />
+          {publicEnquiryAllowed && (
+            <PublicEnquirySettingsCard
+              onDescriptionSync={(nextDescription) =>
+                setProfileForm((prev) => ({ ...prev, business_description: nextDescription }))
+              }
+            />
+          )}
         </TabsContent>
 
         {/* ============================================================== */}
@@ -1718,9 +1726,9 @@ export default function BusinessSettingsPage() {
               </p>
             </div>
 
-            <Table>
+            <Table embedded>
               <TableHeader>
-                <TableRow>
+                <TableRow className="hover:bg-[#F6F3FA]">
                   <TableHead className="whitespace-nowrap">Date</TableHead>
                   <TableHead className="whitespace-nowrap">Actor</TableHead>
                   <TableHead className="whitespace-nowrap">Module</TableHead>
