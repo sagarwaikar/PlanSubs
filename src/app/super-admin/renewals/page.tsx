@@ -39,6 +39,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
 import { useToast } from "@/components/ui/toast";
 import type { PlatformSettings, SaaSPayment, SaaSPlan, SaaSSubscription } from "@/types";
 
@@ -388,32 +389,34 @@ export default function SuperAdminRenewalsPage() {
         </div>
       )}
 
-      {/* Summary Statistics Cards (Fillow-inspired StatCard system) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <StatCard
-          label={`Upcoming (${reminderWindow}d Window)`}
-          value={upcomingList.length}
-          icon={<CalendarClock className="w-5 h-5" />}
-          tone={upcomingList.length > 0 ? "blue" : "emerald"}
-          subtitle="Businesses due for renewal soon"
-        />
+      {/* Summary Statistics Cards */}
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+          <StatCard
+            label={`Upcoming (${reminderWindow}d Window)`}
+            value={<AnimatedNumber value={upcomingList.length} />}
+            icon={<CalendarClock className="w-5 h-5" />}
+            tone={upcomingList.length > 0 ? "blue" : "emerald"}
+            subtitle="Businesses due for renewal soon"
+          />
 
-        <StatCard
-          label="Expired Subscriptions"
-          value={expiredList.length}
-          icon={<AlertTriangle className="w-5 h-5" />}
-          tone={expiredList.length > 0 ? "rose" : "emerald"}
-          subtitle="Requires renewal action"
-        />
+          <StatCard
+            label="Expired Subscriptions"
+            value={<AnimatedNumber value={expiredList.length} />}
+            icon={<AlertTriangle className="w-5 h-5" />}
+            tone={expiredList.length > 0 ? "rose" : "emerald"}
+            subtitle="Requires renewal action"
+          />
 
-        <StatCard
-          label="Subscription History Records"
-          value={<span className="text-[#581C87]">{subscriptions.length}</span>}
-          icon={<History className="w-5 h-5" />}
-          tone="brand"
-          subtitle="Non-destructive billing cycles"
-        />
-      </div>
+          <StatCard
+            label="Subscription History Records"
+            value={<AnimatedNumber value={subscriptions.length} className="text-[#581C87]" />}
+            icon={<History className="w-5 h-5" />}
+            tone="brand"
+            subtitle="Non-destructive billing cycles"
+          />
+        </div>
+      </MotionFadeIn>
 
       {loading ? (
         <div className="rounded-2xl border border-[#EAE5EF] bg-white p-4">

@@ -26,6 +26,8 @@ import { PublicEnquirySettingsCard } from "@/components/settings/public-enquiry-
 import { BusinessBrandingPanel } from "@/components/settings/business-branding-panel";
 import { BusinessFeatureManagementPanel } from "@/components/settings/feature-management-ui";
 import { PageHeader } from "@/components/ui/page-header";
+import { MotionFadeIn } from "@/components/ui/motion-primitives";
+import { toast as sonnerToast } from "sonner";
 import { QrAttendancePosterCard } from "@/components/business/qr-attendance-poster-card";
 import { ImportHistoryPanel } from "@/components/imports/import-history-panel";
 import { ExportHistoryPanel } from "@/components/exports/export-history-panel";
@@ -688,8 +690,10 @@ export default function BusinessSettingsPage() {
     }
     if (editingPlanId) {
       updateMembershipPlan(editingPlanId, planForm);
+      sonnerToast.success("Plan updated ✅", { description: `${planForm.name} saved.` });
     } else {
       addMembershipPlan(planForm);
+      sonnerToast.success("Plan added ✅", { description: `${planForm.name} created.` });
     }
     setPlanModalOpen(false);
   };
@@ -698,6 +702,7 @@ export default function BusinessSettingsPage() {
     if (!activeTemplate) return;
     updateTemplate(activeTemplate.id, templateContent);
     setTemplateSaved(true);
+    sonnerToast.success("Template saved ✅");
     window.setTimeout(() => setTemplateSaved(false), 2500);
   };
 
@@ -722,12 +727,15 @@ export default function BusinessSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        icon={<Sliders className="w-5 h-5" />}
-        title="Business Settings"
-        description="Manage your business profile, brand colour theme, payment options, attendance, plans, templates, and activity logs."
-      />
+      <MotionFadeIn>
+        <PageHeader
+          icon={<Sliders className="w-5 h-5" />}
+          title="Business Settings"
+          description="Manage your business profile, brand colour theme, payment options, attendance, plans, templates, and activity logs."
+        />
+      </MotionFadeIn>
 
+      <MotionFadeIn delay={0.05}>
       <Tabs
         value={activeTab}
         onValueChange={(nextTab) =>
@@ -887,7 +895,7 @@ export default function BusinessSettingsPage() {
                             </label>
                             <Input
                               required
-                              placeholder="e.g. mygym@icici"
+                              placeholder="e.g. mybusiness@icici"
                               value={profileForm.upi_id}
                               onChange={(e) =>
                                 setProfileForm({ ...profileForm, upi_id: e.target.value })
@@ -1030,7 +1038,7 @@ export default function BusinessSettingsPage() {
                           <MapPin className="h-4 w-4 text-[#581C87]" /> QR Attendance Location
                         </div>
                         <p className="mt-1 text-[11px] text-[#5F5768]">
-                          Configure the gym entrance via Map or Manual Coordinates (or optional device GPS). QR check-in requires verified GPS within {QR_ATTENDANCE_ALLOWED_RADIUS_METRES} metres.
+                          Configure your centre entrance via Map or Manual Coordinates (or optional device GPS). QR check-in requires verified GPS within {QR_ATTENDANCE_ALLOWED_RADIUS_METRES} metres.
                         </p>
                       </div>
                       <Badge
@@ -1508,7 +1516,7 @@ export default function BusinessSettingsPage() {
                     <p className="whitespace-pre-wrap">
                       {templateContent
                         .replace("{member_name}", "Rahul")
-                        .replace("{plan_name}", "Monthly Gym Access")
+                        .replace("{plan_name}", "Monthly Membership")
                         .replace("{business_name}", currentBusiness?.name || "Elite Fitness")
                         .replace("{expiry_date}", "15 Nov 2026")
                         .replace("{pending_amount}", "₹1,800")
@@ -1769,6 +1777,7 @@ export default function BusinessSettingsPage() {
           </div>
         </TabsContent>
       </Tabs>
+      </MotionFadeIn>
 
       {/* MODAL: ADD / EDIT MEMBERSHIP PLAN */}
       <Dialog open={planModalOpen} onOpenChange={setPlanModalOpen}>

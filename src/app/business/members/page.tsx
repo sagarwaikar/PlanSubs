@@ -29,7 +29,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
 import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
 import { getEnabledMemberPaymentModes } from "@/lib/payment-options";
 import {
   Table,
@@ -276,10 +281,16 @@ export default function MembersPage() {
         extendFromPreviousExpiry: renewalForm.extendFromPreviousExpiry,
         notes: renewalForm.notes,
       });
-      toast.success(
-        "Membership renewed",
-        `${renewModalMember.full_name} has been renewed cleanly.`
-      );
+      if (renewalForm.paidAmount > 0) {
+        celebratePayment();
+        sonnerToast.success("Payment saved ✅", {
+          description: `${renewModalMember.full_name} renewed with ${formatCurrency(renewalForm.paidAmount)}.`,
+        });
+      } else {
+        sonnerToast.success("Membership renewed ✅", {
+          description: `${renewModalMember.full_name} has been renewed cleanly.`,
+        });
+      }
       setRenewModalMember(null);
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Could not renew membership.";
@@ -414,55 +425,53 @@ export default function MembersPage() {
   return (
     <div className="space-y-6">
       {/* Page Title & Top Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-            Members Directory
-          </h1>
-          <p className="text-sm text-[#5F5768]">
-            Click any member row to open their full profile, membership history, payments, and attendance.
-          </p>
-        </div>
+      <MotionFadeIn>
+        <PageHeader
+          icon={<Users className="w-5 h-5" />}
+          title="Members Directory"
+          description="Click any member row to open their full profile, membership history, payments, and attendance."
+          actions={
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!memberDataReady}
+                onClick={() => setExportModalOpen(true)}
+                className="text-xs gap-1.5"
+                title="Export Members or Attendance (Excel / CSV)"
+              >
+                <Download className="w-3.5 h-3.5" /> Export
+                {selectedMemberIds.length > 0 ? ` (${selectedMemberIds.length})` : ""}
+              </Button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!memberDataReady}
-            onClick={() => setExportModalOpen(true)}
-            className="text-xs gap-1.5"
-            title="Export Members or Attendance (Excel / CSV)"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-            {selectedMemberIds.length > 0 ? ` (${selectedMemberIds.length})` : ""}
-          </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!memberDataReady}
+                onClick={() => setImportModalOpen(true)}
+                className="text-xs gap-1.5"
+                title="Import Members from CSV"
+              >
+                <Upload className="w-3.5 h-3.5" /> Import
+              </Button>
 
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!memberDataReady}
-            onClick={() => setImportModalOpen(true)}
-            className="text-xs gap-1.5"
-            title="Import Members from CSV"
-          >
-            <Upload className="w-3.5 h-3.5" /> Import
-          </Button>
-
-          <Button
-            size="sm"
-            disabled={!memberDataReady || (memberCapacity !== null && !memberCapacity.can_add_members)}
-            onClick={() => router.push("/business/members/new")}
-            title={
-              memberCapacity && !memberCapacity.can_add_members
-                ? "Member capacity reached. Contact platform administrator to upgrade."
-                : undefined
-            }
-            className="text-xs gap-1.5 shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Member
-          </Button>
-        </div>
-      </div>
+              <Button
+                size="sm"
+                disabled={!memberDataReady || (memberCapacity !== null && !memberCapacity.can_add_members)}
+                onClick={() => router.push("/business/members/new")}
+                title={
+                  memberCapacity && !memberCapacity.can_add_members
+                    ? "Member capacity reached. Contact platform administrator to upgrade."
+                    : undefined
+                }
+                className="text-xs gap-1.5 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Member
+              </Button>
+            </>
+          }
+        />
+      </MotionFadeIn>
 
       <MemberCapacityBanner capacity={memberCapacity} />
 
@@ -493,29 +502,38 @@ export default function MembersPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {[
-          { label: "Total Members", value: countAll, tone: "text-[#581C87]", accent: "bg-[#581C87]" },
-          { label: "Active Members", value: countActive, tone: "text-emerald-700", accent: "bg-emerald-600" },
-          { label: "Expiring Soon", value: countExpiring, tone: "text-amber-700", accent: "bg-amber-500" },
-          { label: "Expired Members", value: countExpired, tone: "text-rose-700", accent: "bg-rose-600" },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="rounded-2xl border border-[#EAE5EF] bg-white p-4 shadow-[var(--memsubs-shadow-card)] transition-colors hover:border-[#D8C9E8]"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
-                {item.label}
-              </p>
-              <span className={`h-2 w-2 rounded-full ${item.accent}`} aria-hidden="true" />
-            </div>
-            <p className={`mt-2 text-2xl font-bold tabular-nums ${item.tone}`}>
-              {!memberDataReady ? "—" : item.value}
-            </p>
-          </div>
-        ))}
-      </div>
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Total Members"
+            value={!memberDataReady ? "—" : <AnimatedNumber value={countAll} />}
+            icon={<Users className="w-5 h-5" />}
+            tone="brand"
+            subtitle="All non-archived records"
+          />
+          <StatCard
+            label="Active Members"
+            value={!memberDataReady ? "—" : <AnimatedNumber value={countActive} />}
+            icon={<UserCheck className="w-5 h-5" />}
+            tone="emerald"
+            subtitle="Currently active plans"
+          />
+          <StatCard
+            label="Expiring Soon"
+            value={!memberDataReady ? "—" : <AnimatedNumber value={countExpiring} />}
+            icon={<RefreshCw className="w-5 h-5" />}
+            tone={countExpiring > 0 ? "amber" : "emerald"}
+            subtitle="Upcoming renewals"
+          />
+          <StatCard
+            label="Expired Members"
+            value={!memberDataReady ? "—" : <AnimatedNumber value={countExpired} />}
+            icon={<CheckCircle2 className="w-5 h-5" />}
+            tone={countExpired > 0 ? "rose" : "emerald"}
+            subtitle={countExpired > 0 ? "Need renewal follow-up" : "No expired members"}
+          />
+        </div>
+      </MotionFadeIn>
 
       {/* Quick Attendance Access Widget (No extra sidebar menu) */}
       {manualAttendanceEnabled && memberDataReady && (

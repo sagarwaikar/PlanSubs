@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MotionFadeIn } from "@/components/ui/motion-primitives";
 
 interface PublicEnquiryFormProps {
   slug: string;
@@ -65,18 +66,20 @@ export default function PublicEnquiryForm({ slug, options }: PublicEnquiryFormPr
 
   if (submitted) {
     return (
-      <div
-        role="status"
-        className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-6 text-center space-y-2.5"
-      >
-        <div className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-emerald-100 text-emerald-700">
-          <CheckCircle2 className="h-6 w-6" />
+      <MotionFadeIn>
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-6 text-center space-y-2.5"
+        >
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200">
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
+          <h2 className="text-base font-bold text-emerald-950">Enquiry Submitted 🎉</h2>
+          <p className="text-sm text-emerald-900 leading-relaxed">
+            Thank you! Your enquiry has been submitted successfully. Our team will contact you soon.
+          </p>
         </div>
-        <h2 className="text-base font-bold text-emerald-950">Enquiry Submitted</h2>
-        <p className="text-sm text-emerald-900 leading-relaxed">
-          Thank you! Your enquiry has been submitted successfully. Our team will contact you soon.
-        </p>
-      </div>
+      </MotionFadeIn>
     );
   }
 
@@ -131,7 +134,7 @@ export default function PublicEnquiryForm({ slug, options }: PublicEnquiryFormPr
       {/* 3. Interested In – Optional dropdown */}
       <div className="space-y-1.5">
         <label htmlFor="enquiry-interest" className="block text-sm font-medium text-[#18121F]">
-          Interested In <span className="text-xs font-normal text-[#716879]">(Optional)</span>
+          Interested In <span className="text-xs font-normal text-[#5F5768]">(Optional)</span>
         </label>
         <select
           id="enquiry-interest"
@@ -151,7 +154,7 @@ export default function PublicEnquiryForm({ slug, options }: PublicEnquiryFormPr
       {/* 4. Message – Optional */}
       <div className="space-y-1.5">
         <label htmlFor="enquiry-message" className="block text-sm font-medium text-[#18121F]">
-          Message <span className="text-xs font-normal text-[#716879]">(Optional)</span>
+          Message <span className="text-xs font-normal text-[#5F5768]">(Optional)</span>
         </label>
         <textarea
           id="enquiry-message"

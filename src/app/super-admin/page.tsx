@@ -26,8 +26,11 @@ import { Input } from "@/components/ui/input";
 import { MiniBarChart, DonutChart } from "@/components/ui/analytics-charts";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
 import { ReportsCenterDialog } from "@/components/exports/reports-center-dialog";
 import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
 import type { ActivityLog, SaaSPayment } from "@/types";
 
 interface OverviewResponse {
@@ -171,10 +174,9 @@ export default function SuperAdminDashboardPage() {
 
       window.dispatchEvent(new Event("memsubs:admin-updated"));
       setRecordPaymentOpen(false);
-      toast({
-        variant: "success",
-        title: "SaaS payment recorded",
-        description: `${formatCurrency(Number(saasPayForm.amount))} logged successfully.`,
+      celebratePayment();
+      sonnerToast.success("Payment saved ✅", {
+        description: `${formatCurrency(Number(saasPayForm.amount))} SaaS payment logged successfully.`,
       });
       setSaasPayForm((prev) => ({
         ...prev,
@@ -262,62 +264,66 @@ export default function SuperAdminDashboardPage() {
         </div>
       )}
 
-      {/* 4 Core KPI Cards (Fillow-inspired StatCard system) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <StatCard
-          label="Total Businesses"
-          value={metrics?.totalBusinesses ?? 0}
-          icon={<Building2 className="w-5 h-5" />}
-          tone="brand"
-          progressPercent={activeBusinessShare}
-          subtitle={
-            <>
-              <span className="text-emerald-700 font-semibold">
-                {metrics?.activeBusinesses ?? 0} active
-              </span>{" "}
-              • {metrics?.trialBusinesses ?? 0} trial • {metrics?.suspendedBusinesses ?? 0} suspended
-            </>
-          }
-        />
+      {/* 4 Core KPI Cards */}
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <StatCard
+            label="Total Businesses"
+            value={<AnimatedNumber value={metrics?.totalBusinesses ?? 0} />}
+            icon={<Building2 className="w-5 h-5" />}
+            tone="brand"
+            progressPercent={activeBusinessShare}
+            subtitle={
+              <>
+                <span className="text-emerald-700 font-semibold">
+                  {metrics?.activeBusinesses ?? 0} active
+                </span>{" "}
+                • {metrics?.trialBusinesses ?? 0} trial • {metrics?.suspendedBusinesses ?? 0} suspended
+              </>
+            }
+          />
 
-        <StatCard
-          label="Estimated MRR"
-          value={formatCurrency(metrics?.estimatedMRR ?? 0)}
-          icon={<TrendingUp className="w-5 h-5" />}
-          tone="emerald"
-          subtitle="Active SaaS plans normalized monthly"
-        />
+          <StatCard
+            label="Estimated MRR"
+            value={<AnimatedNumber value={metrics?.estimatedMRR ?? 0} formatter={formatCurrency} />}
+            icon={<TrendingUp className="w-5 h-5" />}
+            tone="emerald"
+            subtitle="Active SaaS plans normalized monthly"
+          />
 
-        <StatCard
-          label="SaaS Fees Collected"
-          value={
-            <span className="text-[#581C87]">
-              {formatCurrency(metrics?.totalFeesCollected ?? 0)}
-            </span>
-          }
-          icon={<ArrowUpRight className="w-5 h-5" />}
-          tone="brand"
-          subtitle={
-            <>
-              {metrics?.completedInvoicesCount ?? 0} paid invoices
-              {(metrics?.pendingPaymentsCount ?? 0) > 0 && (
-                <span className="text-amber-700 font-semibold">
-                  {" "}
-                  • {metrics?.pendingPaymentsCount} pending
-                </span>
-              )}
-            </>
-          }
-        />
+          <StatCard
+            label="SaaS Fees Collected"
+            value={
+              <AnimatedNumber
+                value={metrics?.totalFeesCollected ?? 0}
+                formatter={formatCurrency}
+                className="text-[#581C87]"
+              />
+            }
+            icon={<ArrowUpRight className="w-5 h-5" />}
+            tone="brand"
+            subtitle={
+              <>
+                {metrics?.completedInvoicesCount ?? 0} paid invoices
+                {(metrics?.pendingPaymentsCount ?? 0) > 0 && (
+                  <span className="text-amber-700 font-semibold">
+                    {" "}
+                    • {metrics?.pendingPaymentsCount} pending
+                  </span>
+                )}
+              </>
+            }
+          />
 
-        <StatCard
-          label="Upcoming Renewals"
-          value={metrics?.upcomingRenewalsCount ?? 0}
-          icon={<CalendarClock className="w-5 h-5" />}
-          tone={(metrics?.upcomingRenewalsCount ?? 0) > 0 ? "amber" : "emerald"}
-          subtitle={`Due within ${metrics?.reminderWindowDays ?? 15} days or expired`}
-        />
-      </div>
+          <StatCard
+            label="Upcoming Renewals"
+            value={<AnimatedNumber value={metrics?.upcomingRenewalsCount ?? 0} />}
+            icon={<CalendarClock className="w-5 h-5" />}
+            tone={(metrics?.upcomingRenewalsCount ?? 0) > 0 ? "blue" : "emerald"}
+            subtitle={`Due within ${metrics?.reminderWindowDays ?? 15} days or expired`}
+          />
+        </div>
+      </MotionFadeIn>
 
       {/* Charts Row: SaaS Revenue Chart + Business Subscription Status Overview */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">

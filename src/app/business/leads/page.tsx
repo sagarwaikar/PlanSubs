@@ -47,7 +47,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
 import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
 import { ExportDialog } from "@/components/exports/export-dialog";
 import type { Lead } from "@/types";
 
@@ -287,7 +290,9 @@ export default function LeadsPage() {
       return;
     }
     addLead(leadForm);
-    toast.success("Lead added", `${leadForm.fullName} added to your leads pipeline.`);
+    sonnerToast.success("Lead added ✅", {
+      description: `${leadForm.fullName} added to your leads pipeline.`,
+    });
     setAddLeadOpen(false);
     setLeadForm({
       fullName: "",
@@ -335,6 +340,16 @@ export default function LeadsPage() {
         }
       } else if (convertModalLead.source === "public_enquiry_form") {
         await changeLeadStatus(convertModalLead, "converted");
+      }
+      if (convertForm.paidAmount > 0) {
+        celebratePayment();
+        sonnerToast.success("Payment saved ✅", {
+          description: `${convertModalLead.full_name} converted to member with ${formatCurrency(convertForm.paidAmount)}.`,
+        });
+      } else {
+        sonnerToast.success("Lead converted ✅", {
+          description: `${convertModalLead.full_name} added as a member.`,
+        });
       }
       setConvertModalLead(null);
     } catch (error) {
@@ -451,42 +466,44 @@ export default function LeadsPage() {
       )}
 
       {/* 4-Card Lead Funnel Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          label="Total Inquiries"
-          value={countAll}
-          icon={<UserPlus className="w-5 h-5" />}
-          tone="brand"
-          subtitle="All captured prospects"
-        />
-        <StatCard
-          label="New (Action Needed)"
-          value={<span className="text-blue-700">{countNew}</span>}
-          icon={<Sparkles className="w-5 h-5" />}
-          tone="blue"
-          subtitle="Awaiting first contact"
-        />
-        <StatCard
-          label="Follow-Up & Trial"
-          value={<span className="text-amber-700">{countFollowUp + countTrial}</span>}
-          icon={<Clock className="w-5 h-5" />}
-          tone="amber"
-          subtitle={`${countFollowUp} follow-up · ${countTrial} trial`}
-        />
-        <StatCard
-          label="Converted"
-          value={
-            <span className="inline-flex items-baseline gap-2">
-              <span className="text-emerald-700">{countConverted}</span>
-              <span className="text-xs font-semibold text-[#5F5768]">({conversionRate}%)</span>
-            </span>
-          }
-          icon={<TrendingUp className="w-5 h-5" />}
-          tone="emerald"
-          progressPercent={Number(conversionRate)}
-          subtitle="Lead-to-member conversion rate"
-        />
-      </div>
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            label="Total Inquiries"
+            value={<AnimatedNumber value={countAll} />}
+            icon={<UserPlus className="w-5 h-5" />}
+            tone="brand"
+            subtitle="All captured prospects"
+          />
+          <StatCard
+            label="New (Action Needed)"
+            value={<AnimatedNumber value={countNew} className="text-blue-700" />}
+            icon={<Sparkles className="w-5 h-5" />}
+            tone="blue"
+            subtitle="Awaiting first contact"
+          />
+          <StatCard
+            label="Follow-Up & Trial"
+            value={<AnimatedNumber value={countFollowUp + countTrial} className="text-amber-700" />}
+            icon={<Clock className="w-5 h-5" />}
+            tone="amber"
+            subtitle={`${countFollowUp} follow-up · ${countTrial} trial`}
+          />
+          <StatCard
+            label="Converted"
+            value={
+              <span className="inline-flex items-baseline gap-2">
+                <AnimatedNumber value={countConverted} className="text-emerald-700" />
+                <span className="text-xs font-semibold text-[#5F5768]">({conversionRate}%)</span>
+              </span>
+            }
+            icon={<TrendingUp className="w-5 h-5" />}
+            tone="emerald"
+            progressPercent={Number(conversionRate)}
+            subtitle="Lead-to-member conversion rate"
+          />
+        </div>
+      </MotionFadeIn>
 
       {/* Public Enquiry Form Share Card */}
       {publicSettings && (

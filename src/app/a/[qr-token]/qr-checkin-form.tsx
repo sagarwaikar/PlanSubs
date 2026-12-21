@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { formatAttendanceTime } from "@/lib/attendance-utils";
 import { QR_ATTENDANCE_MAX_ACCURACY_METRES } from "@/lib/attendance-gps";
 import { CheckCircle2, AlertCircle, Loader2, ShieldCheck, Clock, MapPin } from "lucide-react";
+import { MotionFadeIn } from "@/components/ui/motion-primitives";
 
 interface QrCheckInFormProps {
   qrToken: string;
@@ -145,34 +146,38 @@ export function QrCheckInForm({ qrToken, businessName, timezone }: QrCheckInForm
 
   if (result?.type === "success") {
     return (
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-5 text-center space-y-3">
-        <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-        <div>
-          <h2 className="text-base font-bold text-emerald-950">Check-In Confirmed!</h2>
-          <p className="text-xs text-emerald-800 mt-1">
-            Welcome, <strong>{result.memberName}</strong>. Your attendance at{" "}
-            <strong>{businessName}</strong> has been recorded.
-          </p>
+      <MotionFadeIn>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-5 text-center space-y-3">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200">
+            <CheckCircle2 className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-emerald-950">Check-In Confirmed! 🎉</h2>
+            <p className="text-xs text-emerald-800 mt-1">
+              Welcome, <strong>{result.memberName}</strong>. Your attendance at{" "}
+              <strong>{businessName}</strong> has been recorded.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-white border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-900">
+            <Clock className="w-3.5 h-3.5 text-emerald-600" />
+            {formatAttendanceTime(result.checkInTime, timezone)} • {result.attendanceDate}
+          </div>
+          <div className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setResult(null);
+                requestGps();
+              }}
+              className="text-xs"
+            >
+              Check in another member
+            </Button>
+          </div>
         </div>
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-white border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-900">
-          <Clock className="w-3.5 h-3.5 text-emerald-600" />
-          {formatAttendanceTime(result.checkInTime, timezone)} • {result.attendanceDate}
-        </div>
-        <div className="pt-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setResult(null);
-              requestGps();
-            }}
-            className="text-xs"
-          >
-            Check in another member
-          </Button>
-        </div>
-      </div>
+      </MotionFadeIn>
     );
   }
 
@@ -188,7 +193,7 @@ export function QrCheckInForm({ qrToken, businessName, timezone }: QrCheckInForm
           <h2 className="text-sm font-bold text-[#18121F]">
             {gpsStatus === "loading" ? "Verifying your location..." : "Location verification required"}
           </h2>
-          <p className="text-xs text-[#716879]">
+          <p className="text-xs text-[#5F5768]">
             QR attendance requires location permission and an accurate reading from within the business area.
           </p>
           {gpsError && <p role="alert" className="text-xs font-medium text-rose-700">{gpsError}</p>}

@@ -37,6 +37,9 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatCard } from "@/components/ui/stat-card";
 import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
+import { celebratePayment } from "@/lib/celebrate";
 import { MiniBarChart, DonutChart } from "@/components/ui/analytics-charts";
 import { BusinessBrandMark } from "@/components/layout/business-brand-mark";
 import { QrAttendancePosterCard } from "@/components/business/qr-attendance-poster-card";
@@ -314,6 +317,10 @@ export default function BusinessDashboardPage() {
         return;
       }
       setCollectPaymentOpen(false);
+      celebratePayment();
+      sonnerToast.success("Payment saved ✅", {
+        description: `${formatCurrency(paymentForm.amount)} recorded successfully.`,
+      });
       setPaymentForm({
         membershipId: "",
         amount: 0,
@@ -328,81 +335,94 @@ export default function BusinessDashboardPage() {
     }
   };
 
+  const timeGreeting = useMemo(() => {
+    if (!isClientHydrated) return { label: "Welcome back", emoji: "👋" };
+    const hour = new Date().getHours();
+    if (hour < 12) return { label: "Good morning", emoji: "👋" };
+    if (hour < 17) return { label: "Good afternoon", emoji: "☀️" };
+    return { label: "Good evening", emoji: "🌙" };
+  }, [isClientHydrated]);
+
+  const openCollectModal = () => {
+    if (membersWithBalance.length > 0) {
+      setPaymentForm((prev) => ({
+        ...prev,
+        membershipId: membersWithBalance[0].current_membership?.id || "",
+        amount: membersWithBalance[0].current_membership?.balance_amount || 0,
+      }));
+    }
+    setPaymentError(null);
+    setCollectPaymentOpen(true);
+  };
+
   return (
     <div className="space-y-6">
-      {/* Branded Workspace Header & Quick Actions */}
-      <div className="rounded-2xl border border-[#EAE5EF] bg-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[var(--memsubs-shadow-card)]">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <BusinessBrandMark
-            name={currentBusiness?.name}
-            logoUrl={currentBusiness?.logo_url}
-            size="lg"
-          />
-          <div className="min-w-0">
-            <h1 className="!text-xl sm:!text-2xl font-bold tracking-tight text-[#18121F] truncate">
-              {currentBusiness?.name || "Business"} Dashboard
-            </h1>
-            <p className="text-xs sm:text-sm text-[#5F5768] mt-0.5">
-              {formatAttendanceDateLabel(todayLocalDate)} • Live overview of members, collections, and renewals.
-            </p>
+      {/* Branded Workspace Greeting & Quick Actions */}
+      <MotionFadeIn>
+        <div className="rounded-2xl border border-[#E6DDF0] bg-white p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-[var(--memsubs-shadow-card)]">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <BusinessBrandMark
+              name={currentBusiness?.name}
+              logoUrl={currentBusiness?.logo_url}
+              size="lg"
+            />
+            <div className="min-w-0">
+              <h1 className="!text-xl sm:!text-2xl font-bold tracking-tight text-[#18121F] break-words leading-snug">
+                {timeGreeting.label} {timeGreeting.emoji}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#5F5768] mt-0.5 break-words">
+                <span className="font-semibold text-[#18121F]">
+                  {currentBusiness?.name || "Your Workspace"}
+                </span>{" "}
+                · {formatAttendanceDateLabel(todayLocalDate)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => router.push("/business/reports")}
+              className="text-xs gap-1.5 h-9 text-[#5F5768] hover:text-[#581C87]"
+            >
+              <BarChart3 className="w-4 h-4" /> Reports
+            </Button>
+
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setNewLeadOpen(true)}
+              className="text-xs gap-1.5 h-9 text-[#5F5768] hover:text-[#581C87]"
+            >
+              <UserPlus className="w-4 h-4" /> Add Lead
+            </Button>
+
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={openCollectModal}
+              className="text-xs gap-1.5 h-9 border-[#E5DAF1] text-[#18121F]"
+            >
+              <CreditCard className="w-4 h-4 text-emerald-600" /> Collect Balance
+            </Button>
+
+            <Button
+              size="sm"
+              onClick={() => router.push("/business/members/new")}
+              disabled={memberCapacity !== null && !memberCapacity.can_add_members}
+              title={
+                memberCapacity && !memberCapacity.can_add_members
+                  ? "Member capacity reached. Contact platform administrator to upgrade."
+                  : "Add a new member"
+              }
+              className="text-xs gap-1.5 h-9 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> New Member
+            </Button>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => router.push("/business/reports")}
-            className="text-xs gap-1.5 h-9"
-          >
-            <BarChart3 className="w-3.5 h-3.5" style={{ color: "var(--brand-primary, #581C87)" }} />{" "}
-            Reports
-          </Button>
-
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setNewLeadOpen(true)}
-            className="text-xs gap-1.5 h-9"
-          >
-            <UserPlus className="w-3.5 h-3.5" style={{ color: "var(--brand-primary, #581C87)" }} />{" "}
-            Add Lead
-          </Button>
-
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              if (membersWithBalance.length > 0) {
-                setPaymentForm((prev) => ({
-                  ...prev,
-                  membershipId: membersWithBalance[0].current_membership?.id || "",
-                  amount: membersWithBalance[0].current_membership?.balance_amount || 0,
-                }));
-              }
-              setPaymentError(null);
-              setCollectPaymentOpen(true);
-            }}
-            className="text-xs gap-1.5 h-9"
-          >
-            <CreditCard className="w-3.5 h-3.5 text-emerald-600" /> Collect Balance
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={() => router.push("/business/members/new")}
-            disabled={memberCapacity !== null && !memberCapacity.can_add_members}
-            title={
-              memberCapacity && !memberCapacity.can_add_members
-                ? "Member capacity reached. Contact platform administrator to upgrade."
-                : "Add a new member"
-            }
-            className="text-xs gap-1.5 h-9"
-          >
-            <Plus className="w-3.5 h-3.5" /> New Member
-          </Button>
-        </div>
-      </div>
+      </MotionFadeIn>
 
       <MemberCapacityBanner capacity={memberCapacity} />
 
@@ -503,101 +523,121 @@ export default function BusinessDashboardPage() {
         );
       })()}
 
-      {/* 4 Core KPI Cards (Fillow-inspired StatCard system) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <StatCard
-          label="Active Members"
-          value={activeMembers.length}
-          icon={<Users className="w-5 h-5" />}
-          tone="brand"
-          progressPercent={
-            memberCapacity && !memberCapacity.is_unlimited && memberCapacity.usage_percent !== null
-              ? memberCapacity.usage_percent
-              : undefined
-          }
-          subtitle={
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-semibold text-[#18121F]">
-                  {nonArchivedMembers.length} total
-                </span>
-                <span>•</span>
-                <span className={expiredMembers.length > 0 ? "text-rose-600 font-medium" : ""}>
-                  {expiredMembers.length} expired
-                </span>
-              </div>
-              {memberCapacity &&
-                memberCapacity.status !== "unavailable" &&
-                memberCapacity.member_count !== null && (
-                  <div className="pt-1.5 border-t border-[#F1ECF5] flex items-center justify-between text-[11px] font-medium text-[#18121F] tabular-nums">
-                    <span>
-                      {memberCapacity.is_unlimited || memberCapacity.member_limit === null
-                        ? `${memberCapacity.member_count} / Unlimited`
-                        : `${memberCapacity.member_count} / ${memberCapacity.member_limit} (${memberCapacity.remaining} left)`}
-                    </span>
-                    {!memberCapacity.is_unlimited && memberCapacity.usage_percent !== null && (
-                      <span
-                        className={
-                          memberCapacity.status === "exceeded" ||
-                          memberCapacity.status === "limit_reached"
-                            ? "text-rose-600 font-semibold"
-                            : memberCapacity.status === "upgrade_90" ||
-                                memberCapacity.status === "warning_80"
-                              ? "text-amber-700 font-semibold"
-                              : "text-[#5F5768]"
-                        }
-                      >
-                        {memberCapacity.usage_percent}%
-                      </span>
-                    )}
-                  </div>
-                )}
-            </div>
-          }
-        />
-
-        <StatCard
-          label="Renewals Due"
-          value={urgentRenewals.length}
-          icon={<RefreshCw className="w-5 h-5" />}
-          tone={urgentRenewals.length > 0 ? "amber" : "emerald"}
-          subtitle={
-            <div className="flex items-center gap-1.5">
-              <span className="text-amber-700 font-medium">{expiringSoon.length} expiring</span>
-              {gracePeriodEnabled && (
-                <>
+      {/* 4 Core KPI Cards */}
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <StatCard
+            label="Active Members"
+            value={<AnimatedNumber value={activeMembers.length} />}
+            icon={<Users className="w-5 h-5" />}
+            tone="brand"
+            progressPercent={
+              memberCapacity && !memberCapacity.is_unlimited && memberCapacity.usage_percent !== null
+                ? memberCapacity.usage_percent
+                : undefined
+            }
+            subtitle={
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-semibold text-[#18121F]">
+                    {nonArchivedMembers.length} total
+                  </span>
                   <span>•</span>
-                  <span>{inGracePeriod.length} in grace</span>
-                </>
-              )}
-            </div>
-          }
-        />
+                  <span className={expiredMembers.length > 0 ? "text-rose-600 font-medium" : ""}>
+                    {expiredMembers.length} expired
+                  </span>
+                </div>
+                {memberCapacity &&
+                  memberCapacity.status !== "unavailable" &&
+                  memberCapacity.member_count !== null && (
+                    <div className="pt-1.5 border-t border-[#F1ECF5] flex items-center justify-between text-[11px] font-medium text-[#18121F] tabular-nums gap-2">
+                      <span>
+                        {memberCapacity.is_unlimited || memberCapacity.member_limit === null
+                          ? `${memberCapacity.member_count} members (Unlimited)`
+                          : `${memberCapacity.member_count} / ${memberCapacity.member_limit} members used`}
+                      </span>
+                      {!memberCapacity.is_unlimited && memberCapacity.usage_percent !== null && (
+                        <span
+                          className={
+                            memberCapacity.status === "exceeded" ||
+                            memberCapacity.status === "limit_reached"
+                              ? "text-rose-600 font-semibold"
+                              : memberCapacity.status === "upgrade_90" ||
+                                  memberCapacity.status === "warning_80"
+                                ? "text-amber-700 font-semibold"
+                                : "text-[#5F5768]"
+                          }
+                        >
+                          {memberCapacity.usage_percent}%
+                        </span>
+                      )}
+                    </div>
+                  )}
+              </div>
+            }
+          />
 
-        <StatCard
-          label="Pending Balance"
-          value={
-            <span className={totalOutstandingBalance > 0 ? "text-rose-700" : "text-[#18121F]"}>
-              {formatCurrency(totalOutstandingBalance)}
-            </span>
-          }
-          icon={<AlertTriangle className="w-5 h-5" />}
-          tone={totalOutstandingBalance > 0 ? "rose" : "emerald"}
-          subtitle={`From ${membersWithBalance.length} ${
-            membersWithBalance.length === 1 ? "member" : "members"
-          } with dues`}
-        />
+          <StatCard
+            label="Renewals Due"
+            value={<AnimatedNumber value={urgentRenewals.length} />}
+            icon={<RefreshCw className="w-5 h-5" />}
+            tone={urgentRenewals.length > 0 ? "amber" : "emerald"}
+            subtitle={
+              <div className="flex items-center gap-1.5">
+                <span className="text-amber-700 font-medium">{expiringSoon.length} expiring</span>
+                {gracePeriodEnabled && (
+                  <>
+                    <span>•</span>
+                    <span>{inGracePeriod.length} in grace</span>
+                  </>
+                )}
+              </div>
+            }
+          />
 
-        <StatCard
-          label="Total Collection"
-          value={formatCurrency(totalCollection)}
-          icon={<ArrowUpRight className="w-5 h-5" />}
-          tone="emerald"
-          subtitle={`${businessPayments.length} ${
-            businessPayments.length === 1 ? "payment" : "payments"
-          } recorded`}
-        />
-      </div>
+          <StatCard
+            label="Pending Balance"
+            highlight={totalOutstandingBalance > 0}
+            value={
+              <AnimatedNumber
+                value={totalOutstandingBalance}
+                formatter={formatCurrency}
+                className={totalOutstandingBalance > 0 ? "text-rose-700" : "text-[#18121F]"}
+              />
+            }
+            icon={<AlertTriangle className="w-5 h-5" />}
+            tone={totalOutstandingBalance > 0 ? "rose" : "emerald"}
+            subtitle={
+              totalOutstandingBalance > 0
+                ? `From ${membersWithBalance.length} ${
+                    membersWithBalance.length === 1 ? "member" : "members"
+                  } with dues`
+                : "All dues cleared!"
+            }
+            action={
+              totalOutstandingBalance > 0 ? (
+                <Button
+                  size="sm"
+                  onClick={openCollectModal}
+                  className="w-full h-9 text-xs gap-1.5 bg-rose-600 hover:bg-rose-700 text-white shadow-xs"
+                >
+                  <CreditCard className="w-3.5 h-3.5" /> Collect
+                </Button>
+              ) : undefined
+            }
+          />
+
+          <StatCard
+            label="Total Collection"
+            value={<AnimatedNumber value={totalCollection} formatter={formatCurrency} />}
+            icon={<ArrowUpRight className="w-5 h-5" />}
+            tone="emerald"
+            subtitle={`${businessPayments.length} ${
+              businessPayments.length === 1 ? "payment" : "payments"
+            } recorded`}
+          />
+        </div>
+      </MotionFadeIn>
 
       {/* Compact Today's Attendance Summary */}
       {attendanceEnabled && (

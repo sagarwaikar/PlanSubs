@@ -42,7 +42,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
 import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
 import type { SaaSPayment } from "@/types";
 
 interface BusinessOption {
@@ -213,9 +216,8 @@ export default function SuperAdminPaymentsPage() {
       }
       window.dispatchEvent(new Event("memsubs:admin-updated"));
       setRecordOpen(false);
-      toast({
-        variant: "success",
-        title: "SaaS payment recorded",
+      celebratePayment();
+      sonnerToast.success("Payment saved ✅", {
         description: `${formatCurrency(Number(form.amount))} saved successfully.`,
       });
       setForm((prev) => ({ ...prev, referenceNo: "", notes: "" }));
@@ -237,10 +239,12 @@ export default function SuperAdminPaymentsPage() {
       });
       if (res.ok) {
         window.dispatchEvent(new Event("memsubs:admin-updated"));
-        toast({
-          variant: "success",
-          title: status === "completed" ? "Payment marked paid" : "Payment marked failed",
-        });
+        if (status === "completed") {
+          celebratePayment();
+          sonnerToast.success("Payment saved ✅", { description: "Invoice marked as paid." });
+        } else {
+          sonnerToast.info("Payment marked failed");
+        }
         await loadData();
       } else {
         toast({ variant: "error", title: "Could not update payment status" });
@@ -291,46 +295,55 @@ export default function SuperAdminPaymentsPage() {
       </div>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        <StatCard
-          label="Total Collected"
-          value={<span className="text-[#581C87]">{formatCurrency(metrics.completedTotal)}</span>}
-          icon={<CheckCircle2 className="w-5 h-5" />}
-          tone="emerald"
-          progressPercent={
-            metrics.totalCount > 0 ? (metrics.completedCount / metrics.totalCount) * 100 : 0
-          }
-          subtitle={`${metrics.completedCount} completed payment(s)`}
-        />
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <StatCard
+            label="Total Collected"
+            value={
+              <AnimatedNumber
+                value={metrics.completedTotal}
+                formatter={formatCurrency}
+                className="text-[#581C87]"
+              />
+            }
+            icon={<CheckCircle2 className="w-5 h-5" />}
+            tone="emerald"
+            progressPercent={
+              metrics.totalCount > 0 ? (metrics.completedCount / metrics.totalCount) * 100 : 0
+            }
+            subtitle={`${metrics.completedCount} completed payment(s)`}
+          />
 
-        <StatCard
-          label="Pending Payments"
-          value={formatCurrency(metrics.pendingTotal)}
-          icon={<Clock className="w-5 h-5" />}
-          tone={metrics.pendingCount > 0 ? "amber" : "brand"}
-          subtitle={`${metrics.pendingCount} awaiting confirmation`}
-        />
+          <StatCard
+            label="Pending Payments"
+            value={<AnimatedNumber value={metrics.pendingTotal} formatter={formatCurrency} />}
+            icon={<Clock className="w-5 h-5" />}
+            tone={metrics.pendingCount > 0 ? "amber" : "brand"}
+            subtitle={`${metrics.pendingCount} awaiting confirmation`}
+          />
 
-        <StatCard
-          label="Failed Transactions"
-          value={
-            <span className={metrics.failedCount > 0 ? "text-rose-700" : "text-[#18121F]"}>
-              {metrics.failedCount}
-            </span>
-          }
-          icon={<AlertTriangle className="w-5 h-5" />}
-          tone={metrics.failedCount > 0 ? "rose" : "brand"}
-          subtitle="Marked as failed"
-        />
+          <StatCard
+            label="Failed Transactions"
+            value={
+              <AnimatedNumber
+                value={metrics.failedCount}
+                className={metrics.failedCount > 0 ? "text-rose-700" : "text-[#18121F]"}
+              />
+            }
+            icon={<AlertTriangle className="w-5 h-5" />}
+            tone={metrics.failedCount > 0 ? "rose" : "brand"}
+            subtitle="Marked as failed"
+          />
 
-        <StatCard
-          label="Total SaaS Invoices"
-          value={metrics.totalCount}
-          icon={<Receipt className="w-5 h-5" />}
-          tone="brand"
-          subtitle="All platform billing records"
-        />
-      </div>
+          <StatCard
+            label="Total SaaS Invoices"
+            value={<AnimatedNumber value={metrics.totalCount} />}
+            icon={<Receipt className="w-5 h-5" />}
+            tone="brand"
+            subtitle="All platform billing records"
+          />
+        </div>
+      </MotionFadeIn>
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">

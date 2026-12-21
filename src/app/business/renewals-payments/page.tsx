@@ -44,8 +44,12 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar } from "@/components/ui/pagination-bar";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
 import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
 import { RenewalBalanceSummary } from "@/components/members/renewal-balance-summary";
 import { getMemberAuthoritativeFinancialTotals } from "@/lib/member-financials";
 import { getEnabledMemberPaymentModes, isDirectUpiEnabled } from "@/lib/payment-options";
@@ -415,7 +419,16 @@ export default function RenewalsPaymentsPage() {
         startDate: renewalForm.extendFromPreviousExpiry ? undefined : renewalForm.startDate,
         notes: renewalForm.notes,
       });
-      toast.success("Membership renewed", `${renewModalMember.full_name} has been renewed.`);
+      if (renewalForm.paidAmount > 0) {
+        celebratePayment();
+        sonnerToast.success("Payment saved ✅", {
+          description: `${renewModalMember.full_name} renewed with ${formatCurrency(renewalForm.paidAmount)}.`,
+        });
+      } else {
+        sonnerToast.success("Membership renewed ✅", {
+          description: `${renewModalMember.full_name} has been renewed.`,
+        });
+      }
       setRenewModalMember(null);
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Could not renew membership.";
@@ -461,10 +474,10 @@ export default function RenewalsPaymentsPage() {
         ref: payment.transaction_ref || payment.id,
         date: formatDate(payment.paid_at),
       });
-      toast.success(
-        "Payment recorded",
-        `${formatCurrency(payment.amount)} received from ${targetMember.full_name}.`
-      );
+      celebratePayment();
+      sonnerToast.success("Payment saved ✅", {
+        description: `${formatCurrency(payment.amount)} received from ${targetMember.full_name}.`,
+      });
       setCollectBalanceModal(null);
       setCollectRef("");
       setCollectNotes("");
@@ -580,78 +593,76 @@ export default function RenewalsPaymentsPage() {
   return (
     <div className="space-y-6">
       {/* Title & Overview */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-            Renewals & Payments
-          </h1>
-          <p className="text-sm text-[#5F5768] mt-0.5">
-            Collect pending balances, track upcoming renewals, and view payment receipts.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            disabled={membersWithBalance.length === 0}
-            title={
-              membersWithBalance.length === 0
-                ? "All member balances are currently cleared."
-                : "Collect a pending member balance"
-            }
-            onClick={() => {
-              setActiveTab("balances");
-              if (membersWithBalance.length > 0) {
-                const target = membersWithBalance[0];
-                setCollectBalanceModal(target);
-                setCollectAmount(target.current_membership?.balance_amount || 0);
-                setCollectMode("upi");
-                setCollectRef("");
-                setCollectNotes("");
-                setCollectBalanceError(null);
-              }
-            }}
-            className="text-xs gap-1.5 bg-[#581C87] text-white hover:bg-[#3B0764]"
-          >
-            <CreditCard className="w-3.5 h-3.5" /> Record Payment
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setImportPaymentsOpen(true)}
-            className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
-            title="Controlled import of historical payment receipts"
-          >
-            <Upload className="w-3.5 h-3.5" /> Import History
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setExportModalOpen(true)}
-            className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
-          >
-            <Download className="w-3.5 h-3.5" /> Export (Excel / CSV)
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={showAnalytics ? "secondary" : "outline"}
-            onClick={() => setShowAnalytics((open) => !open)}
-            aria-expanded={showAnalytics}
-            className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-[#581C87]" />
-            {showAnalytics ? "Hide Charts" : "View Charts"}
-            {showAnalytics ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </Button>
-          <Link
-            href="/business/reports"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE5EF] bg-white px-3 text-xs font-medium text-[#18121F] hover:bg-[#FAFAFC] transition"
-          >
-            Reports
-          </Link>
-        </div>
-      </div>
+      <MotionFadeIn>
+        <PageHeader
+          icon={<RefreshCw className="w-5 h-5" />}
+          title="Renewals & Payments"
+          description="Collect pending balances, track upcoming renewals, and view payment receipts."
+          actions={
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setImportPaymentsOpen(true)}
+                className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
+                title="Controlled import of historical payment receipts"
+              >
+                <Upload className="w-3.5 h-3.5" /> Import History
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setExportModalOpen(true)}
+                className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
+              >
+                <Download className="w-3.5 h-3.5" /> Export (Excel / CSV)
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={showAnalytics ? "secondary" : "outline"}
+                onClick={() => setShowAnalytics((open) => !open)}
+                aria-expanded={showAnalytics}
+                className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-[#581C87]" />
+                {showAnalytics ? "Hide Charts" : "View Charts"}
+                {showAnalytics ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </Button>
+              <Link
+                href="/business/reports"
+                className="inline-flex h-10 sm:h-8 items-center gap-1.5 rounded-lg border border-[#EAE5EF] bg-white px-3 text-xs font-medium text-[#18121F] hover:bg-[#FAFAFC] transition"
+              >
+                Reports
+              </Link>
+              <Button
+                size="sm"
+                disabled={membersWithBalance.length === 0}
+                title={
+                  membersWithBalance.length === 0
+                    ? "All member balances are currently cleared."
+                    : "Collect a pending member balance"
+                }
+                onClick={() => {
+                  setActiveTab("balances");
+                  if (membersWithBalance.length > 0) {
+                    const target = membersWithBalance[0];
+                    setCollectBalanceModal(target);
+                    setCollectAmount(target.current_membership?.balance_amount || 0);
+                    setCollectMode("upi");
+                    setCollectRef("");
+                    setCollectNotes("");
+                    setCollectBalanceError(null);
+                  }
+                }}
+                className="text-xs gap-1.5 bg-[#581C87] text-white hover:bg-[#3B0764] shadow-sm"
+              >
+                <CreditCard className="w-3.5 h-3.5" /> Record Payment
+              </Button>
+            </>
+          }
+        />
+      </MotionFadeIn>
 
       {recentPaymentReceipt && (
         <div
@@ -716,98 +727,131 @@ export default function RenewalsPaymentsPage() {
       )}
 
       {/* Compact 3-Card Operations Strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card
-          onClick={() => setActiveTab("ledger")}
-          className="border-[#EAE5EF] bg-white cursor-pointer hover:border-[#D8C9EC] transition"
-        >
-          <CardContent className="p-4 space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Card
+            onClick={() => setActiveTab("ledger")}
+            className="relative overflow-hidden border-emerald-200/80 bg-white cursor-pointer hover:border-emerald-300 hover:shadow-[var(--memsubs-shadow-card-hover)] transition-all"
+          >
+            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-emerald-600" />
+            <CardContent className="p-4 sm:p-5 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
+                    Collected This Month
+                  </p>
+                  <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#18121F]">
+                    <AnimatedNumber value={monthlyCollectionSummary.total} formatter={formatCurrency} />
+                  </p>
+                </div>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
+                  <IndianRupee className="h-5 w-5" />
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-emerald-50">
+                  {monthlyCollectionSummary.total > 0 && (
+                    <>
+                      <div
+                        style={{ width: `${(monthlyCollectionSummary.upi / monthlyCollectionSummary.total) * 100}%` }}
+                        className="bg-[#581C87] transition-all duration-300"
+                      />
+                      <div
+                        style={{ width: `${(monthlyCollectionSummary.cash / monthlyCollectionSummary.total) * 100}%` }}
+                        className="bg-emerald-500 transition-all duration-300"
+                      />
+                      <div
+                        style={{ width: `${(monthlyCollectionSummary.other / monthlyCollectionSummary.total) * 100}%` }}
+                        className="bg-[#A855F7] transition-all duration-300"
+                      />
+                    </>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-medium text-[#5F5768] tabular-nums">
+                  <span>UPI {formatCurrency(monthlyCollectionSummary.upi)}</span>
+                  <span>Cash {formatCurrency(monthlyCollectionSummary.cash)}</span>
+                  <span>Other {formatCurrency(monthlyCollectionSummary.other)}</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card
+            onClick={() => {
+              setActiveTab("balances");
+              setPaymentStatusFilter("pending");
+            }}
+            className={`relative overflow-hidden cursor-pointer transition-all ${
+              totalOutstanding > 0
+                ? "border-rose-300 bg-rose-50/45 ring-1 ring-rose-200 shadow-[0_8px_24px_-12px_rgba(225,29,72,0.22)] hover:shadow-[0_12px_28px_-12px_rgba(225,29,72,0.3)]"
+                : "border-emerald-200/80 bg-white hover:border-emerald-300"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`absolute inset-x-0 top-0 ${
+                totalOutstanding > 0 ? "h-1 bg-rose-600" : "h-[3px] bg-emerald-600"
+              }`}
+            />
+            <CardContent className="p-4 sm:p-5 flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-[#5F5768]">Collected This Month</p>
-                <p className="mt-0.5 text-xl font-bold text-[#18121F]">
-                  {formatCurrency(monthlyCollectionSummary.total)}
+                <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
+                  Outstanding Dues
+                </p>
+                <p className={`mt-1.5 text-2xl font-bold tabular-nums ${totalOutstanding > 0 ? "text-rose-700" : "text-[#18121F]"}`}>
+                  <AnimatedNumber value={totalOutstanding} formatter={formatCurrency} />
+                </p>
+                <p className="mt-1.5 text-xs font-medium text-[#5F5768]">
+                  {totalOutstanding > 0
+                    ? `${membersWithBalance.length} member${membersWithBalance.length === 1 ? "" : "s"} pending`
+                    : "All balances cleared!"}
                 </p>
               </div>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3EFF7] text-[#581C87]">
-                <IndianRupee className="h-4 w-4" />
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ${
+                  totalOutstanding > 0
+                    ? "bg-rose-100/80 text-rose-700 ring-rose-200"
+                    : "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                }`}
+              >
+                <Wallet className="h-5 w-5" />
               </span>
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#F3EFF7]">
-                {monthlyCollectionSummary.total > 0 && (
-                  <>
-                    <div
-                      style={{ width: `${(monthlyCollectionSummary.upi / monthlyCollectionSummary.total) * 100}%` }}
-                      className="bg-[#581C87]"
-                    />
-                    <div
-                      style={{ width: `${(monthlyCollectionSummary.cash / monthlyCollectionSummary.total) * 100}%` }}
-                      className="bg-emerald-500"
-                    />
-                    <div
-                      style={{ width: `${(monthlyCollectionSummary.other / monthlyCollectionSummary.total) * 100}%` }}
-                      className="bg-[#A855F7]"
-                    />
-                  </>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5F5768]">
-                <span>UPI {formatCurrency(monthlyCollectionSummary.upi)}</span>
-                <span>Cash {formatCurrency(monthlyCollectionSummary.cash)}</span>
-                <span>Other {formatCurrency(monthlyCollectionSummary.other)}</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
 
-        <Card
-          onClick={() => {
-            setActiveTab("balances");
-            setPaymentStatusFilter("pending");
-          }}
-          className="border-[#EAE5EF] bg-white cursor-pointer hover:border-[#D8C9EC] transition"
-        >
-          <CardContent className="p-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-[#5F5768]">Outstanding Dues</p>
-              <p className="mt-0.5 text-xl font-bold text-rose-700">
-                {formatCurrency(totalOutstanding)}
-              </p>
-              <p className="mt-1 text-[11px] text-[#5F5768]">
-                {membersWithBalance.length} member{membersWithBalance.length === 1 ? "" : "s"} pending
-              </p>
-            </div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
-              <Wallet className="h-4 w-4" />
-            </span>
-          </CardContent>
-        </Card>
-
-        <Card
-          onClick={() => {
-            setActiveTab("renewals");
-            setRenewalFilter("all_urgent");
-          }}
-          className="border-[#EAE5EF] bg-white cursor-pointer hover:border-[#D8C9EC] transition"
-        >
-          <CardContent className="p-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-[#5F5768]">Renewals Due</p>
-              <p className="mt-0.5 text-xl font-bold text-[#581C87]">
-                {renewalBreakdown.total}
-              </p>
-              <p className="mt-1 text-[11px] text-[#5F5768]">
-                {renewalBreakdown.expiring} expiring
-                {gracePeriodEnabled ? ` · ${renewalBreakdown.grace} grace` : ""} · {renewalBreakdown.expired} expired
-              </p>
-            </div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-              <CalendarClock className="h-4 w-4" />
-            </span>
-          </CardContent>
-        </Card>
-      </div>
+          <Card
+            onClick={() => {
+              setActiveTab("renewals");
+              setRenewalFilter("all_urgent");
+            }}
+            className="relative overflow-hidden border-amber-200/90 bg-white cursor-pointer hover:border-amber-300 hover:shadow-[var(--memsubs-shadow-card-hover)] transition-all"
+          >
+            <span
+              aria-hidden="true"
+              className={`absolute inset-x-0 top-0 h-[3px] ${
+                renewalBreakdown.total > 0 ? "bg-amber-500" : "bg-emerald-600"
+              }`}
+            />
+            <CardContent className="p-4 sm:p-5 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
+                  Renewals Due
+                </p>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#581C87]">
+                  <AnimatedNumber value={renewalBreakdown.total} />
+                </p>
+                <p className="mt-1.5 text-xs font-medium text-[#5F5768]">
+                  {renewalBreakdown.expiring} expiring
+                  {gracePeriodEnabled ? ` · ${renewalBreakdown.grace} grace` : ""} · {renewalBreakdown.expired} expired
+                </p>
+              </div>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 ring-1 ring-amber-200">
+                <CalendarClock className="h-5 w-5" />
+              </span>
+            </CardContent>
+          </Card>
+        </div>
+      </MotionFadeIn>
 
       {/* Three main operational tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
