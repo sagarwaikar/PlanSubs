@@ -90,7 +90,7 @@ function getCycleDurationDays(cycle: SaaSBillingCycle, customDays?: number): num
 }
 
 function buildSaasInvoiceNumber(): string {
-  return `INV-${new Date().getFullYear()}-${crypto.randomInt(100000, 999999)}`;
+  return `INV-${new Date().getFullYear()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
 // ---------------------------------------------------------------------------

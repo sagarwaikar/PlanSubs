@@ -182,14 +182,33 @@ export function verifySameOriginRequest(
   const origin = request.headers.get("origin");
   const referer = request.headers.get("referer");
 
-  if (!host) {
-    return { ok: true };
+  const allowedHosts = new Set<string>();
+  if (host) allowedHosts.add(host);
+  for (const envUrl of [process.env.APP_ORIGIN, process.env.NEXT_PUBLIC_APP_URL]) {
+    if (!envUrl) continue;
+    try {
+      allowedHosts.add(new URL(envUrl.trim()).host.toLowerCase());
+    } catch {
+      // Ignore malformed env URL
+    }
+  }
+
+  if (allowedHosts.size === 0) {
+    return options?.requireOriginInProd && process.env.NODE_ENV === "production"
+      ? {
+          ok: false,
+          response: NextResponse.json(
+            { error: "Missing required Origin header." },
+            { status: 403 }
+          ),
+        }
+      : { ok: true };
   }
 
   if (origin) {
     try {
       const originHost = new URL(origin).host.toLowerCase();
-      if (originHost !== host) {
+      if (!allowedHosts.has(originHost)) {
         return {
           ok: false,
           response: NextResponse.json(
@@ -210,7 +229,7 @@ export function verifySameOriginRequest(
   if (referer) {
     try {
       const refererHost = new URL(referer).host.toLowerCase();
-      if (refererHost !== host) {
+      if (!allowedHosts.has(refererHost)) {
         return {
           ok: false,
           response: NextResponse.json(

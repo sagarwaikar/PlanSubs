@@ -147,6 +147,10 @@ export async function authenticateWithMysql(params: {
   });
 
   if (!user) {
+    // Run dummy scrypt check to equalize timing for nonexistent accounts
+    const dummySalt = "00000000000000000000000000000000";
+    const dummyHash = `scrypt$${dummySalt}$${"0".repeat(128)}`;
+    await verifyPassword(params.password, dummyHash).catch(() => false);
     return {
       ok: false,
       statusCode: 401,
@@ -477,15 +481,23 @@ export async function createMysqlPasswordResetToken(identifier: string): Promise
 
   const rawToken = crypto.randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MINUTES * 60_000);
+  const now = new Date();
 
-  await prisma.passwordResetToken.create({
-    data: {
-      id: crypto.randomUUID(),
-      userId: user.id,
-      tokenHash: sha256Hex(rawToken),
-      expiresAt,
-    },
-  });
+  await prisma.$transaction([
+    // Revoke any prior unused reset tokens for this user
+    prisma.passwordResetToken.updateMany({
+      where: { userId: user.id, usedAt: null },
+      data: { usedAt: now },
+    }),
+    prisma.passwordResetToken.create({
+      data: {
+        id: crypto.randomUUID(),
+        userId: user.id,
+        tokenHash: sha256Hex(rawToken),
+        expiresAt,
+      },
+    }),
+  ]);
 
   return { created: true, rawToken, expiresAt };
 }
@@ -512,20 +524,31 @@ export async function completeMysqlPasswordReset(params: {
   }
 
   const nextHash = await hashPassword(params.newPassword);
-  await prisma.$transaction([
-    prisma.passwordResetToken.update({
-      where: { id: record.id },
+  const claimed = await prisma.$transaction(async (tx) => {
+    const updated = await tx.passwordResetToken.updateMany({
+      where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
       data: { usedAt: now },
-    }),
-    prisma.user.update({
+    });
+    if (updated.count !== 1) {
+      return false;
+    }
+    await tx.user.update({
       where: { id: record.userId },
       data: { passwordHash: nextHash },
-    }),
-    prisma.session.updateMany({
+    });
+    await tx.session.updateMany({
       where: { userId: record.userId, revokedAt: null },
       data: { revokedAt: now },
-    }),
-  ]);
+    });
+    return true;
+  });
+
+  if (!claimed) {
+    return {
+      ok: false,
+      error: "This password link may have expired or already been used. Request a new one and try again.",
+    };
+  }
 
   return { ok: true };
 }

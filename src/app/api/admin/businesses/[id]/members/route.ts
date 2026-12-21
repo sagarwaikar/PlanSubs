@@ -22,8 +22,27 @@ export interface AdminMemberErasureRow {
   created_at: string;
 }
 
+function resolveMemberPhotoRoot(): string {
+  const configured = process.env.MEMSUBS_UPLOAD_DIR?.trim();
+  return configured
+    ? path.resolve(configured)
+    : path.resolve(process.cwd(), ".memsubs-local-data", "member-photos");
+}
+
+function resolveContainedPhotoPath(storagePath: string): string | null {
+  if (!storagePath || storagePath.includes("..") || path.isAbsolute(storagePath)) {
+    return null;
+  }
+  const root = resolveMemberPhotoRoot();
+  const resolved = path.resolve(root, storagePath);
+  if (!resolved.startsWith(`${root}${path.sep}`)) {
+    return null;
+  }
+  return resolved;
+}
+
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireApiRole("super_admin");
@@ -32,21 +51,31 @@ export async function GET(
   const { id: businessId } = await context.params;
   const prisma = getPrismaClient();
 
+  const rawLimit = Number(request.nextUrl.searchParams.get("limit") || "100");
+  const rawOffset = Number(request.nextUrl.searchParams.get("offset") || "0");
+  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(1, Math.floor(rawLimit)), 500) : 100;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
+
   if (isMysqlConfigured() && prisma) {
     try {
-      const rows = await prisma.member.findMany({
-        where: { businessId },
-        orderBy: [{ lifecycleStatus: "desc" }, { createdAt: "desc" }],
-        select: {
-          id: true,
-          memberCode: true,
-          fullName: true,
-          phone: true,
-          lifecycleStatus: true,
-          archivedAt: true,
-          createdAt: true,
-        },
-      });
+      const [rows, total] = await Promise.all([
+        prisma.member.findMany({
+          where: { businessId },
+          orderBy: [{ lifecycleStatus: "desc" }, { createdAt: "desc" }],
+          skip: offset,
+          take: limit,
+          select: {
+            id: true,
+            memberCode: true,
+            fullName: true,
+            phone: true,
+            lifecycleStatus: true,
+            archivedAt: true,
+            createdAt: true,
+          },
+        }),
+        prisma.member.count({ where: { businessId } }),
+      ]);
       const members: AdminMemberErasureRow[] = rows.map((row) => ({
         id: row.id,
         member_code: row.memberCode,
@@ -56,21 +85,21 @@ export async function GET(
         deleted_at: row.archivedAt ? row.archivedAt.toISOString() : null,
         created_at: row.createdAt.toISOString(),
       }));
-      return noStoreJson({ members, databaseConnected: true });
+      return noStoreJson({ members, total, limit, offset, databaseConnected: true });
     } catch (err) {
       const safe = logAndBuildSafeError("admin:list-business-members", err);
       return noStoreJson({ error: safe.publicMessage }, { status: 500 });
     }
   }
 
-  return noStoreJson({ members: [], databaseConnected: false });
+  return noStoreJson({ members: [], total: 0, limit, offset, databaseConnected: false });
 }
 
 export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const originCheck = verifySameOriginRequest(request);
+  const originCheck = verifySameOriginRequest(request, { requireOriginInProd: true });
   if (!originCheck.ok) return originCheck.response;
 
   const auth = await requireApiRole("super_admin");
@@ -89,7 +118,9 @@ export async function DELETE(
       : "selected";
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";
   const confirmBusinessCode =
-    typeof body.confirmBusinessCode === "string" ? body.confirmBusinessCode.trim().toUpperCase() : "";
+    typeof body.confirmBusinessCode === "string"
+      ? body.confirmBusinessCode.trim().toUpperCase()
+      : "";
   const rawIds = Array.isArray(body.memberIds)
     ? body.memberIds.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
     : [];
@@ -101,7 +132,10 @@ export async function DELETE(
     );
   }
   if (scope === "selected" && rawIds.length === 0) {
-    return noStoreJson({ error: "Select at least one member to permanently delete." }, { status: 400 });
+    return noStoreJson(
+      { error: "Select at least one member to permanently delete." },
+      { status: 400 }
+    );
   }
 
   const details = await getAdminBusinessDetails(businessId);
@@ -110,7 +144,9 @@ export async function DELETE(
   }
   if (confirmBusinessCode !== details.business.business_code.toUpperCase()) {
     return noStoreJson(
-      { error: `Confirmation failed. Enter business code "${details.business.business_code}" exactly.` },
+      {
+        error: `Confirmation failed. Enter business code "${details.business.business_code}" exactly.`,
+      },
       { status: 400 }
     );
   }
@@ -140,31 +176,23 @@ export async function DELETE(
       }
 
       const targetIds = targetMembers.map((m) => m.id);
-
-      // Remove member photo files from private disk storage (best-effort)
-      const photoRoot = path.join(process.cwd(), ".memsubs-uploads", "member-photos");
-      for (const m of targetMembers) {
-        if (
-          m.photoStoragePath &&
-          !m.photoStoragePath.includes("..") &&
-          !path.isAbsolute(m.photoStoragePath)
-        ) {
-          const fullPath = path.join(photoRoot, m.photoStoragePath);
-          try {
-            if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
-          } catch {
-            // Ignore missing/unremovable photo file
-          }
-        }
-      }
+      const photoPathsToDelete = targetMembers
+        .map((m) => (m.photoStoragePath ? resolveContainedPhotoPath(m.photoStoragePath) : null))
+        .filter((p): p is string => Boolean(p));
 
       await prisma.$transaction(async (tx) => {
-        // MembershipPause has onDelete: Restrict, so delete pauses first
+        // Delete Restrict-referenced child tables before deleting Member records
+        await tx.memberAttendanceAuditLog.deleteMany({
+          where: { businessId, memberId: { in: targetIds } },
+        });
+        await tx.memberAttendance.deleteMany({
+          where: { businessId, memberId: { in: targetIds } },
+        });
         await tx.membershipPause.deleteMany({
           where: { businessId, memberId: { in: targetIds } },
         });
 
-        // Deleting Member cascades Memberships, MemberPayments, MemberFollowups, AttendanceRecords
+        // Deleting Member cascades Memberships, MemberPayments, MemberFollowups
         await tx.member.deleteMany({
           where: { businessId, id: { in: targetIds } },
         });
@@ -182,9 +210,23 @@ export async function DELETE(
         });
       });
 
+      // Unlink member photo files ONLY AFTER the DB transaction has committed
+      let photoDeleteFailures = 0;
+      for (const fullPath of photoPathsToDelete) {
+        try {
+          if (fs.existsSync(fullPath)) {
+            fs.unlinkSync(fullPath);
+          }
+        } catch (unlinkErr) {
+          photoDeleteFailures++;
+          logAndBuildSafeError("admin:purge-member-photo", unlinkErr);
+        }
+      }
+
       return noStoreJson({
         deletedCount: targetIds.length,
         scope,
+        ...(photoDeleteFailures > 0 ? { photoDeleteFailures } : {}),
       });
     } catch (err) {
       const safe = logAndBuildSafeError("admin:purge-business-members", err);

@@ -53,6 +53,8 @@ import {
   MemberStatusBadge,
 } from "@/components/members/member-status-badge";
 import { QuickAttendanceBar } from "@/components/members/quick-attendance-bar";
+import { RenewalBalanceSummary } from "@/components/members/renewal-balance-summary";
+import { getMemberAuthoritativeFinancialTotals } from "@/lib/member-financials";
 import { MemberCapacityBanner } from "@/components/business/member-capacity-banner";
 import { DataImportWizard } from "@/components/imports/data-import-wizard";
 import { ExportDialog } from "@/components/exports/export-dialog";
@@ -77,6 +79,7 @@ export default function MembersPage() {
     currentBusiness,
     businessMembers,
     businessMemberships,
+    businessPayments,
     businessPlans,
     businessTemplates,
     memberDataMode,
@@ -300,7 +303,8 @@ export default function MembersPage() {
       .replace(
         "{pending_amount}",
         formatCurrency(
-          member.current_membership?.balance_amount || member.current_membership?.plan_fee || 0
+          getMemberAuthoritativeFinancialTotals(member, visibleMemberships, businessPayments)
+            .totalPending
         )
       )
       .replace("{upi_id}", currentBusiness?.upi_id || "");
@@ -834,7 +838,11 @@ export default function MembersPage() {
             ) : (
               paginatedMembers.map((member) => {
                 const mship = member.current_membership;
-                const balance = mship?.balance_amount || 0;
+                const balance = getMemberAuthoritativeFinancialTotals(
+                  member,
+                  visibleMemberships,
+                  businessPayments
+                ).totalPending;
                 const todayRec = todayRecordByMemberId.get(member.id);
 
                 return (
@@ -1105,9 +1113,22 @@ export default function MembersPage() {
                     </div>
                     <div>
                       <p className="text-xs text-[#716879]">Pending balance</p>
-                      <p className={`font-semibold ${(membership?.balance_amount || 0) > 0 ? "text-rose-700" : "text-emerald-700"}`}>
-                        {formatCurrency(membership?.balance_amount || 0)}
-                      </p>
+                      {(() => {
+                        const memberPending = getMemberAuthoritativeFinancialTotals(
+                          member,
+                          visibleMemberships,
+                          businessPayments
+                        ).totalPending;
+                        return (
+                          <p
+                            className={`font-semibold ${
+                              memberPending > 0 ? "text-rose-700" : "text-emerald-700"
+                            }`}
+                          >
+                            {formatCurrency(memberPending)}
+                          </p>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -1172,6 +1193,7 @@ export default function MembersPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
+                            setRenewFormError("");
                             setRenewModalMember(member);
                             const selectedPlan =
                               businessPlans.find((plan) => plan.id === membership?.plan_id) || businessPlans[0];
@@ -1318,7 +1340,7 @@ export default function MembersPage() {
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-neutral-700">Payment Mode</label>
                 <select
-                  className="w-full h-9 rounded-lg border border-neutral-300 bg-white px-2.5 text-xs text-neutral-800"
+                  className="w-full h-11 sm:h-10 rounded-lg border border-neutral-300 bg-white px-2.5 text-xs text-neutral-800"
                   value={renewalForm.paymentMode}
                   onChange={(e) =>
                     setRenewalForm({
@@ -1335,6 +1357,25 @@ export default function MembersPage() {
                 </select>
               </div>
             </div>
+
+            <RenewalBalanceSummary
+              mode={memberDataMode}
+              error={memberDataError}
+              onRetry={() => void refreshBusinessMemberData()}
+              previousOutstandingBalance={
+                getMemberAuthoritativeFinancialTotals(
+                  renewModalMember,
+                  visibleMemberships,
+                  businessPayments
+                ).totalPending
+              }
+              planPrice={
+                businessPlans.find((p) => p.id === (renewalForm.planId || businessPlans[0]?.id))
+                  ?.price || 0
+              }
+              discount={renewalForm.discount || 0}
+              paidAmount={renewalForm.paidAmount || 0}
+            />
 
             <div className="flex items-center gap-2 pt-1">
               <input

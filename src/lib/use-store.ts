@@ -160,7 +160,7 @@ function isMemberPayment(value: unknown): value is MemberPayment {
     typeof payment.membership_id === "string" &&
     typeof payment.member_id === "string" &&
     typeof payment.amount === "number" &&
-    ["cash", "upi", "manual", "razorpay"].includes(String(payment.payment_mode)) &&
+    ["cash", "upi", "manual", "other", "razorpay"].includes(String(payment.payment_mode)) &&
     ["paid", "partial", "refunded"].includes(String(payment.status)) &&
     typeof payment.paid_at === "string"
   );
@@ -268,6 +268,7 @@ export function useDataStore() {
               upi_id: storedBusiness.upi_id || businessScope.business.upi_id,
               upi_name: storedBusiness.upi_name || businessScope.business.upi_name,
               upi_qr_url: storedBusiness.upi_qr_url || businessScope.business.upi_qr_url,
+              payment_options: storedBusiness.payment_options ?? businessScope.business.payment_options,
               attendance_latitude:
                 storedBusiness.attendance_latitude !== undefined
                   ? storedBusiness.attendance_latitude

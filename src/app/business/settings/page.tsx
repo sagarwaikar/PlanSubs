@@ -982,6 +982,7 @@ export default function BusinessSettingsPage() {
           </div>
 
           {/* Unified Attendance Module (Access Status + Conditional QR Location & Desk Poster) */}
+          {currentBusiness?.attendance_enabled !== false && (
           <Card className="border-[#EAE5EF] bg-white">
             <CardHeader className="p-5 pb-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -998,34 +999,22 @@ export default function BusinessSettingsPage() {
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="success" className="text-[10px]">Enabled</Badge>
+                  <Badge variant="secondary" className="text-[10px]">
+                    Manual:{" "}
+                    {currentBusiness?.manual_attendance_enabled !== false ? "On" : "Off"}
+                  </Badge>
                   <Badge
-                    variant={
-                      currentBusiness?.attendance_enabled !== false ? "success" : "secondary"
-                    }
+                    variant={currentBusiness?.qr_attendance_enabled ? "success" : "secondary"}
                     className="text-[10px]"
                   >
-                    {currentBusiness?.attendance_enabled !== false ? "Enabled" : "Disabled"}
+                    QR: {currentBusiness?.qr_attendance_enabled ? "On" : "Off"}
                   </Badge>
-                  {currentBusiness?.attendance_enabled !== false && (
-                    <>
-                      <Badge variant="secondary" className="text-[10px]">
-                        Manual:{" "}
-                        {currentBusiness?.manual_attendance_enabled !== false ? "On" : "Off"}
-                      </Badge>
-                      <Badge
-                        variant={currentBusiness?.qr_attendance_enabled ? "success" : "secondary"}
-                        className="text-[10px]"
-                      >
-                        QR: {currentBusiness?.qr_attendance_enabled ? "On" : "Off"}
-                      </Badge>
-                    </>
-                  )}
                 </div>
               </div>
             </CardHeader>
             <CardContent className="p-5 pt-1 space-y-5">
-              {currentBusiness?.attendance_enabled !== false &&
-              currentBusiness?.qr_attendance_enabled ? (
+              {currentBusiness?.qr_attendance_enabled ? (
                 <>
                   {/* QR Attendance Location (shown only when QR Attendance is open) */}
                   <div className="rounded-xl border border-[#D9C9E8] bg-[#FAF7FC] p-4 space-y-3">
@@ -1275,15 +1264,13 @@ export default function BusinessSettingsPage() {
                 </>
               ) : (
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs text-[#716879]">
-                  QR Attendance Location and Desk QR Poster are hidden because{" "}
-                  {currentBusiness?.attendance_enabled === false
-                    ? "Attendance is disabled"
-                    : "QR Check-In is turned off"}{" "}
+                  QR Attendance Location and Desk QR Poster are hidden because QR Check-In is turned off{" "}
                   by your Super Admin. Contact MemSubs support to adjust Attendance permissions.
                 </div>
               )}
             </CardContent>
           </Card>
+          )}
         </TabsContent>
 
         {/* ============================================================== */}

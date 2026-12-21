@@ -1294,13 +1294,13 @@ export async function syncNotificationsIfDue(
   const lastSync = lastSyncTimestampByScope.get(scopeKey) ?? 0;
   if (!force && now - lastSync < SYNC_INTERVAL_MS) return;
 
-  lastSyncTimestampByScope.set(scopeKey, now);
   try {
     if (role === "super_admin") {
       await syncSuperAdminNotifications();
     } else if (businessId) {
       await syncBusinessNotifications(businessId);
     }
+    lastSyncTimestampByScope.set(scopeKey, now);
   } catch (err) {
     console.error("Notification state sync failed:", err);
   }

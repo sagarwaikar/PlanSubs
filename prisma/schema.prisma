@@ -352,6 +352,7 @@ model Member {
   @@index([businessId, lifecycleStatus])
   @@index([businessId, phone])
   @@index([businessId, phoneDigits])
+  @@index([businessId, createdAt])
   @@map("members")
 }
 
@@ -387,6 +388,8 @@ model Membership {
 
   @@index([businessId, endDate, status])
   @@index([memberId, createdAt])
+  @@index([businessId, createdAt])
+  @@index([businessId, status, createdAt])
   @@map("memberships")
 }
 
@@ -467,6 +470,7 @@ model MemberFollowup {
   recordedByUser User?    @relation("FollowupRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
 
   @@index([businessId, memberId])
+  @@index([businessId, createdAt])
   @@map("member_followups")
 }
 
@@ -500,6 +504,7 @@ model Lead {
 
   @@index([businessId, status])
   @@index([businessId, phoneDigits])
+  @@index([businessId, createdAt])
   @@map("leads")
 }
 
@@ -637,6 +642,7 @@ model ActivityLog {
   business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@index([businessId, createdAt])
+  @@index([businessId, entityType, createdAt])
   @@map("activity_logs")
 }
 

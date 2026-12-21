@@ -73,6 +73,7 @@ import {
 import { MemberPhotoPreviewModal } from "@/components/members/member-photo-preview-modal";
 import { MemberPhotoPicker } from "@/components/members/member-photo-picker";
 import { MemberAttendanceTab } from "@/components/members/member-attendance-tab";
+import { RenewalBalanceSummary } from "@/components/members/renewal-balance-summary";
 import {
   getMaxDobDate,
   isFutureDateOfBirth,
@@ -542,7 +543,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
       .replace("{expiry_date}", formatDate(currentMship?.end_date))
       .replace(
         "{pending_amount}",
-        formatCurrency(currentMship?.balance_amount || currentMship?.plan_fee || 0)
+        formatCurrency(financialTotals.totalPending)
       )
       .replace("{upi_id}", currentBusiness?.upi_id || "");
 
@@ -2546,7 +2547,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 onChange={(e) =>
                   setRenewForm({ ...renewForm, paymentMode: e.target.value as PaymentMode })
                 }
-                className="w-full h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
+                className="w-full h-11 sm:h-10 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
               >
                 <option value="upi">UPI / QR</option>
                 <option value="cash">Cash</option>
@@ -2556,10 +2557,15 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
             </div>
           </div>
 
-          <div className="text-xs text-[#716879] flex items-center justify-between bg-[#FAFAFC] px-3 py-2 rounded-lg border border-[#EAE5EF]">
-            <span>Final Charged Amount: <strong className="text-[#18121F]">{formatCurrency(renewFinalAmount)}</strong></span>
-            <span>Pending Balance: <strong className="text-rose-700">{formatCurrency(Math.max(0, renewFinalAmount - renewForm.paidAmount))}</strong></span>
-          </div>
+          <RenewalBalanceSummary
+            mode={memberDataMode}
+            error={memberDataError}
+            onRetry={() => void refreshBusinessMemberData()}
+            previousOutstandingBalance={financialTotals.totalPending}
+            planPrice={selectedRenewPlan?.price || 0}
+            discount={renewForm.discount || 0}
+            paidAmount={renewForm.paidAmount || 0}
+          />
 
           <label className="flex items-center gap-2 text-xs text-[#18121F] cursor-pointer">
             <input
@@ -2726,7 +2732,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                   amount: ms?.balance_amount || 0,
                 });
               }}
-              className="w-full h-10 rounded-lg border border-[#EAE5EF] bg-white px-3 text-xs text-[#18121F]"
+              className="w-full h-11 sm:h-10 rounded-lg border border-[#EAE5EF] bg-white px-3 text-xs text-[#18121F]"
             >
               {memberMemberships.map((ms) => (
                 <option key={ms.id} value={ms.id}>
@@ -2743,6 +2749,10 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               <Input
                 type="number"
                 min={1}
+                max={
+                  memberMemberships.find((item) => item.id === paymentForm.membershipId)
+                    ?.balance_amount || undefined
+                }
                 required
                 value={paymentForm.amount}
                 onChange={(e) =>
@@ -2758,7 +2768,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 onChange={(e) =>
                   setPaymentForm({ ...paymentForm, paymentMode: e.target.value as PaymentMode })
                 }
-                className="w-full h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
+                className="w-full h-11 sm:h-10 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
               >
                 <option value="upi">UPI / QR</option>
                 <option value="cash">Cash</option>

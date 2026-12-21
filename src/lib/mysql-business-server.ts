@@ -1280,6 +1280,13 @@ export async function mysqlPerformMemberOperation(params: {
     }
 
     const outcome = await prisma.$transaction(async (tx) => {
+      if (typeof tx.$queryRawUnsafe === "function") {
+        await tx.$queryRawUnsafe(
+          "SELECT id FROM members WHERE id = ? AND business_id = ? FOR UPDATE",
+          memberId,
+          businessId
+        );
+      }
       const activePause = await tx.membershipPause.findFirst({
         where: { businessId, memberId, status: "paused" },
         select: { id: true },
@@ -1494,7 +1501,7 @@ export async function mysqlPerformMemberOperation(params: {
           businessId,
           membershipId,
           memberId,
-          amount: requestedAmount,
+          amount: safeRequestedAmount,
           paymentMode,
           transactionRef:
             (typeof body.transactionRef === "string" && body.transactionRef.trim().slice(0, 120)) ||
@@ -2092,20 +2099,42 @@ export async function mysqlSaveMessageTemplate(params: {
     return { ok: false as const, statusCode: 404, error: "Message template not found." };
   }
 
-  const created = await prisma.messageTemplate.create({
-    data: {
-      id: crypto.randomUUID(),
-      businessId: params.businessId,
-      templateKey: params.templateKey.trim(),
-      title: params.title.trim(),
-      content: params.content,
-      isDefault: true,
-    },
-  });
-  return {
-    ok: true as const,
-    template: serializeMysqlTemplate(created),
-  };
+  try {
+    const created = await prisma.messageTemplate.create({
+      data: {
+        id: crypto.randomUUID(),
+        businessId: params.businessId,
+        templateKey: params.templateKey.trim(),
+        title: params.title.trim(),
+        content: params.content,
+        isDefault: true,
+      },
+    });
+    return {
+      ok: true as const,
+      template: serializeMysqlTemplate(created),
+    };
+  } catch (err) {
+    if ((err as { code?: string })?.code === "P2002") {
+      const conflict = await prisma.messageTemplate.findFirst({
+        where: { templateKey: params.templateKey.trim(), businessId: params.businessId },
+      });
+      if (conflict) {
+        const updated = await prisma.messageTemplate.update({
+          where: { id: conflict.id },
+          data: {
+            content: params.content,
+            ...(params.title?.trim() ? { title: params.title.trim() } : {}),
+          },
+        });
+        return {
+          ok: true as const,
+          template: serializeMysqlTemplate(updated),
+        };
+      }
+    }
+    throw err;
+  }
 }
 
 export async function mysqlGetMemberPhotoRecord(businessId: string, memberId: string) {

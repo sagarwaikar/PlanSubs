@@ -4,13 +4,16 @@ import { BusinessSidebar } from "@/components/layout/business-sidebar";
 import { requireRole } from "@/lib/supabase/auth";
 import { BusinessScopeProvider } from "@/lib/business-scope";
 import { BusinessThemeScope } from "@/components/business/business-theme-scope";
+import { getBusinessPaymentOptions } from "@/lib/payment-options-server";
 
 async function BusinessAccessGuard({ children }: { children: React.ReactNode }) {
   const context = await requireRole("business_admin");
   if (!context.businessId || !context.business) return null;
+  const payment_options = await getBusinessPaymentOptions(context.businessId);
+  const business = { ...context.business, payment_options };
   return (
-    <BusinessScopeProvider businessId={context.businessId} business={context.business}>
-      <BusinessThemeScope initialTheme={context.business.brand_theme}>
+    <BusinessScopeProvider businessId={context.businessId} business={business}>
+      <BusinessThemeScope initialTheme={business.brand_theme}>
         <div className="min-h-screen overflow-x-clip bg-[#FAFAFC] font-sans md:flex">
           <Suspense fallback={<div className="hidden w-[var(--memsubs-sidebar-w)] shrink-0 bg-[#241238] md:block" />}>
             <BusinessSidebar />

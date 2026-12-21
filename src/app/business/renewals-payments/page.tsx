@@ -46,6 +46,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { useToast } from "@/components/ui/toast";
+import { RenewalBalanceSummary } from "@/components/members/renewal-balance-summary";
+import { getMemberAuthoritativeFinancialTotals } from "@/lib/member-financials";
 import { getEnabledMemberPaymentModes, isDirectUpiEnabled } from "@/lib/payment-options";
 import {
   Dialog,
@@ -82,6 +84,9 @@ export default function RenewalsPaymentsPage() {
     businessMemberships,
     businessPlans,
     businessPayments,
+    memberDataMode,
+    memberDataError,
+    refreshBusinessMemberData,
     renewMembership,
     recordPayment,
     applyImportedHistoricalPayments,
@@ -180,27 +185,36 @@ export default function RenewalsPaymentsPage() {
     setManualPaymentFilter({ sig: urlQuerySig, filter });
   const [paymentSearch, setPaymentSearch] = useState("");
 
+  const memberFinancialsMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getMemberAuthoritativeFinancialTotals>>();
+    for (const m of nonArchivedMembers) {
+      map.set(m.id, getMemberAuthoritativeFinancialTotals(m, businessMemberships, businessPayments));
+    }
+    return map;
+  }, [nonArchivedMembers, businessMemberships, businessPayments]);
+
   const membersWithMembership = useMemo(
     () => nonArchivedMembers.filter((m) => Boolean(m.current_membership)),
     [nonArchivedMembers]
   );
   const membersWithBalance = useMemo(() => {
-    return nonArchivedMembers.filter((m) => (m.current_membership?.balance_amount || 0) > 0);
-  }, [nonArchivedMembers]);
+    return nonArchivedMembers.filter((m) => (memberFinancialsMap.get(m.id)?.totalPending || 0) > 0);
+  }, [nonArchivedMembers, memberFinancialsMap]);
 
   const paymentFilterCounts = useMemo(() => {
     let pending = 0;
     let partial = 0;
     let paid = 0;
     for (const m of membersWithMembership) {
-      const mship = m.current_membership;
-      if (!mship) continue;
-      if (mship.balance_amount <= 0) paid++;
-      else if (mship.paid_amount > 0) partial++;
+      const totals = memberFinancialsMap.get(m.id);
+      const pendingAmt = totals?.totalPending || 0;
+      const paidAmt = totals?.totalPaid || 0;
+      if (pendingAmt <= 0) paid++;
+      else if (paidAmt > 0) partial++;
       else pending++;
     }
     return { all: membersWithMembership.length, pending, partial, paid };
-  }, [membersWithMembership]);
+  }, [membersWithMembership, memberFinancialsMap]);
 
   const filteredPaymentMembers = useMemo(() => {
     const q = paymentSearch.trim().toLowerCase();
@@ -208,13 +222,16 @@ export default function RenewalsPaymentsPage() {
       .filter((m) => {
         const mship = m.current_membership;
         if (!mship) return false;
-        if (paymentStatusFilter === "pending" && !(mship.balance_amount > 0 && mship.paid_amount <= 0)) {
+        const totals = memberFinancialsMap.get(m.id);
+        const pendingAmt = totals?.totalPending || 0;
+        const paidAmt = totals?.totalPaid || 0;
+        if (paymentStatusFilter === "pending" && !(pendingAmt > 0 && paidAmt <= 0)) {
           return false;
         }
-        if (paymentStatusFilter === "partial" && !(mship.balance_amount > 0 && mship.paid_amount > 0)) {
+        if (paymentStatusFilter === "partial" && !(pendingAmt > 0 && paidAmt > 0)) {
           return false;
         }
-        if (paymentStatusFilter === "paid" && mship.balance_amount > 0) {
+        if (paymentStatusFilter === "paid" && pendingAmt > 0) {
           return false;
         }
         if (q) {
@@ -223,8 +240,12 @@ export default function RenewalsPaymentsPage() {
         }
         return true;
       })
-      .sort((a, b) => (b.current_membership?.balance_amount || 0) - (a.current_membership?.balance_amount || 0));
-  }, [membersWithMembership, paymentStatusFilter, paymentSearch]);
+      .sort(
+        (a, b) =>
+          (memberFinancialsMap.get(b.id)?.totalPending || 0) -
+          (memberFinancialsMap.get(a.id)?.totalPending || 0)
+      );
+  }, [membersWithMembership, memberFinancialsMap, paymentStatusFilter, paymentSearch]);
 
   const gracePeriodEnabled = currentBusiness?.grace_period_enabled === true;
 
@@ -325,7 +346,7 @@ export default function RenewalsPaymentsPage() {
   }, [nonArchivedMembers, gracePeriodEnabled, renewalFilter, renewalSearch]);
 
   const totalOutstanding = membersWithBalance.reduce(
-    (acc, m) => acc + (m.current_membership?.balance_amount || 0),
+    (acc, m) => acc + (memberFinancialsMap.get(m.id)?.totalPending || 0),
     0
   );
 
@@ -351,7 +372,10 @@ export default function RenewalsPaymentsPage() {
   }, [businessPayments, ledgerModeFilter, ledgerSearch, activeLedgerDateRange, businessTimezone]);
 
   const filteredTotal = useMemo(
-    () => filteredPayments.reduce((sum, p) => sum + p.amount, 0),
+    () =>
+      filteredPayments
+        .filter((p) => p.status !== "refunded")
+        .reduce((sum, p) => sum + p.amount, 0),
     [filteredPayments]
   );
 
@@ -404,7 +428,15 @@ export default function RenewalsPaymentsPage() {
   const handleCollectBalanceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetMember = collectBalanceModal;
-    const targetMembership = targetMember?.current_membership;
+    const unpaidOlderTerm = targetMember
+      ? businessMemberships
+          .filter((ms) => ms.member_id === targetMember.id && ms.balance_amount > 0)
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))[0]
+      : undefined;
+    const targetMembership =
+      targetMember?.current_membership && targetMember.current_membership.balance_amount > 0
+        ? targetMember.current_membership
+        : unpaidOlderTerm || targetMember?.current_membership;
     if (!targetMember || !targetMembership) return;
     setCollectBalanceError(null);
     const planName = targetMembership.plan_name || "Membership";
@@ -1034,8 +1066,11 @@ export default function RenewalsPaymentsPage() {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
               {filteredPaymentMembers.map((member) => {
                 const mship = member.current_membership;
-                const balance = mship?.balance_amount || 0;
-                const hasPartialPayment = (mship?.paid_amount || 0) > 0 && balance > 0;
+                const totals = memberFinancialsMap.get(member.id);
+                const balance = totals?.totalPending ?? (mship?.balance_amount || 0);
+                const totalCharged = totals?.totalMembershipAmount ?? (mship?.final_amount || 0);
+                const totalPaid = totals?.totalPaid ?? (mship?.paid_amount || 0);
+                const hasPartialPayment = totalPaid > 0 && balance > 0;
                 const isPaid = balance <= 0;
 
                 return (
@@ -1072,13 +1107,13 @@ export default function RenewalsPaymentsPage() {
                           <div>
                             <span className="block text-[#716879]">Total amount</span>
                             <span className="mt-0.5 block font-medium text-[#18121F]">
-                              {formatCurrency(mship?.final_amount || 0)}
+                              {formatCurrency(totalCharged)}
                             </span>
                           </div>
                           <div>
                             <span className="block text-[#716879]">Amount paid</span>
                             <span className="mt-0.5 block font-medium text-emerald-700">
-                              {formatCurrency(mship?.paid_amount || 0)}
+                              {formatCurrency(totalPaid)}
                             </span>
                           </div>
                         </div>
@@ -1200,7 +1235,20 @@ export default function RenewalsPaymentsPage() {
                 </CardContent>
               </Card>
             ) : (
-              filteredPayments.map((p) => (
+              filteredPayments
+                .slice(
+                  (Math.min(
+                    ledgerPage,
+                    Math.max(1, Math.ceil(filteredPayments.length / LEDGER_PAGE_SIZE))
+                  ) -
+                    1) *
+                    LEDGER_PAGE_SIZE,
+                  Math.min(
+                    ledgerPage,
+                    Math.max(1, Math.ceil(filteredPayments.length / LEDGER_PAGE_SIZE))
+                  ) * LEDGER_PAGE_SIZE
+                )
+                .map((p) => (
                 <Card key={p.id} className="border-[#EAE5EF] bg-white">
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
@@ -1219,12 +1267,26 @@ export default function RenewalsPaymentsPage() {
                         <div className="text-sm font-bold text-emerald-700">
                           +{formatCurrency(p.amount)}
                         </div>
-                        <Badge
-                          variant="secondary"
-                          className="text-[10px] uppercase font-semibold bg-[#F3EFF7] text-[#581C87] mt-0.5"
-                        >
-                          {p.payment_mode}
-                        </Badge>
+                        <div className="mt-1 flex items-center justify-end gap-1.5">
+                          <Badge
+                            variant={
+                              p.status === "paid"
+                                ? "success"
+                                : p.status === "partial"
+                                  ? "warning"
+                                  : "destructive"
+                            }
+                            className="text-[10px] capitalize"
+                          >
+                            {p.status}
+                          </Badge>
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] uppercase font-semibold bg-[#F3EFF7] text-[#581C87]"
+                          >
+                            {p.payment_mode}
+                          </Badge>
+                        </div>
                       </div>
                     </div>
                     {p.notes && <p className="text-[11px] text-[#716879]">{p.notes}</p>}
@@ -1243,6 +1305,16 @@ export default function RenewalsPaymentsPage() {
                 </Card>
               ))
             )}
+            <PaginationBar
+              page={Math.min(
+                ledgerPage,
+                Math.max(1, Math.ceil(filteredPayments.length / LEDGER_PAGE_SIZE))
+              )}
+              pageSize={LEDGER_PAGE_SIZE}
+              totalItems={filteredPayments.length}
+              onPageChange={setLedgerPage}
+              itemLabel="transactions"
+            />
           </div>
 
           <Card className="hidden md:block border-[#EAE5EF] bg-white overflow-hidden">
@@ -1413,7 +1485,7 @@ export default function RenewalsPaymentsPage() {
             <div className="space-y-1">
               <label className="text-xs font-semibold text-[#18121F]">Renewal Plan *</label>
               <select
-                className="w-full h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
+                className="w-full h-11 sm:h-10 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
                 value={effectiveRenewalPlanId}
                 onChange={(e) => {
                   const pId = e.target.value;
@@ -1488,7 +1560,7 @@ export default function RenewalsPaymentsPage() {
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[#18121F]">Payment Mode</label>
                 <select
-                  className="w-full h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
+                  className="w-full h-11 sm:h-10 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
                   value={renewalForm.paymentMode}
                   onChange={(e) =>
                     setRenewalForm({
@@ -1505,6 +1577,24 @@ export default function RenewalsPaymentsPage() {
                 </select>
               </div>
             </div>
+
+            <RenewalBalanceSummary
+              mode={memberDataMode}
+              error={memberDataError}
+              onRetry={() => void refreshBusinessMemberData()}
+              previousOutstandingBalance={
+                getMemberAuthoritativeFinancialTotals(
+                  renewModalMember,
+                  businessMemberships,
+                  businessPayments
+                ).totalPending
+              }
+              planPrice={
+                businessPlans.find((p) => p.id === effectiveRenewalPlanId)?.price || 0
+              }
+              discount={renewalForm.discount || 0}
+              paidAmount={renewalForm.paidAmount || 0}
+            />
 
             <div className="flex items-center gap-2 pt-1">
               <input

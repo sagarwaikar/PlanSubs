@@ -236,6 +236,31 @@ function createInMemoryPrismaMock() {
           throw new Error("Reset token not found");
         }
       ),
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: {
+            id?: string;
+            userId?: string;
+            usedAt?: null;
+            expiresAt?: { gt: Date };
+          };
+          data: { usedAt: Date };
+        }) => {
+          let count = 0;
+          for (const row of resetTokens.values()) {
+            if (where.id && row.id !== where.id) continue;
+            if (where.userId && row.userId !== where.userId) continue;
+            if (where.usedAt === null && row.usedAt !== null) continue;
+            if (where.expiresAt?.gt && !(row.expiresAt > where.expiresAt.gt)) continue;
+            row.usedAt = data.usedAt;
+            count += 1;
+          }
+          return { count };
+        }
+      ),
     },
     $transaction: vi.fn(async (arg: unknown) => {
       if (typeof arg === "function") {
