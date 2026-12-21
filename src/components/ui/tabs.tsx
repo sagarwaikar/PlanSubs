@@ -45,7 +45,7 @@ export function TabsList({
     <div
       role="tablist"
       className={cn(
-        "inline-flex flex-wrap items-center justify-start gap-1 rounded-xl bg-[#F3EFF7] border border-[#EAE5EF] p-1 text-[#716879] max-w-full",
+        "inline-flex flex-nowrap overflow-x-auto items-center justify-start gap-1 rounded-xl bg-[var(--brand-soft,#F3EFF7)] border border-[var(--memsubs-border,#EAE5EF)] p-1 text-[var(--memsubs-muted,#5F5768)] max-w-full",
         className
       )}
     >
@@ -77,7 +77,7 @@ export function TabsTrigger({
       aria-selected={isActive}
       onClick={() => context.onValueChange(value)}
       className={cn(
-        "inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer gap-2 leading-none",
+        "inline-flex min-h-10 sm:min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer gap-2 leading-none",
         isActive
           ? "bg-white text-[var(--brand-primary,#581C87)] shadow-2xs font-semibold ring-1 ring-[#EAE5EF]"
           : "text-[#716879] hover:text-[#18121F] hover:bg-white/60",

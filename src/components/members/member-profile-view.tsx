@@ -500,7 +500,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
         <Card className="p-10 text-center border-[#EAE5EF]">
           <ShieldAlert className="w-10 h-10 text-[#9333EA] mx-auto mb-3" />
           <h2 className="text-lg font-bold text-[#18121F]">Member Not Found</h2>
-          <p className="text-xs text-[#716879] mt-1 max-w-md mx-auto">
+          <p className="text-xs text-[#5F5768] mt-1 max-w-md mx-auto">
             This member record does not exist in your business workspace or you do not have permission to view it.
           </p>
           <div className="mt-5">
@@ -1005,13 +1005,13 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card className="border-[#EAE5EF]">
               <CardContent className="p-4 space-y-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Current Plan
                 </span>
                 <div className="text-sm font-bold text-[#18121F] leading-snug">
                   {getMembershipDisplayName(currentMship, businessPlans, "No Active Plan")}
                 </div>
-                <div className="text-xs text-[#716879]">
+                <div className="text-xs text-[#5F5768]">
                   {currentMship
                     ? `${formatDate(currentMship.start_date)} → ${formatDate(currentMship.end_date)}`
                     : "Assign a plan to begin"}
@@ -1021,13 +1021,13 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
 
             <Card className="border-[#EAE5EF]">
               <CardContent className="p-4 space-y-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Total Membership Amount
                 </span>
                 <div className="text-2xl font-bold text-[#18121F]">
                   {formatCurrency(financialTotals.totalMembershipAmount)}
                 </div>
-                <div className="text-xs text-[#716879]">
+                <div className="text-xs text-[#5F5768]">
                   Current term: {formatCurrency(currentMship?.final_amount || 0)}
                 </div>
               </CardContent>
@@ -1035,13 +1035,13 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
 
             <Card className="border-[#EAE5EF]">
               <CardContent className="p-4 space-y-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Total Amount Paid
                 </span>
                 <div className="text-2xl font-bold text-emerald-700">
                   {formatCurrency(financialTotals.totalPaid)}
                 </div>
-                <div className="text-xs text-[#716879]">
+                <div className="text-xs text-[#5F5768]">
                   {memberPayments.length} payment{memberPayments.length === 1 ? "" : "s"} recorded
                 </div>
               </CardContent>
@@ -1055,7 +1055,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               }
             >
               <CardContent className="p-4 space-y-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Pending Balance
                 </span>
                 <div
@@ -1095,7 +1095,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                     <CardTitle className="text-sm font-bold text-[#18121F]">
                       Recent Payments
                     </CardTitle>
-                    <CardDescription className="text-xs text-[#716879]">
+                    <CardDescription className="text-xs text-[#5F5768]">
                       Latest transactions recorded for this member.
                     </CardDescription>
                   </div>
@@ -1109,7 +1109,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 </CardHeader>
                 <CardContent className="p-5 pt-2">
                   {memberPayments.length === 0 ? (
-                    <p className="text-xs text-[#716879] py-4 text-center">
+                    <p className="text-xs text-[#5F5768] py-4 text-center">
                       No payments recorded yet.
                     </p>
                   ) : (
@@ -1123,7 +1123,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                             <div className="font-semibold text-[#18121F]">
                               {pay.plan_name || "Membership Payment"}
                             </div>
-                            <div className="text-[11px] text-[#716879]">
+                            <div className="text-[11px] text-[#5F5768]">
                               {formatDate(pay.paid_at)} • {pay.payment_mode.toUpperCase()} •{" "}
                               <span className="font-mono">{pay.transaction_ref || "—"}</span>
                             </div>
@@ -1156,7 +1156,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                       <CardTitle className="text-sm font-bold text-[#18121F]">
                         Recent Attendance Summary
                       </CardTitle>
-                      <CardDescription className="text-xs text-[#716879]">
+                      <CardDescription className="text-xs text-[#5F5768]">
                         Real check-in records ({businessTimezone})
                       </CardDescription>
                     </div>
@@ -1201,7 +1201,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                         </div>
 
                         <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E4D8F3] flex items-center justify-between text-xs">
-                          <span className="text-[#716879]">Attendance Rate</span>
+                          <span className="text-[#5F5768]">Attendance Rate</span>
                           <span className="font-bold text-[#581C87]">
                             {overallAttendanceSummary.attendancePercentage !== null
                               ? `${overallAttendanceSummary.attendancePercentage}%`
@@ -1210,7 +1210,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                         </div>
 
                         {attendance.records[0] && (
-                          <div className="text-[11px] text-[#716879] flex items-center justify-between pt-1">
+                          <div className="text-[11px] text-[#5F5768] flex items-center justify-between pt-1">
                             <span>Last recorded:</span>
                             <span className="font-semibold text-[#18121F]">
                               {formatAttendanceDateLabel(attendance.records[0].attendance_date)} (
@@ -1245,10 +1245,10 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                       className="pb-2.5 last:pb-0 border-b last:border-b-0 border-[#EAE5EF] text-xs space-y-0.5"
                     >
                       <div className="font-semibold text-[#18121F]">{act.title}</div>
-                      <div className="text-[11px] text-[#716879] line-clamp-2">
+                      <div className="text-[11px] text-[#5F5768] line-clamp-2">
                         {act.description}
                       </div>
-                      <div className="text-[10px] text-[#716879]">
+                      <div className="text-[10px] text-[#5F5768]">
                         {formatAttendanceDateTime(act.timestamp, businessTimezone)} • {act.actor}
                       </div>
                     </div>
@@ -1269,7 +1269,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#716879]">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#5F5768]">
                       Current Membership
                     </span>
                     <MemberStatusBadge status={currentMship?.status || member.status} />
@@ -1327,31 +1327,31 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               {currentMship && (
                 <div className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[#F1ECF6] pt-4 sm:grid-cols-3 lg:grid-cols-5">
                   <div>
-                    <span className="block text-[11px] font-medium text-[#716879]">Start Date</span>
+                    <span className="block text-[11px] font-medium text-[#5F5768]">Start Date</span>
                     <span className="mt-1 block text-sm font-semibold text-[#18121F]">
                       {formatDate(currentMship.start_date)}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] font-medium text-[#716879]">Expiry Date</span>
+                    <span className="block text-[11px] font-medium text-[#5F5768]">Expiry Date</span>
                     <span className="mt-1 block text-sm font-semibold text-[#18121F]">
                       {formatDate(currentMship.end_date)}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] font-medium text-[#716879]">Total Membership Amount</span>
+                    <span className="block text-[11px] font-medium text-[#5F5768]">Total Membership Amount</span>
                     <span className="mt-1 block text-sm font-semibold text-[#18121F]">
                       {formatCurrency(currentMship.final_amount)}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] font-medium text-[#716879]">Amount Paid</span>
+                    <span className="block text-[11px] font-medium text-[#5F5768]">Amount Paid</span>
                     <span className="mt-1 block text-sm font-semibold text-emerald-700">
                       {formatCurrency(currentMship.paid_amount)}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] font-medium text-[#716879]">Pending Balance</span>
+                    <span className="block text-[11px] font-medium text-[#5F5768]">Pending Balance</span>
                     <span
                       className={`mt-1 block text-sm font-semibold ${
                         currentMship.balance_amount > 0 ? "text-rose-700" : "text-emerald-700"
@@ -1384,7 +1384,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 <History className="w-4 h-4 text-[#581C87]" />
                 Membership History
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Non-destructive audit history of every membership term, renewal, plan change, and extension. Previous records are never overwritten.
               </CardDescription>
             </CardHeader>
@@ -1407,7 +1407,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 <TableBody>
                   {memberMemberships.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={10} className="h-28 text-center text-xs text-[#716879]">
+                      <TableCell colSpan={10} className="h-28 text-center text-xs text-[#5F5768]">
                         No membership records found.
                       </TableCell>
                     </TableRow>
@@ -1418,7 +1418,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                           <div className="font-semibold text-[#18121F] text-xs">{ms.plan_name}</div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                             {ms.action_type && (
-                              <span className="text-[10px] uppercase tracking-wider text-[#716879]">
+                              <span className="text-[10px] uppercase tracking-wider text-[#5F5768]">
                                 {ms.action_type.replace(/_/g, " ")}
                               </span>
                             )}
@@ -1438,10 +1438,10 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                         <TableCell className="text-xs text-[#18121F]">
                           {formatDate(ms.end_date)}
                         </TableCell>
-                        <TableCell className="text-xs text-[#716879]">
+                        <TableCell className="text-xs text-[#5F5768]">
                           {formatCurrency(ms.plan_fee)}
                         </TableCell>
-                        <TableCell className="text-xs text-[#716879]">
+                        <TableCell className="text-xs text-[#5F5768]">
                           {ms.discount > 0 ? `-${formatCurrency(ms.discount)}` : "—"}
                         </TableCell>
                         <TableCell className="text-xs font-semibold text-[#18121F]">
@@ -1457,7 +1457,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="text-xs text-[#716879]">
+                        <TableCell className="text-xs text-[#5F5768]">
                           {ms.renewal_date ? formatDate(ms.renewal_date) : formatDate(ms.created_at)}
                         </TableCell>
                         <TableCell>
@@ -1487,13 +1487,13 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                   <PauseCircle className="w-4 h-4 text-[#581C87]" />
                   Pause History
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Every pause and resume is recorded. Payments and earlier membership history remain unchanged.
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-5 pt-2">
                 {memberPauseHistory.length === 0 ? (
-                  <p className="py-5 text-center text-xs text-[#716879]">
+                  <p className="py-5 text-center text-xs text-[#5F5768]">
                     No pause history for this member.
                   </p>
                 ) : (
@@ -1524,7 +1524,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                                 ? "In progress"
                                 : pause.paused_days}
                             </TableCell>
-                            <TableCell className="max-w-48 text-xs text-[#716879]">
+                            <TableCell className="max-w-48 text-xs text-[#5F5768]">
                               {pause.reason || "—"}
                             </TableCell>
                             <TableCell className="text-xs">
@@ -1551,7 +1551,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card className="border-[#EAE5EF]">
               <CardContent className="p-4">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Total Billed
                 </span>
                 <div className="mt-1 text-xl font-bold text-[#18121F]">
@@ -1561,7 +1561,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
             </Card>
             <Card className="border-[#EAE5EF]">
               <CardContent className="p-4">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Total Paid
                 </span>
                 <div className="mt-1 text-xl font-bold text-emerald-700">
@@ -1572,7 +1572,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
             <Card className="border-[#EAE5EF]">
               <CardContent className="p-4 flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                     Pending Balance
                   </span>
                   <div
@@ -1602,7 +1602,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                   <CreditCard className="w-4 h-4 text-[#581C87]" />
                   Member Payment Ledger
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Immutable ledger of all payments. Successful payment records cannot be overwritten or silently deleted.
                 </CardDescription>
               </div>
@@ -1631,7 +1631,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 <TableBody>
                   {memberPayments.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="h-28 text-center text-xs text-[#716879]">
+                      <TableCell colSpan={7} className="h-28 text-center text-xs text-[#5F5768]">
                         No payments recorded for this member yet.
                       </TableCell>
                     </TableRow>
@@ -1648,7 +1648,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                             <div className="font-medium text-[#18121F]">
                               {formatDate(pay.paid_at)}
                             </div>
-                            <div className="text-[11px] text-[#716879]">
+                            <div className="text-[11px] text-[#5F5768]">
                               {pay.plan_name || linkedMship?.plan_name || "Membership"}
                             </div>
                           </TableCell>
@@ -1716,7 +1716,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               <h3 className="text-base font-bold text-[#18121F]">
                 Attendance Feature Not Enabled
               </h3>
-              <p className="text-xs text-[#716879] max-w-md mx-auto">
+              <p className="text-xs text-[#5F5768] max-w-md mx-auto">
                 Manual attendance is managed at the platform level. Please contact MemSubs support to enable attendance for your business.
               </p>
             </Card>
@@ -1759,7 +1759,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                   <User className="w-4 h-4 text-[#581C87]" />
                   Profile Information
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Contact information, demographics, emergency contact, and desk notes.
                 </CardDescription>
               </div>
@@ -1786,11 +1786,11 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               {!editingPersonal ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-4 text-xs">
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3">
-                    <span className="text-[#716879] block mb-1">Mobile Number</span>
+                    <span className="text-[#5F5768] block mb-1">Mobile Number</span>
                     <span className="font-semibold text-[#18121F]">{member.phone}</span>
                   </div>
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3">
-                    <span className="text-[#716879] block mb-1">Email Address</span>
+                    <span className="text-[#5F5768] block mb-1">Email Address</span>
                     <span className="font-semibold text-[#18121F]">
                       {member.email || "Not provided"}
                     </span>
@@ -1802,7 +1802,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                         : "border-b border-[#F1ECF6]"
                     }`}
                   >
-                    <span className="text-[#716879] block mb-1">Date of Birth</span>
+                    <span className="text-[#5F5768] block mb-1">Date of Birth</span>
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`font-semibold ${
@@ -1819,39 +1819,39 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                     </div>
                   </div>
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3">
-                    <span className="text-[#716879] block mb-1">Blood Group</span>
+                    <span className="text-[#5F5768] block mb-1">Blood Group</span>
                     <span className="font-semibold text-[#18121F] inline-flex items-center gap-1">
-                      <Droplets className="w-3.5 h-3.5 text-[#716879]" />
+                      <Droplets className="w-3.5 h-3.5 text-[#5F5768]" />
                       {member.blood_group || "Not provided"}
                     </span>
                   </div>
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3">
-                    <span className="text-[#716879] block mb-1">Gender</span>
+                    <span className="text-[#5F5768] block mb-1">Gender</span>
                     <span className="font-semibold text-[#18121F] capitalize">
                       {member.gender || "Not specified"}
                     </span>
                   </div>
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3">
-                    <span className="text-[#716879] block mb-1">Joining Date</span>
+                    <span className="text-[#5F5768] block mb-1">Joining Date</span>
                     <span className="font-semibold text-[#18121F]">
                       {formatDate(member.join_date)}
                     </span>
                   </div>
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3 sm:col-span-2">
-                    <span className="text-[#716879] block mb-1">Address</span>
+                    <span className="text-[#5F5768] block mb-1">Address</span>
                     <span className="font-medium text-[#18121F]">
                       {member.address || "Not provided"}
                     </span>
                   </div>
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3">
-                    <span className="text-[#716879] block mb-1">City</span>
+                    <span className="text-[#5F5768] block mb-1">City</span>
                     <span className="font-semibold text-[#18121F] inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-[#716879]" />
+                      <MapPin className="w-3.5 h-3.5 text-[#5F5768]" />
                       {member.city || "Not provided"}
                     </span>
                   </div>
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3 sm:col-span-2 lg:col-span-3">
-                    <span className="text-[#716879] block mb-1">Emergency Contact</span>
+                    <span className="text-[#5F5768] block mb-1">Emergency Contact</span>
                     <span className="font-medium text-[#18121F]">
                       {member.emergency_contact_name || member.emergency_contact_phone
                         ? `${member.emergency_contact_name || "Contact"}${
@@ -1863,7 +1863,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                     </span>
                   </div>
                   <div className="min-w-0 border-b border-[#F1ECF6] pb-3 sm:col-span-2 lg:col-span-3">
-                    <span className="text-[#716879] block mb-1">Notes</span>
+                    <span className="text-[#5F5768] block mb-1">Notes</span>
                     <span className="font-medium text-[#18121F] whitespace-pre-wrap">
                       {member.notes || "No notes added."}
                     </span>
@@ -2143,7 +2143,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                   <Sparkles className="w-4 h-4 text-[#9333EA]" />
                   Follow-ups & Notes
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Schedule renewal calls, payment reminders, or coaching check-ins.
                 </CardDescription>
               </CardHeader>
@@ -2174,7 +2174,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 {convertedFromLead && (
                   <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E4D8F3] text-xs space-y-1">
                     <div className="font-semibold text-[#581C87]">Converted from Lead</div>
-                    <p className="text-[11px] text-[#716879]">
+                    <p className="text-[11px] text-[#5F5768]">
                       Source: {convertedFromLead.source.replace(/_/g, " ")} • Created{" "}
                       {formatDate(convertedFromLead.created_at)}
                     </p>
@@ -2186,7 +2186,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
 
                 <div className="space-y-2">
                   {memberFollowups.length === 0 ? (
-                    <p className="text-xs text-[#716879] text-center py-3">
+                    <p className="text-xs text-[#5F5768] text-center py-3">
                       No follow-ups scheduled yet.
                     </p>
                   ) : (
@@ -2202,7 +2202,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                         <div className="flex items-start justify-between gap-2">
                           <p
                             className={`text-[#18121F] ${
-                              fup.status === "completed" ? "line-through text-[#716879]" : ""
+                              fup.status === "completed" ? "line-through text-[#5F5768]" : ""
                             }`}
                           >
                             {fup.note}
@@ -2214,7 +2214,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                             {fup.status}
                           </Badge>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-[#716879]">
+                        <div className="flex items-center justify-between text-[11px] text-[#5F5768]">
                           <span>
                             {fup.followup_date
                               ? `Due: ${formatDate(fup.followup_date)}`
@@ -2251,13 +2251,13 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                   <FileText className="w-4 h-4 text-[#581C87]" />
                   Member Activity Timeline
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Chronological log of creation, profile edits, renewals, payments, attendance, and follow-ups.
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-5 pt-2">
                 {unifiedActivities.length === 0 ? (
-                  <p className="text-xs text-[#716879] py-6 text-center">
+                  <p className="text-xs text-[#5F5768] py-6 text-center">
                     No activity events recorded yet.
                   </p>
                 ) : (
@@ -2280,13 +2280,13 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                         <div className="p-3.5 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-bold text-[#18121F]">{act.title}</span>
-                            <span className="text-[11px] text-[#716879] inline-flex items-center gap-1">
+                            <span className="text-[11px] text-[#5F5768] inline-flex items-center gap-1">
                               <Clock className="w-3 h-3" />
                               {formatAttendanceDateTime(act.timestamp, businessTimezone)}
                             </span>
                           </div>
-                          <p className="text-xs text-[#716879]">{act.description}</p>
-                          <div className="text-[10px] text-[#716879]">By {act.actor}</div>
+                          <p className="text-xs text-[#5F5768]">{act.description}</p>
+                          <div className="text-[10px] text-[#5F5768]">By {act.actor}</div>
                         </div>
                       </div>
                     ))}
@@ -2317,38 +2317,38 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
           {currentMship && (
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#EAE5EF] bg-[#FCFAFD] p-3 text-xs sm:grid-cols-2">
             <div>
-              <span className="text-[#716879]">Member name:</span>{" "}
+              <span className="text-[#5F5768]">Member name:</span>{" "}
               <strong className="text-[#342A3E]">{member.full_name}</strong>
             </div>
             <div>
-              <span className="text-[#716879]">Member ID:</span>{" "}
+              <span className="text-[#5F5768]">Member ID:</span>{" "}
               <strong className="text-[#342A3E]">{member.member_code}</strong>
             </div>
             <div>
-              <span className="text-[#716879]">Current plan:</span>{" "}
+              <span className="text-[#5F5768]">Current plan:</span>{" "}
               <strong className="text-[#342A3E]">
                 {getMembershipDisplayName(currentMship, businessPlans)}
               </strong>
             </div>
             <div>
-              <span className="text-[#716879]">Current status:</span>{" "}
+              <span className="text-[#5F5768]">Current status:</span>{" "}
               <strong className="text-[#342A3E]">{currentMship.status}</strong>
             </div>
             <div>
-              <span className="text-[#716879]">Original start:</span>{" "}
+              <span className="text-[#5F5768]">Original start:</span>{" "}
               <strong className="text-[#342A3E]">{formatDate(currentMship.start_date)}</strong>
             </div>
             <div>
-              <span className="text-[#716879]">Pause start:</span>{" "}
+              <span className="text-[#5F5768]">Pause start:</span>{" "}
               <strong className="text-[#342A3E]">{formatDate(todayLocalDate)}</strong>
             </div>
             <div>
-              <span className="text-[#716879]">Original expiry:</span>{" "}
+              <span className="text-[#5F5768]">Original expiry:</span>{" "}
               <strong className="text-[#342A3E]">{formatDate(currentMship.end_date)}</strong>
             </div>
             {pauseExpectedResumeDate.length === 10 && (
               <div className="sm:col-span-2">
-                <span className="text-[#716879]">Revised expected expiry:</span>{" "}
+                <span className="text-[#5F5768]">Revised expected expiry:</span>{" "}
                 <strong className="text-[#342A3E]">
                   {formatDate(addIsoDateDays(
                     currentMship.end_date,
@@ -2371,7 +2371,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               value={pauseExpectedResumeDate}
               onChange={(event) => setPauseExpectedResumeDate(event.target.value)}
             />
-            <p className="text-[11px] text-[#716879]">
+            <p className="text-[11px] text-[#5F5768]">
               Maximum {effectiveMaxPauseDays} days per pause.
             </p>
           </div>
@@ -2477,7 +2477,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
         <form onSubmit={handleRenewOrChangeSubmit} className="space-y-4">
           {currentMship && (
             <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#EAE5EF] text-xs space-y-0.5">
-              <div className="text-[#716879]">Current Plan</div>
+              <div className="text-[#5F5768]">Current Plan</div>
               <div className="font-semibold text-[#18121F]">
                 {getMembershipDisplayName(currentMship, businessPlans)} (Expires {formatDate(currentMship.end_date)})
               </div>
@@ -2616,37 +2616,37 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#FAFAFC] border border-[#EAE5EF]">
               <div>
-                <span className="text-[#716879] block">Start Date</span>
+                <span className="text-[#5F5768] block">Start Date</span>
                 <span className="font-semibold text-[#18121F]">
                   {formatDate(viewMembershipDetail.start_date)}
                 </span>
               </div>
               <div>
-                <span className="text-[#716879] block">Expiry Date</span>
+                <span className="text-[#5F5768] block">Expiry Date</span>
                 <span className="font-semibold text-[#18121F]">
                   {formatDate(viewMembershipDetail.end_date)}
                 </span>
               </div>
               <div>
-                <span className="text-[#716879] block">Original Plan Price</span>
+                <span className="text-[#5F5768] block">Original Plan Price</span>
                 <span className="font-semibold text-[#18121F]">
                   {formatCurrency(viewMembershipDetail.plan_fee)}
                 </span>
               </div>
               <div>
-                <span className="text-[#716879] block">Discount</span>
+                <span className="text-[#5F5768] block">Discount</span>
                 <span className="font-semibold text-[#18121F]">
                   {formatCurrency(viewMembershipDetail.discount)}
                 </span>
               </div>
               <div>
-                <span className="text-[#716879] block">Actual Charged</span>
+                <span className="text-[#5F5768] block">Actual Charged</span>
                 <span className="font-bold text-[#18121F]">
                   {formatCurrency(viewMembershipDetail.final_amount)}
                 </span>
               </div>
               <div>
-                <span className="text-[#716879] block">Pending Balance</span>
+                <span className="text-[#5F5768] block">Pending Balance</span>
                 <span className="font-bold text-rose-700">
                   {formatCurrency(viewMembershipDetail.balance_amount)}
                 </span>
@@ -2657,7 +2657,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               <h4 className="font-semibold text-[#18121F] mb-2">Payments for This Term</h4>
               {memberPayments.filter((p) => p.membership_id === viewMembershipDetail.id).length ===
               0 ? (
-                <p className="text-[#716879] bg-[#FAFAFC] p-3 rounded-lg border border-[#EAE5EF]">
+                <p className="text-[#5F5768] bg-[#FAFAFC] p-3 rounded-lg border border-[#EAE5EF]">
                   No payments linked to this term.
                 </p>
               ) : (
@@ -2673,7 +2673,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                           <span className="font-semibold text-[#18121F]">
                             {formatCurrency(p.amount)} ({p.payment_mode.toUpperCase()})
                           </span>
-                          <div className="text-[11px] text-[#716879]">
+                          <div className="text-[11px] text-[#5F5768]">
                             {formatDate(p.paid_at)} • {p.transaction_ref || "—"}
                           </div>
                         </div>
@@ -2807,7 +2807,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
             <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#EAE5EF] flex items-center justify-between gap-3">
               <div className="text-xs">
                 <div className="font-semibold text-[#581C87]">Static Business UPI QR</div>
-                <div className="text-[11px] text-[#716879]">
+                <div className="text-[11px] text-[#5F5768]">
                   VPA: <span className="font-mono">{currentBusiness.upi_id}</span>
                 </div>
               </div>
@@ -2825,7 +2825,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
 
           {paymentForm.showQr && currentBusiness?.upi_id && paymentForm.amount > 0 && (
             <div className="flex flex-col items-center p-4 rounded-xl border border-[#EAE5EF] bg-white">
-              {currentBusiness.upi_qr_url ? <img src={currentBusiness.upi_qr_url} alt="Business UPI QR" className="h-40 w-40 rounded-xl border border-[#EAE5EF] object-contain p-2" /> : <p className="text-center text-xs text-[#716879]">No static QR uploaded. Share the UPI ID and verify the payment manually.</p>}
+              {currentBusiness.upi_qr_url ? <img src={currentBusiness.upi_qr_url} alt="Business UPI QR" className="h-40 w-40 rounded-xl border border-[#EAE5EF] object-contain p-2" /> : <p className="text-center text-xs text-[#5F5768]">No static QR uploaded. Share the UPI ID and verify the payment manually.</p>}
             </div>
           )}
 
@@ -2856,25 +2856,25 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
           <div className="space-y-4 text-xs">
             <div className="p-4 rounded-xl bg-[#FAF7FC] border border-[#E4D8F3] space-y-2.5">
               <div className="flex justify-between">
-                <span className="text-[#716879]">Member</span>
+                <span className="text-[#5F5768]">Member</span>
                 <span className="font-semibold text-[#18121F]">
                   {member.full_name} ({member.member_code})
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Plan</span>
+                <span className="text-[#5F5768]">Plan</span>
                 <span className="font-semibold text-[#18121F]">
                   {viewReceiptPayment.plan_name || "Membership"}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Date</span>
+                <span className="text-[#5F5768]">Date</span>
                 <span className="font-medium text-[#18121F]">
                   {formatAttendanceDateTime(viewReceiptPayment.paid_at, businessTimezone)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Method</span>
+                <span className="text-[#5F5768]">Method</span>
                 <span className="uppercase font-semibold text-[#18121F]">
                   {viewReceiptPayment.payment_mode}
                 </span>
@@ -2886,7 +2886,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 </span>
               </div>
               {viewReceiptPayment.notes && (
-                <div className="pt-2 border-t border-[#E4D8F3] text-[#716879]">
+                <div className="pt-2 border-t border-[#E4D8F3] text-[#5F5768]">
                   Note: {viewReceiptPayment.notes}
                 </div>
               )}

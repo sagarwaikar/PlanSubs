@@ -419,7 +419,7 @@ export default function MembersPage() {
           <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
             Members Directory
           </h1>
-          <p className="text-sm text-[#716879]">
+          <p className="text-sm text-[#5F5768]">
             Click any member row to open their full profile, membership history, payments, and attendance.
           </p>
         </div>
@@ -576,7 +576,7 @@ export default function MembersPage() {
               filter.value === "all"
                 ? selected
                   ? "border-[#581C87] bg-[#F3EFF7] text-[#581C87]"
-                  : "border-[#EAE5EF] bg-white text-[#716879]"
+                  : "border-[#EAE5EF] bg-white text-[#5F5768]"
                 : filter.value === "archived"
                   ? selected
                     ? "border-slate-300 bg-slate-100 text-slate-800"
@@ -631,7 +631,7 @@ export default function MembersPage() {
         <div className="space-y-2 rounded-xl border border-[#EAE5EF] bg-white p-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#716879]" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5F5768]" />
               <Input
                 placeholder="Search name, mobile, ID..."
                 value={searchQuery}
@@ -698,13 +698,13 @@ export default function MembersPage() {
             <summary className="cursor-pointer list-none text-sm font-semibold text-[#581C87]">
               <span className="flex items-center justify-between gap-3">
                 <span>Date filters</span>
-                <span className="text-xs font-normal text-[#716879]">
+                <span className="text-xs font-normal text-[#5F5768]">
                   {joinedFrom || joinedTo || expiryFrom || expiryTo ? "Applied" : "Optional"}
                 </span>
               </span>
             </summary>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="space-y-1 text-xs font-medium text-[#716879]">
+              <label className="space-y-1 text-xs font-medium text-[#5F5768]">
                 Joining date from
                 <Input
                   type="date"
@@ -716,7 +716,7 @@ export default function MembersPage() {
                   className="h-10 text-sm"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#716879]">
+              <label className="space-y-1 text-xs font-medium text-[#5F5768]">
                 Joining date to
                 <Input
                   type="date"
@@ -728,7 +728,7 @@ export default function MembersPage() {
                   className="h-10 text-sm"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#716879]">
+              <label className="space-y-1 text-xs font-medium text-[#5F5768]">
                 Expiry date from
                 <Input
                   type="date"
@@ -740,7 +740,7 @@ export default function MembersPage() {
                   className="h-10 text-sm"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#716879]">
+              <label className="space-y-1 text-xs font-medium text-[#5F5768]">
                 Expiry date to
                 <Input
                   type="date"
@@ -887,7 +887,7 @@ export default function MembersPage() {
                           >
                             {member.full_name}
                           </Link>
-                          <div className="text-xs text-[#716879]">{member.phone}</div>
+                          <div className="text-xs text-[#5F5768]">{member.phone}</div>
                         </div>
                       </div>
                     </TableCell>
@@ -897,7 +897,7 @@ export default function MembersPage() {
                         <span className="font-medium text-[#18121F]">
                           {mship?.plan_name || "No Plan"}
                         </span>
-                        <div className="text-[11px] text-[#716879]">
+                        <div className="text-[11px] text-[#5F5768]">
                           Ends: {formatDate(mship?.end_date)}
                         </div>
                       </div>
@@ -944,7 +944,7 @@ export default function MembersPage() {
                             {rowCheckInBusyId === member.id ? "Saving…" : "Check In"}
                           </Button>
                         ) : (
-                          <span className="text-[11px] text-[#716879]">QR Only</span>
+                          <span className="text-[11px] text-[#5F5768]">QR Only</span>
                         )}
                       </TableCell>
                     )}
@@ -1085,7 +1085,7 @@ export default function MembersPage() {
                       >
                         {member.full_name}
                       </Link>
-                      <p className="text-xs text-[#716879]">
+                      <p className="text-xs text-[#5F5768]">
                         {member.member_code} · {member.phone}
                       </p>
                     </div>
@@ -1100,19 +1100,19 @@ export default function MembersPage() {
 
                   <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                     <div>
-                      <p className="text-xs text-[#716879]">Plan</p>
+                      <p className="text-xs text-[#5F5768]">Plan</p>
                       <p className="font-medium text-[#18121F]">{membership?.plan_name || "No plan"}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-[#716879]">Expiry date</p>
+                      <p className="text-xs text-[#5F5768]">Expiry date</p>
                       <p className="font-medium text-[#18121F]">{formatDate(membership?.end_date)}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-[#716879]">Joined</p>
+                      <p className="text-xs text-[#5F5768]">Joined</p>
                       <p className="font-medium text-[#18121F]">{formatDate(member.join_date)}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-[#716879]">Pending balance</p>
+                      <p className="text-xs text-[#5F5768]">Pending balance</p>
                       {(() => {
                         const memberPending = getMemberAuthoritativeFinancialTotals(
                           member,
@@ -1226,7 +1226,7 @@ export default function MembersPage() {
         </div>
 
         <div className="flex flex-col gap-2 rounded-xl border border-[#EAE5EF] bg-white px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-[#716879]">
+          <span className="text-[#5F5768]">
             {sortedMembers.length === 0
               ? "No matching members"
               : `Showing ${(currentPage - 1) * MEMBER_PAGE_SIZE + 1}–${Math.min(
@@ -1245,7 +1245,7 @@ export default function MembersPage() {
             >
               Previous
             </Button>
-            <span className="min-w-16 text-center text-xs text-[#716879]">
+            <span className="min-w-16 text-center text-xs text-[#5F5768]">
               Page {currentPage} of {pageCount}
             </span>
             <Button
@@ -1281,7 +1281,7 @@ export default function MembersPage() {
         {renewModalMember && (
           <form onSubmit={handleRenewSubmit} className="space-y-4">
             <div className="p-3 bg-[#FAF7FC] rounded-lg text-xs space-y-1 border border-[#EAE5EF]">
-              <div className="text-[#716879]">Previous Membership:</div>
+              <div className="text-[#5F5768]">Previous Membership:</div>
               <div className="font-semibold text-[#18121F]">
                 {renewModalMember.current_membership?.plan_name} (Ended:{" "}
                 {formatDate(renewModalMember.current_membership?.end_date)})

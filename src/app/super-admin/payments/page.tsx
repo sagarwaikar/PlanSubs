@@ -361,7 +361,7 @@ export default function SuperAdminPaymentsPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1">
-              <Search className="w-4 h-4 text-[#716879] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#5F5768] absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
                 placeholder="Search business, invoice, UTR..."
                 value={searchQuery}
@@ -431,7 +431,7 @@ export default function SuperAdminPaymentsPage() {
                           >
                             {p.business_name}
                           </Link>
-                          <div className="text-[11px] font-mono text-[#716879]">
+                          <div className="text-[11px] font-mono text-[#5F5768]">
                             {p.invoice_number} • {formatDate(p.paid_at)}
                           </div>
                         </div>
@@ -453,7 +453,7 @@ export default function SuperAdminPaymentsPage() {
                           </Badge>
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#716879]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5F5768]">
                         <span>
                           {p.plan_name || "—"} •{" "}
                           <span className="uppercase">{p.payment_method.replace("_", " ")}</span>
@@ -557,18 +557,18 @@ export default function SuperAdminPaymentsPage() {
                               {p.business_name}
                             </Link>
                           </TableCell>
-                          <TableCell className="text-xs text-[#716879]">
+                          <TableCell className="text-xs text-[#5F5768]">
                             {p.plan_name || "—"}
                           </TableCell>
                           <TableCell>
                             <div className="text-xs font-medium uppercase text-[#18121F]">
                               {p.payment_method.replace("_", " ")}
                             </div>
-                            <div className="text-[11px] font-mono text-[#716879]">
+                            <div className="text-[11px] font-mono text-[#5F5768]">
                               {p.reference_no || "—"}
                             </div>
                           </TableCell>
-                          <TableCell className="text-xs text-[#716879]">
+                          <TableCell className="text-xs text-[#5F5768]">
                             {formatDate(p.paid_at)}
                           </TableCell>
                           <TableCell>
@@ -671,7 +671,7 @@ export default function SuperAdminPaymentsPage() {
       <Dialog open={recordOpen} onOpenChange={setRecordOpen}>
         <DialogHeader>
           <DialogTitle className="text-[#18121F]">Record SaaS Payment</DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Log a completed, pending, or failed platform subscription payment.
           </DialogDescription>
         </DialogHeader>
@@ -799,36 +799,36 @@ export default function SuperAdminPaymentsPage() {
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle className="text-[#18121F]">MemSubs SaaS Receipt</DialogTitle>
-              <DialogDescription className="text-[#716879]">
+              <DialogDescription className="text-[#5F5768]">
                 {receiptPayment.invoice_number} • {formatDate(receiptPayment.paid_at)}
               </DialogDescription>
             </DialogHeader>
             <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-[#716879]">Business</span>
+                <span className="text-[#5F5768]">Business</span>
                 <span className="font-semibold text-[#18121F]">{receiptPayment.business_name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Plan</span>
+                <span className="text-[#5F5768]">Plan</span>
                 <span className="font-semibold text-[#18121F]">
                   {receiptPayment.plan_name || "Standard"}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Method</span>
+                <span className="text-[#5F5768]">Method</span>
                 <span className="uppercase">{receiptPayment.payment_method.replace("_", " ")}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Reference</span>
+                <span className="text-[#5F5768]">Reference</span>
                 <span className="font-mono">{receiptPayment.reference_no || "—"}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Status</span>
+                <span className="text-[#5F5768]">Status</span>
                 <span className="capitalize font-semibold">{receiptPayment.status}</span>
               </div>
               {receiptPayment.notes && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#716879]">Notes</span>
+                  <span className="text-[#5F5768]">Notes</span>
                   <span className="text-right text-[#18121F]">{receiptPayment.notes}</span>
                 </div>
               )}

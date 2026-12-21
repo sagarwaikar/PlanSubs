@@ -252,19 +252,19 @@ export default function SuperAdminRenewalsPage() {
         <Table wrapperClassName="border-0 rounded-none" className="min-w-[840px]">
           <TableHeader>
             <TableRow className="bg-[#FAFAFC] hover:bg-[#FAFAFC]">
-              <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] min-w-[240px]">
+              <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] min-w-[240px]">
                 Business
               </TableHead>
-              <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+              <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                 Current Plan
               </TableHead>
-              <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+              <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                 Expiry Date
               </TableHead>
-              <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+              <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                 Status
               </TableHead>
-              <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] text-right whitespace-nowrap">
+              <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] text-right whitespace-nowrap">
                 Actions
               </TableHead>
             </TableRow>
@@ -272,7 +272,7 @@ export default function SuperAdminRenewalsPage() {
           <TableBody>
             {rows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={5} className="text-center py-12 px-5 text-xs text-[#716879]">
+                <TableCell colSpan={5} className="text-center py-12 px-5 text-xs text-[#5F5768]">
                   <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto mb-2" />
                   <p className="font-medium text-[#342A3E]">{emptyTitle}</p>
                 </TableCell>
@@ -288,7 +288,7 @@ export default function SuperAdminRenewalsPage() {
                       >
                         {biz.name}
                       </Link>
-                      <span className="text-xs text-[#716879] block leading-snug">
+                      <span className="text-xs text-[#5F5768] block leading-snug">
                         {biz.owner_name} • <span className="tabular-nums">{biz.phone}</span>
                       </span>
                     </div>
@@ -501,25 +501,25 @@ export default function SuperAdminRenewalsPage() {
                 <Table wrapperClassName="border-0 rounded-none" className="min-w-[820px]">
                   <TableHeader>
                     <TableRow className="bg-[#FAFAFC] hover:bg-[#FAFAFC]">
-                      <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] min-w-[200px]">
+                      <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] min-w-[200px]">
                         Business
                       </TableHead>
-                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                         Plan
                       </TableHead>
-                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                         Action
                       </TableHead>
-                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                         Start Date
                       </TableHead>
-                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                         Expiry Date
                       </TableHead>
-                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+                      <TableHead className="h-11 px-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                         Amount
                       </TableHead>
-                      <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716879] whitespace-nowrap">
+                      <TableHead className="h-11 px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5F5768] whitespace-nowrap">
                         Status
                       </TableHead>
                     </TableRow>
@@ -527,7 +527,7 @@ export default function SuperAdminRenewalsPage() {
                   <TableBody>
                     {subscriptions.length === 0 ? (
                       <TableRow className="hover:bg-transparent">
-                        <TableCell colSpan={7} className="text-center py-12 px-5 text-xs text-[#716879]">
+                        <TableCell colSpan={7} className="text-center py-12 px-5 text-xs text-[#5F5768]">
                           No subscription history records yet.
                         </TableCell>
                       </TableRow>
@@ -554,7 +554,7 @@ export default function SuperAdminRenewalsPage() {
                               {sub.plan_name}
                             </Badge>
                           </TableCell>
-                          <TableCell className="px-4 py-4 align-middle whitespace-nowrap text-xs capitalize text-[#716879]">
+                          <TableCell className="px-4 py-4 align-middle whitespace-nowrap text-xs capitalize text-[#5F5768]">
                             {(sub.action_type || "initial").replace("_", " ")}
                           </TableCell>
                           <TableCell className="px-4 py-4 align-middle whitespace-nowrap text-[13px] text-[#18121F] tabular-nums">
@@ -607,7 +607,7 @@ export default function SuperAdminRenewalsPage() {
           <DialogTitle className="text-[#18121F]">
             {modalMode === "plan_change" ? "Change SaaS Plan" : "Renew SaaS Subscription"}
           </DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             {selectedBiz
               ? `Create a new subscription cycle for ${selectedBiz.name}. Previous records remain preserved in Renewal History.`
               : ""}

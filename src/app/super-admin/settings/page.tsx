@@ -346,7 +346,7 @@ export default function SuperAdminSettingsPage() {
 
   if (loading) {
     return (
-      <div className="p-10 text-center text-xs text-[#716879] flex items-center justify-center gap-2">
+      <div className="p-10 text-center text-xs text-[#5F5768] flex items-center justify-center gap-2">
         <Loader2 className="w-4 h-4 animate-spin text-[#581C87]" /> Loading platform settings...
       </div>
     );
@@ -410,7 +410,7 @@ export default function SuperAdminSettingsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-[#18121F]">SaaS Subscription Plans</h2>
-              <p className="text-xs text-[#716879]">
+              <p className="text-xs text-[#5F5768]">
                 Persisted plans available when onboarding businesses or processing renewals. Archive unused plans without affecting existing tenants.
               </p>
             </div>
@@ -483,7 +483,7 @@ export default function SuperAdminSettingsPage() {
                                 <Badge className="text-[10px] bg-[#581C87] text-white">Popular</Badge>
                               )}
                             </div>
-                            <div className="text-xs text-[#716879] capitalize mt-0.5">
+                            <div className="text-xs text-[#5F5768] capitalize mt-0.5">
                               {plan.billing_cycle.replace("_", " ")} • {plan.duration_days || 30} days
                             </div>
                           </div>
@@ -499,11 +499,11 @@ export default function SuperAdminSettingsPage() {
                           <span className="text-2xl font-bold text-[#581C87]">
                             {formatCurrency(plan.price)}
                           </span>
-                          <span className="text-xs text-[#716879]">
+                          <span className="text-xs text-[#5F5768]">
                             {" "}
                             / {plan.custom_cycle_label || plan.billing_cycle.replace("_", " ")}
                           </span>
-                          <div className="text-xs text-[#716879] mt-1">
+                          <div className="text-xs text-[#5F5768] mt-1">
                             {plan.max_members === null ? (
                               <strong className="text-[#18121F]">Unlimited members</strong>
                             ) : (
@@ -514,7 +514,7 @@ export default function SuperAdminSettingsPage() {
                           </div>
                         </div>
 
-                        <ul className="space-y-1.5 text-xs text-[#716879]">
+                        <ul className="space-y-1.5 text-xs text-[#5F5768]">
                           {(plan.features || []).map((feat, i) => (
                             <li key={i} className="flex items-start gap-2">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
@@ -584,7 +584,7 @@ export default function SuperAdminSettingsPage() {
               <CardTitle className="text-base font-semibold text-[#18121F] flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-[#581C87]" /> General Platform Configuration
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Persisted defaults used across onboarding, billing, and renewal reminders.
               </CardDescription>
             </CardHeader>
@@ -684,7 +684,7 @@ export default function SuperAdminSettingsPage() {
                       setSettings({ ...settings, renewal_alert_template: e.target.value })
                     }
                   />
-                  <p className="text-[11px] text-[#716879]">
+                  <p className="text-[11px] text-[#5F5768]">
                     Placeholders: <code>{"{business_name}"}</code>, <code>{"{plan_name}"}</code>,{" "}
                     <code>{"{expiry_date}"}</code>
                   </p>
@@ -757,7 +757,7 @@ export default function SuperAdminSettingsPage() {
               <CardTitle className="text-sm font-semibold text-[#18121F] flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#581C87]" /> Change Super Admin Password
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Update your platform master account password.
               </CardDescription>
             </CardHeader>
@@ -825,7 +825,7 @@ export default function SuperAdminSettingsPage() {
                 </div>
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5">
                   <div className="font-semibold text-[#18121F]">Demo Auth Mode</div>
-                  <div className="text-[#716879] mt-0.5">
+                  <div className="text-[#5F5768] mt-0.5">
                     {security?.demoAuthEnabled
                       ? "Active (development / explicit override)"
                       : "Disabled in production"}
@@ -833,7 +833,7 @@ export default function SuperAdminSettingsPage() {
                 </div>
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5">
                   <div className="font-semibold text-[#18121F]">Database Backend</div>
-                  <div className="text-[#716879] mt-0.5">
+                  <div className="text-[#5F5768] mt-0.5">
                     {security?.mysqlConfigured
                       ? "MySQL (Prisma ORM) connected"
                       : security?.supabaseConfigured
@@ -859,7 +859,7 @@ export default function SuperAdminSettingsPage() {
                   Enforce minimum 8-character password policy for onboarded businesses
                 </label>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-[#716879]">Session TTL (days):</span>
+                  <span className="text-xs text-[#5F5768]">Session TTL (days):</span>
                   <Input
                     type="number"
                     min={1}
@@ -897,13 +897,13 @@ export default function SuperAdminSettingsPage() {
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 Platform Audit Logs ({logs.length})
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Chronological history of onboarding, renewals, payments, feature access, and settings changes.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-5 pt-0 space-y-2">
               {logs.length === 0 ? (
-                <p className="text-xs text-[#716879] py-6 text-center">No audit logs recorded yet.</p>
+                <p className="text-xs text-[#5F5768] py-6 text-center">No audit logs recorded yet.</p>
               ) : (
                 <>
                   {logs
@@ -920,9 +920,9 @@ export default function SuperAdminSettingsPage() {
                       >
                         <div>
                           <span className="font-semibold text-[#18121F]">{log.action}</span>
-                          <p className="text-[#716879]">{log.description}</p>
+                          <p className="text-[#5F5768]">{log.description}</p>
                         </div>
-                        <div className="text-[11px] text-[#716879] whitespace-nowrap inline-flex items-center gap-1.5 shrink-0">
+                        <div className="text-[11px] text-[#5F5768] whitespace-nowrap inline-flex items-center gap-1.5 shrink-0">
                           <Clock className="w-3 h-3" />
                           {formatDate(log.created_at)} • {log.user_name}
                         </div>
@@ -953,7 +953,7 @@ export default function SuperAdminSettingsPage() {
           <DialogTitle className="text-[#18121F]">
             {planForm.id ? "Edit SaaS Plan" : "Create SaaS Plan"}
           </DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Configure plan pricing, billing duration, member capacity, and included features.
           </DialogDescription>
         </DialogHeader>

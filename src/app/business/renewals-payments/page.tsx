@@ -508,13 +508,13 @@ export default function RenewalsPaymentsPage() {
       .box { max-width: 420px; margin: 0 auto; border: 1px solid #EAE5EF; border-radius: 16px; padding: 24px; }
       .hdr { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #EAE5EF; padding-bottom: 14px; margin-bottom: 16px; gap: 12px; }
       .biz { font-size: 18px; font-weight: 700; color: #581C87; word-break: break-word; }
-      .sub { font-size: 12px; color: #716879; margin-top: 2px; }
+      .sub { font-size: 12px; color: #5F5768; margin-top: 2px; }
       .paid { background: #DCFCE7; color: #166534; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; flex-shrink: 0; }
       .row { display: flex; justify-content: space-between; font-size: 13px; margin: 8px 0; gap: 12px; }
-      .lbl { color: #716879; }
+      .lbl { color: #5F5768; }
       .val { font-weight: 600; text-align: right; word-break: break-word; }
       .total { border-top: 1px solid #EAE5EF; margin-top: 16px; padding-top: 14px; display: flex; justify-content: space-between; font-size: 16px; font-weight: 800; color: #581C87; }
-      .ft { margin-top: 20px; text-align: center; font-size: 11px; color: #716879; }
+      .ft { margin-top: 20px; text-align: center; font-size: 11px; color: #5F5768; }
     `;
     doc.head.appendChild(style);
 
@@ -585,7 +585,7 @@ export default function RenewalsPaymentsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
             Renewals & Payments
           </h1>
-          <p className="text-sm text-[#716879] mt-0.5">
+          <p className="text-sm text-[#5F5768] mt-0.5">
             Collect pending balances, track upcoming renewals, and view payment receipts.
           </p>
         </div>
@@ -724,7 +724,7 @@ export default function RenewalsPaymentsPage() {
           <CardContent className="p-4 space-y-2.5">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-xs font-medium text-[#716879]">Collected This Month</p>
+                <p className="text-xs font-medium text-[#5F5768]">Collected This Month</p>
                 <p className="mt-0.5 text-xl font-bold text-[#18121F]">
                   {formatCurrency(monthlyCollectionSummary.total)}
                 </p>
@@ -752,7 +752,7 @@ export default function RenewalsPaymentsPage() {
                   </>
                 )}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#716879]">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5F5768]">
                 <span>UPI {formatCurrency(monthlyCollectionSummary.upi)}</span>
                 <span>Cash {formatCurrency(monthlyCollectionSummary.cash)}</span>
                 <span>Other {formatCurrency(monthlyCollectionSummary.other)}</span>
@@ -770,11 +770,11 @@ export default function RenewalsPaymentsPage() {
         >
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-medium text-[#716879]">Outstanding Dues</p>
+              <p className="text-xs font-medium text-[#5F5768]">Outstanding Dues</p>
               <p className="mt-0.5 text-xl font-bold text-rose-700">
                 {formatCurrency(totalOutstanding)}
               </p>
-              <p className="mt-1 text-[11px] text-[#716879]">
+              <p className="mt-1 text-[11px] text-[#5F5768]">
                 {membersWithBalance.length} member{membersWithBalance.length === 1 ? "" : "s"} pending
               </p>
             </div>
@@ -793,11 +793,11 @@ export default function RenewalsPaymentsPage() {
         >
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-medium text-[#716879]">Renewals Due</p>
+              <p className="text-xs font-medium text-[#5F5768]">Renewals Due</p>
               <p className="mt-0.5 text-xl font-bold text-[#581C87]">
                 {renewalBreakdown.total}
               </p>
-              <p className="mt-1 text-[11px] text-[#716879]">
+              <p className="mt-1 text-[11px] text-[#5F5768]">
                 {renewalBreakdown.expiring} expiring
                 {gracePeriodEnabled ? ` · ${renewalBreakdown.grace} grace` : ""} · {renewalBreakdown.expired} expired
               </p>
@@ -845,7 +845,7 @@ export default function RenewalsPaymentsPage() {
         <TabsContent value="renewals" className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#716879]">Filter Stage:</span>
+              <span className="text-xs font-semibold text-[#5F5768]">Filter Stage:</span>
               <select
                 value={renewalFilter}
                 onChange={(e) => setRenewalFilter(e.target.value)}
@@ -863,7 +863,7 @@ export default function RenewalsPaymentsPage() {
             </div>
             <div className="flex items-center gap-2">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#716879]" />
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5F5768]" />
                 <Input
                   value={renewalSearch}
                   onChange={(e) => setRenewalSearch(e.target.value)}
@@ -886,7 +886,7 @@ export default function RenewalsPaymentsPage() {
               )}
             </div>
 
-            <div className="text-xs text-[#716879]">
+            <div className="text-xs text-[#5F5768]">
               Showing <strong className="text-[#18121F]">{urgentRenewals.length}</strong> member(s) needing renewal
             </div>
           </div>
@@ -918,7 +918,7 @@ export default function RenewalsPaymentsPage() {
                           <p className="truncate text-sm font-semibold text-[#18121F]">
                             {member.full_name}
                           </p>
-                          <p className="mt-0.5 text-xs font-mono text-[#716879]">
+                          <p className="mt-0.5 text-xs font-mono text-[#5F5768]">
                             {member.member_code}
                           </p>
                         </div>
@@ -927,13 +927,13 @@ export default function RenewalsPaymentsPage() {
 
                       <div className="space-y-2 border-t border-[#EAE5EF] pt-3 text-xs">
                         <div className="flex items-center justify-between gap-3">
-                          <span className="text-[#716879]">Current plan</span>
+                          <span className="text-[#5F5768]">Current plan</span>
                           <span className="truncate text-right font-medium text-[#18121F]">
                             {mship?.plan_name || "No current plan"}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
-                          <span className="text-[#716879]">Expiry date</span>
+                          <span className="text-[#5F5768]">Expiry date</span>
                           <span className="font-medium text-[#18121F]">
                             {formatDate(mship?.end_date)}
                           </span>
@@ -953,7 +953,7 @@ export default function RenewalsPaymentsPage() {
                         )}
                         {(mship?.balance_amount || 0) > 0 && (
                           <div className="flex items-center justify-between gap-3">
-                            <span className="text-[#716879]">Pending balance</span>
+                            <span className="text-[#5F5768]">Pending balance</span>
                             <span className="font-semibold text-rose-700">
                               {formatCurrency(mship?.balance_amount || 0)}
                             </span>
@@ -1024,7 +1024,7 @@ export default function RenewalsPaymentsPage() {
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                       active
                         ? "border-[#581C87] bg-[#581C87] text-white"
-                        : "border-[#EAE5EF] bg-white text-[#716879] hover:text-[#18121F]"
+                        : "border-[#EAE5EF] bg-white text-[#5F5768] hover:text-[#18121F]"
                     }`}
                   >
                     <span>{chip.label}</span>
@@ -1041,7 +1041,7 @@ export default function RenewalsPaymentsPage() {
             </div>
 
             <div className="relative w-full sm:w-64">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#716879]" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5F5768]" />
               <Input
                 value={paymentSearch}
                 onChange={(e) => setPaymentSearch(e.target.value)}
@@ -1084,7 +1084,7 @@ export default function RenewalsPaymentsPage() {
                           >
                             {member.full_name}
                           </Link>
-                          <p className="mt-0.5 text-xs font-mono text-[#716879]">
+                          <p className="mt-0.5 text-xs font-mono text-[#5F5768]">
                             {member.member_code}
                           </p>
                         </div>
@@ -1098,27 +1098,27 @@ export default function RenewalsPaymentsPage() {
 
                       <div className="space-y-2 border-t border-[#EAE5EF] pt-3 text-xs">
                         <div className="flex items-center justify-between gap-3">
-                          <span className="text-[#716879]">Membership plan</span>
+                          <span className="text-[#5F5768]">Membership plan</span>
                           <span className="truncate text-right font-medium text-[#18121F]">
                             {mship?.plan_name || "Membership"}
                           </span>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                           <div>
-                            <span className="block text-[#716879]">Total amount</span>
+                            <span className="block text-[#5F5768]">Total amount</span>
                             <span className="mt-0.5 block font-medium text-[#18121F]">
                               {formatCurrency(totalCharged)}
                             </span>
                           </div>
                           <div>
-                            <span className="block text-[#716879]">Amount paid</span>
+                            <span className="block text-[#5F5768]">Amount paid</span>
                             <span className="mt-0.5 block font-medium text-emerald-700">
                               {formatCurrency(totalPaid)}
                             </span>
                           </div>
                         </div>
                         <div className="flex items-center justify-between gap-3 border-t border-[#EAE5EF] pt-2">
-                          <span className="font-semibold text-[#716879]">Outstanding</span>
+                          <span className="font-semibold text-[#5F5768]">Outstanding</span>
                           <span className={`font-bold ${isPaid ? "text-emerald-700" : "text-rose-700"}`}>
                             {isPaid ? "Cleared (₹0)" : formatCurrency(balance)}
                           </span>
@@ -1186,7 +1186,7 @@ export default function RenewalsPaymentsPage() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#716879]" />
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#5F5768]" />
                 <Input
                   placeholder="Search receipt, member, plan..."
                   value={ledgerSearch}
@@ -1220,7 +1220,7 @@ export default function RenewalsPaymentsPage() {
               )}
             </div>
 
-            <div className="text-xs text-[#716879]">
+            <div className="text-xs text-[#5F5768]">
               Showing <strong>{filteredPayments.length}</strong> transaction(s) • Total:{" "}
               <strong className="text-[#581C87]">{formatCurrency(filteredTotal)}</strong>
             </div>
@@ -1230,7 +1230,7 @@ export default function RenewalsPaymentsPage() {
           <div className="grid gap-3 md:hidden">
             {filteredPayments.length === 0 ? (
               <Card className="border-[#EAE5EF] bg-white">
-                <CardContent className="p-8 text-center text-xs text-[#716879]">
+                <CardContent className="p-8 text-center text-xs text-[#5F5768]">
                   No payment transactions match your filters.
                 </CardContent>
               </Card>
@@ -1259,7 +1259,7 @@ export default function RenewalsPaymentsPage() {
                         >
                           {p.member_name}
                         </Link>
-                        <div className="text-[11px] text-[#716879]">
+                        <div className="text-[11px] text-[#5F5768]">
                           {formatDate(p.paid_at)} • {p.plan_name}
                         </div>
                       </div>
@@ -1289,8 +1289,8 @@ export default function RenewalsPaymentsPage() {
                         </div>
                       </div>
                     </div>
-                    {p.notes && <p className="text-[11px] text-[#716879]">{p.notes}</p>}
-                    <div className="flex items-center justify-between gap-2 border-t border-[#F0ECF3] pt-2.5 text-[11px] text-[#716879]">
+                    {p.notes && <p className="text-[11px] text-[#5F5768]">{p.notes}</p>}
+                    <div className="flex items-center justify-between gap-2 border-t border-[#F0ECF3] pt-2.5 text-[11px] text-[#5F5768]">
                       <span className="font-mono truncate">{p.transaction_ref || "N/A"}</span>
                       <Button
                         size="sm"
@@ -1359,7 +1359,7 @@ export default function RenewalsPaymentsPage() {
                       )
                       .map((p) => (
                       <TableRow key={p.id}>
-                        <TableCell className="text-xs text-[#716879] whitespace-nowrap">
+                        <TableCell className="text-xs text-[#5F5768] whitespace-nowrap">
                           {formatDate(p.paid_at)}
                         </TableCell>
                         <TableCell className="font-semibold text-[#18121F] text-xs">
@@ -1383,7 +1383,7 @@ export default function RenewalsPaymentsPage() {
                             )}
                           </div>
                           {p.notes && (
-                            <div className="text-[11px] text-[#716879] truncate max-w-[220px]">
+                            <div className="text-[11px] text-[#5F5768] truncate max-w-[220px]">
                               {p.notes}
                             </div>
                           )}
@@ -1407,7 +1407,7 @@ export default function RenewalsPaymentsPage() {
                             {p.payment_mode}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-xs font-mono text-[#716879]">
+                        <TableCell className="text-xs font-mono text-[#5F5768]">
                           {p.transaction_ref || "N/A"}
                         </TableCell>
                         <TableCell className="text-right">
@@ -1469,7 +1469,7 @@ export default function RenewalsPaymentsPage() {
         {renewModalMember && (
           <form onSubmit={handleRenewSubmit} className="space-y-4">
             <div className="p-3 bg-[#FAFAFC] rounded-xl text-xs space-y-1 border border-[#EAE5EF]">
-              <div className="text-[#716879]">Current Plan:</div>
+              <div className="text-[#5F5768]">Current Plan:</div>
               <div className="font-semibold text-[#18121F]">
                 {renewModalMember.current_membership?.plan_name} (End date:{" "}
                 {formatDate(renewModalMember.current_membership?.end_date)})
@@ -1742,7 +1742,7 @@ export default function RenewalsPaymentsPage() {
                     className="mx-auto h-36 w-36 rounded-lg border border-[#EAE5EF] bg-white object-contain p-1.5"
                   />
                 ) : (
-                  <p className="text-xs text-[#716879]">
+                  <p className="text-xs text-[#5F5768]">
                     No static UPI QR uploaded yet.{" "}
                     <Link href="/business/settings" className="font-semibold text-[#581C87] underline">
                       Upload in Settings
@@ -1750,7 +1750,7 @@ export default function RenewalsPaymentsPage() {
                   </p>
                 )}
                 {currentBusiness?.upi_id && (
-                  <p className="text-[11px] text-[#716879] font-mono">
+                  <p className="text-[11px] text-[#5F5768] font-mono">
                     UPI ID: {currentBusiness.upi_id}
                   </p>
                 )}
@@ -1801,32 +1801,32 @@ export default function RenewalsPaymentsPage() {
                   <div className="font-bold text-sm text-[#581C87]">
                     {currentBusiness?.name}
                   </div>
-                  <div className="text-[#716879]">{currentBusiness?.phone}</div>
+                  <div className="text-[#5F5768]">{currentBusiness?.phone}</div>
                 </div>
                 <Badge variant="success">PAID</Badge>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <span className="text-[#716879] block">Member Name</span>
+                  <span className="text-[#5F5768] block">Member Name</span>
                   <span className="font-semibold text-[#18121F]">
                     {viewReceiptModal.member_name}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#716879] block">Date</span>
+                  <span className="text-[#5F5768] block">Date</span>
                   <span className="font-medium text-[#18121F]">
                     {formatDate(viewReceiptModal.paid_at)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#716879] block">Plan</span>
+                  <span className="text-[#5F5768] block">Plan</span>
                   <span className="font-semibold text-[#18121F]">
                     {viewReceiptModal.plan_name}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#716879] block">Mode</span>
+                  <span className="text-[#5F5768] block">Mode</span>
                   <span className="font-bold text-[#581C87] uppercase">
                     {viewReceiptModal.payment_mode}
                   </span>
@@ -1834,7 +1834,7 @@ export default function RenewalsPaymentsPage() {
               </div>
 
               {viewReceiptModal.notes && (
-                <div className="text-[11px] text-[#716879]">
+                <div className="text-[11px] text-[#5F5768]">
                   Note: <span className="text-[#18121F]">{viewReceiptModal.notes}</span>
                 </div>
               )}

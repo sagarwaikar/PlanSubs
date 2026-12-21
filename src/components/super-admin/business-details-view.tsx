@@ -552,11 +552,11 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
       <div className="flex items-center justify-between gap-3">
         <Link
           href="/super-admin/businesses"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#716879] hover:text-[#581C87] transition"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5F5768] hover:text-[#581C87] transition"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Businesses
         </Link>
-        <span className="text-xs font-mono text-[#716879]">{business.business_code}</span>
+        <span className="text-xs font-mono text-[#5F5768]">{business.business_code}</span>
       </div>
 
       {feedback && (
@@ -601,7 +601,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     {business.subscription_plan}
                   </Badge>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#716879]">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F5768]">
                   <span className="inline-flex items-center gap-1">
                     <User className="w-3.5 h-3.5 text-[#9333EA]" />
                     {business.owner_name || business.business_admin.full_name}
@@ -707,13 +707,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Current SaaS Plan
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-[#581C87]">
                   {business.subscription_plan}
                 </div>
-                <div className="mt-1 text-xs text-[#716879] capitalize">
+                <div className="mt-1 text-xs text-[#5F5768] capitalize">
                   Category: {business.category}
                 </div>
               </CardContent>
@@ -722,7 +722,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                     Member Capacity
                   </div>
                   {business.member_limit_override ? (
@@ -736,8 +736,8 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   if (!cap || cap.status === "unavailable" || cap.member_count === null) {
                     return (
                       <>
-                        <div className="mt-1.5 text-xl font-bold text-[#716879]">Unavailable</div>
-                        <div className="mt-1 text-xs text-[#716879]">
+                        <div className="mt-1.5 text-xl font-bold text-[#5F5768]">Unavailable</div>
+                        <div className="mt-1 text-xs text-[#5F5768]">
                           Could not confirm member capacity from backend.
                         </div>
                       </>
@@ -749,7 +749,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                         <div className="mt-1.5 text-xl font-bold text-[#18121F] tabular-nums">
                           {cap.member_count} / Unlimited
                         </div>
-                        <div className="mt-1 text-xs text-[#716879]">
+                        <div className="mt-1 text-xs text-[#5F5768]">
                           No member limit configured for this package
                         </div>
                       </>
@@ -768,7 +768,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                       ? "font-semibold text-rose-600"
                       : cap.status === "upgrade_90" || cap.status === "warning_80"
                         ? "font-semibold text-amber-700"
-                        : "text-[#716879]";
+                        : "text-[#5F5768]";
                   return (
                     <>
                       <div className="mt-1.5 text-xl font-bold text-[#18121F] tabular-nums">
@@ -794,7 +794,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   License Valid Till
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-[#18121F]">
@@ -802,7 +802,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     ? formatDate(business.subscription_end_date)
                     : "Not set"}
                 </div>
-                <div className="mt-1 text-xs text-[#716879]">
+                <div className="mt-1 text-xs text-[#5F5768]">
                   Started{" "}
                   {business.subscription_start_date
                     ? formatDate(business.subscription_start_date)
@@ -813,13 +813,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Total SaaS Fees Paid
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-emerald-700">
                   {formatCurrency(totalPaid)}
                 </div>
-                <div className="mt-1 text-xs text-[#716879]">
+                <div className="mt-1 text-xs text-[#5F5768]">
                   {pendingAmount > 0
                     ? `${formatCurrency(pendingAmount)} pending`
                     : `${payments.length} recorded invoice(s)`}
@@ -829,7 +829,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Attendance Module
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-[#18121F]">
@@ -876,7 +876,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               </CardHeader>
               <CardContent className="p-5 pt-0 space-y-2.5">
                 {payments.length === 0 ? (
-                  <p className="text-xs text-[#716879] py-6 text-center">
+                  <p className="text-xs text-[#5F5768] py-6 text-center">
                     No SaaS payments recorded for this business yet.
                   </p>
                 ) : (
@@ -887,7 +887,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     >
                       <div>
                         <div className="font-semibold text-[#18121F]">{p.invoice_number}</div>
-                        <div className="text-[11px] text-[#716879]">
+                        <div className="text-[11px] text-[#5F5768]">
                           {formatDate(p.paid_at)} • {p.payment_method.toUpperCase()}
                         </div>
                       </div>
@@ -928,7 +928,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               </CardHeader>
               <CardContent className="p-5 pt-0 space-y-2.5">
                 {logs.length === 0 ? (
-                  <p className="text-xs text-[#716879] py-6 text-center">
+                  <p className="text-xs text-[#5F5768] py-6 text-center">
                     No audit activity recorded yet.
                   </p>
                 ) : (
@@ -939,11 +939,11 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[#18121F]">{log.action}</span>
-                        <span className="text-[10px] text-[#716879]">
+                        <span className="text-[10px] text-[#5F5768]">
                           {formatDate(log.created_at)}
                         </span>
                       </div>
-                      <p className="text-[#716879] mt-0.5">{log.description}</p>
+                      <p className="text-[#5F5768] mt-0.5">{log.description}</p>
                     </div>
                   ))
                 )}
@@ -967,7 +967,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <Building2 className="w-4 h-4 text-[#581C87]" />
                 Business & Owner Information
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Edit tenant business details, contact information, and UPI collection settings.
               </CardDescription>
             </CardHeader>
@@ -1079,7 +1079,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <Card className="border-[#EAE5EF] bg-white">
             <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#5F5768]">
                   Active Subscription Details
                 </div>
                 <div className="mt-1 flex items-center gap-2.5 flex-wrap">
@@ -1090,7 +1090,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     {isExpired ? "Expired" : "Active"}
                   </Badge>
                 </div>
-                <div className="mt-1 text-xs text-[#716879]">
+                <div className="mt-1 text-xs text-[#5F5768]">
                   Period:{" "}
                   <strong className="text-[#18121F]">
                     {business.subscription_start_date
@@ -1130,7 +1130,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 Subscription & Renewal History
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Every renewal and plan change creates a new historical record without overwriting past periods.
               </CardDescription>
             </CardHeader>
@@ -1149,7 +1149,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <TableBody>
                   {subscriptions.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-xs text-[#716879]">
+                      <TableCell colSpan={6} className="text-center py-8 text-xs text-[#5F5768]">
                         No subscription history rows recorded yet.
                       </TableCell>
                     </TableRow>
@@ -1159,7 +1159,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                         <TableCell className="font-semibold text-xs text-[#18121F]">
                           {sub.plan_name}
                         </TableCell>
-                        <TableCell className="text-xs capitalize text-[#716879]">
+                        <TableCell className="text-xs capitalize text-[#5F5768]">
                           {(sub.action_type || "initial").replace("_", " ")}
                         </TableCell>
                         <TableCell className="text-xs text-[#18121F]">
@@ -1199,7 +1199,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-[#18121F]">SaaS Payment History</h3>
-              <p className="text-xs text-[#716879]">
+              <p className="text-xs text-[#5F5768]">
                 Platform billing invoices strictly isolated from tenant member payments.
               </p>
             </div>
@@ -1229,7 +1229,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <TableBody>
                   {payments.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-xs text-[#716879]">
+                      <TableCell colSpan={7} className="text-center py-8 text-xs text-[#5F5768]">
                         No SaaS payments recorded for this business yet.
                       </TableCell>
                     </TableRow>
@@ -1239,13 +1239,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                         <TableCell className="text-xs font-mono font-semibold text-[#18121F]">
                           {p.invoice_number}
                         </TableCell>
-                        <TableCell className="text-xs text-[#716879]">
+                        <TableCell className="text-xs text-[#5F5768]">
                           {formatDate(p.paid_at)}
                         </TableCell>
                         <TableCell className="text-xs uppercase text-[#18121F]">
                           {p.payment_method.replace("_", " ")}
                         </TableCell>
-                        <TableCell className="text-xs font-mono text-[#716879]">
+                        <TableCell className="text-xs font-mono text-[#5F5768]">
                           {p.reference_no || "—"}
                         </TableCell>
                         <TableCell className="text-xs font-bold text-[#581C87]">
@@ -1291,7 +1291,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               <CardTitle className="text-sm font-semibold text-[#18121F] flex items-center gap-2">
                 <Shield className="w-4 h-4 text-[#581C87]" /> Account Information
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Login credentials, account status, and workspace access controls for {business.name}.
               </CardDescription>
             </CardHeader>
@@ -1309,7 +1309,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   </Badge>
                 </div>
 
-                <div className="space-y-2 text-xs text-[#716879]">
+                <div className="space-y-2 text-xs text-[#5F5768]">
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-[#EAE5EF] bg-white px-3 py-2">
                     <div>
                       <div className="text-[10px] font-medium uppercase tracking-wider text-[#9B93A3]">
@@ -1410,7 +1410,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
               <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-2">
                 <div className="text-xs font-semibold text-[#18121F]">Workspace Access Control</div>
-                <p className="text-xs text-[#716879] leading-relaxed">
+                <p className="text-xs text-[#5F5768] leading-relaxed">
                   Suspending a business blocks its Business Admin from accessing the dashboard while
                   safely preserving all members, payments, leads, and attendance history.
                 </p>
@@ -1447,7 +1447,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
             </CardHeader>
             <CardContent className="p-5 pt-0 space-y-2.5">
               {logs.length === 0 ? (
-                <p className="text-xs text-[#716879] py-6 text-center">
+                <p className="text-xs text-[#5F5768] py-6 text-center">
                   No activity entries recorded for this business yet.
                 </p>
               ) : (
@@ -1458,9 +1458,9 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   >
                     <div>
                       <span className="font-semibold text-[#18121F]">{log.action}</span>
-                      <p className="text-[#716879] mt-0.5">{log.description}</p>
+                      <p className="text-[#5F5768] mt-0.5">{log.description}</p>
                     </div>
-                    <div className="text-[11px] text-[#716879] whitespace-nowrap flex items-center gap-1.5 shrink-0">
+                    <div className="text-[11px] text-[#5F5768] whitespace-nowrap flex items-center gap-1.5 shrink-0">
                       <Clock className="w-3 h-3" />
                       {formatDate(log.created_at)} • {log.user_name}
                     </div>
@@ -1480,7 +1480,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <Sliders className="w-4 h-4 text-[#581C87]" />
                 Feature Access
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Manage which optional features are available to this business. Existing records are retained when a feature is disabled.
               </CardDescription>
             </CardHeader>
@@ -1491,12 +1491,12 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   <div className="text-sm font-semibold text-[#18121F]">
                       Attendance
                   </div>
-                  <p className="text-xs text-[#716879] mt-0.5">
+                  <p className="text-xs text-[#5F5768] mt-0.5">
                       Controls manual and QR check-in access for this business.
                   </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-medium text-[#716879]">
+                    <span className="text-xs font-medium text-[#5F5768]">
                       {business.attendance_enabled ? "Enabled" : "Disabled"}
                     </span>
                     <FeatureToggle
@@ -1517,12 +1517,12 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   <div className="flex items-center justify-between gap-4 rounded-xl border border-[#EAE5EF] p-4">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#18121F]">Manual check-in</div>
-                      <p className="text-xs text-[#716879] mt-0.5">
+                      <p className="text-xs text-[#5F5768] mt-0.5">
                         Staff can record attendance at the front desk.
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-medium text-[#716879]">
+                      <span className="text-xs font-medium text-[#5F5768]">
                         {business.attendance_enabled && business.manual_attendance_enabled
                           ? "Enabled"
                           : "Disabled"}
@@ -1544,12 +1544,12 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   <div className="flex items-center justify-between gap-4 rounded-xl border border-[#EAE5EF] p-4">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#18121F]">QR check-in</div>
-                      <p className="text-xs text-[#716879] mt-0.5">
+                      <p className="text-xs text-[#5F5768] mt-0.5">
                         Members can check in using the business QR code.
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-medium text-[#716879]">
+                      <span className="text-xs font-medium text-[#5F5768]">
                         {business.attendance_enabled && business.qr_attendance_enabled
                           ? "Enabled"
                           : "Disabled"}
@@ -1572,13 +1572,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
               {/* Usage Visibility */}
               <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#716879]">
+                <span className="text-[#5F5768]">
                   Recorded Attendance Entries:{" "}
                   <strong className="text-[#18121F]">
                     {business.attendance_records_count ?? 0}
                   </strong>
                 </span>
-                <span className="text-[#716879]">
+                <span className="text-[#5F5768]">
                   Last Check-In:{" "}
                   <strong className="text-[#18121F]">
                     {business.last_attendance_at ? formatDate(business.last_attendance_at) : "No check-ins yet"}
@@ -1592,7 +1592,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#581C87]">
                     Payment Options Enabled for This Business
                   </h4>
-                  <p className="text-xs text-[#716879] mt-0.5">
+                  <p className="text-xs text-[#5F5768] mt-0.5">
                     Control which payment collection methods appear in Business Admin Settings and payment modals.
                   </p>
                 </div>
@@ -1638,7 +1638,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                               <div className="text-xs font-semibold text-[#18121F]">
                                 {item.label}
                               </div>
-                              <p className="text-[11px] text-[#716879] leading-relaxed">
+                              <p className="text-[11px] text-[#5F5768] leading-relaxed">
                                 {item.description}
                               </p>
                             </div>
@@ -1681,7 +1681,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     <div className="rounded-lg border border-[#EAE5EF] bg-white px-3 py-2 text-xs font-mono text-[#18121F] break-all">
                       {qrCheckInUrl}
                     </div>
-                    <p className="text-[11px] text-[#716879]">
+                    <p className="text-[11px] text-[#5F5768]">
                       Note: Static QR codes provide fast self-service check-in via mobile number + last 4 digits PIN,
                       but do not guarantee physical presence on premises. Regenerate the QR code immediately if a link is leaked.
                     </p>
@@ -1731,7 +1731,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <CalendarClock className="w-4 h-4 text-[#581C87]" />
                 Membership Pause
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Availability for this business is controlled by Super Admin. Business Admins configure their own pause limits in Business Settings.
               </CardDescription>
             </CardHeader>
@@ -1746,13 +1746,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         business.membership_pause_enabled
                           ? "bg-emerald-50 text-emerald-700"
-                          : "bg-[#F3EFF7] text-[#716879]"
+                          : "bg-[#F3EFF7] text-[#5F5768]"
                       }`}
                     >
                       {business.membership_pause_enabled ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#716879]">
+                  <p className="mt-1 text-xs text-[#5F5768]">
                     {business.membership_pause_enabled
                       ? "Business Admins can choose whether to use Membership Pause."
                       : "Disabled by default. Enabling this makes the option available in Business Settings."}
@@ -1784,7 +1784,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   }
                 />
               </div>
-              <p className="mt-3 text-xs text-[#716879]">
+              <p className="mt-3 text-xs text-[#5F5768]">
                 Disabling availability keeps all pause history and does not modify existing membership records.
               </p>
             </CardContent>
@@ -1796,7 +1796,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <CalendarClock className="w-4 h-4 text-[#581C87]" />
                 Grace Period
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Availability for this business is controlled separately from Membership Pause.
               </CardDescription>
             </CardHeader>
@@ -1811,13 +1811,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         business.grace_period_enabled
                           ? "bg-emerald-50 text-emerald-700"
-                          : "bg-[#F3EFF7] text-[#716879]"
+                          : "bg-[#F3EFF7] text-[#5F5768]"
                       }`}
                     >
                       {business.grace_period_enabled ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#716879]">
+                  <p className="mt-1 text-xs text-[#5F5768]">
                     {business.grace_period_enabled
                       ? "Business Admins can configure the duration for membership cycles created after activation."
                       : "Disabled by default. Existing membership records and expiry dates are retained."}
@@ -1849,7 +1849,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   }
                 />
               </div>
-              <p className="mt-3 text-xs text-[#716879]">
+              <p className="mt-3 text-xs text-[#5F5768]">
                 Re-enabling starts a new eligibility boundary; memberships created before that time will not enter Grace Period.
               </p>
             </CardContent>
@@ -1860,7 +1860,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <User className="w-4 h-4 text-[#581C87]" />
                 Leads Management
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Independently control Leads and the Public Enquiry Form for this business.
               </CardDescription>
             </CardHeader>
@@ -1869,11 +1869,11 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-[#18121F]">Feature availability</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#716879]"}`}>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
                       {business.leads_management_enabled ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#716879]">
+                  <p className="mt-1 text-xs text-[#5F5768]">
                     {business.leads_management_enabled
                       ? "Leads, Public Enquiry configuration, and submissions are available."
                       : "Leads and Public Enquiry submissions are blocked. Existing records and settings are retained."}
@@ -1900,7 +1900,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
       <Dialog open={resetPwOpen} onOpenChange={setResetPwOpen}>
         <DialogHeader>
           <DialogTitle className="text-[#18121F]">Reset Business Admin Password</DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Set a new password for <strong>{business.name}</strong> (@
             {business.business_admin.username || "admin"}).
           </DialogDescription>
@@ -1955,7 +1955,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <DialogTitle className="text-[#18121F]">
             {renewMode === "plan_change" ? "Change Subscription Plan" : "Renew Subscription"}
           </DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Creates a new subscription history record for {business.name} without overwriting past cycles.
           </DialogDescription>
         </DialogHeader>
@@ -2084,7 +2084,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
       <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
         <DialogHeader>
           <DialogTitle className="text-[#18121F]">Record SaaS Payment</DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Log a SaaS payment for {business.name}.
           </DialogDescription>
         </DialogHeader>
@@ -2183,33 +2183,33 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle className="text-[#18121F]">MemSubs SaaS Invoice Receipt</DialogTitle>
-              <DialogDescription className="text-[#716879]">
+              <DialogDescription className="text-[#5F5768]">
                 {receiptPayment.invoice_number} • {formatDate(receiptPayment.paid_at)}
               </DialogDescription>
             </DialogHeader>
             <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-[#716879]">Business</span>
+                <span className="text-[#5F5768]">Business</span>
                 <span className="font-semibold text-[#18121F]">{receiptPayment.business_name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Plan</span>
+                <span className="text-[#5F5768]">Plan</span>
                 <span className="font-semibold text-[#18121F]">
                   {receiptPayment.plan_name || business.subscription_plan}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Method</span>
+                <span className="text-[#5F5768]">Method</span>
                 <span className="uppercase text-[#18121F]">
                   {receiptPayment.payment_method.replace("_", " ")}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Reference</span>
+                <span className="text-[#5F5768]">Reference</span>
                 <span className="font-mono text-[#18121F]">{receiptPayment.reference_no || "—"}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Status</span>
+                <span className="text-[#5F5768]">Status</span>
                 <span className="capitalize font-semibold text-[#18121F]">
                   {receiptPayment.status}
                 </span>

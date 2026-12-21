@@ -342,7 +342,7 @@ export default function BusinessDashboardPage() {
             <h1 className="!text-xl sm:!text-2xl font-bold tracking-tight text-[#18121F] truncate">
               {currentBusiness?.name || "Business"} Dashboard
             </h1>
-            <p className="text-xs sm:text-sm text-[#716879] mt-0.5">
+            <p className="text-xs sm:text-sm text-[#5F5768] mt-0.5">
               {formatAttendanceDateLabel(todayLocalDate)} • Live overview of members, collections, and renewals.
             </p>
           </div>
@@ -618,7 +618,7 @@ export default function BusinessDashboardPage() {
                   <h2 className="text-sm font-bold text-[#18121F]">
                     Today&apos;s Attendance Summary
                   </h2>
-                  <p className="text-[11px] text-[#716879]">
+                  <p className="text-[11px] text-[#5F5768]">
                     {formatAttendanceDateLabel(todayAttendance.todayDate || todayLocalDate)} •{" "}
                     {todayAttendedCount} checked in ({attendanceRatio}% of active members)
                   </p>
@@ -671,7 +671,7 @@ export default function BusinessDashboardPage() {
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                    <span className="text-xs font-medium text-[#716879]">Present</span>
+                    <span className="text-xs font-medium text-[#5F5768]">Present</span>
                   </div>
                   <span className="text-lg font-bold text-[#18121F]">
                     {todayAttendance.todaySummary.present}
@@ -680,7 +680,7 @@ export default function BusinessDashboardPage() {
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-amber-500" />
-                    <span className="text-xs font-medium text-[#716879]">Late</span>
+                    <span className="text-xs font-medium text-[#5F5768]">Late</span>
                   </div>
                   <span className="text-lg font-bold text-[#18121F]">
                     {todayAttendance.todaySummary.late}
@@ -689,7 +689,7 @@ export default function BusinessDashboardPage() {
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-rose-500" />
-                    <span className="text-xs font-medium text-[#716879]">Absent</span>
+                    <span className="text-xs font-medium text-[#5F5768]">Absent</span>
                   </div>
                   <span className="text-lg font-bold text-[#18121F]">
                     {todayAttendance.todaySummary.absent}
@@ -698,7 +698,7 @@ export default function BusinessDashboardPage() {
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-blue-500" />
-                    <span className="text-xs font-medium text-[#716879]">Leave</span>
+                    <span className="text-xs font-medium text-[#5F5768]">Leave</span>
                   </div>
                   <span className="text-lg font-bold text-[#18121F]">
                     {todayAttendance.todaySummary.leave}
@@ -718,7 +718,7 @@ export default function BusinessDashboardPage() {
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 {chartView === "revenue" ? "Collections Snapshot" : "Membership Growth"}
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 {chartView === "revenue"
                   ? "Recent recorded member payments."
                   : "New members joined per month from stored records."}
@@ -731,7 +731,7 @@ export default function BusinessDashboardPage() {
                 className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
                   chartView === "revenue"
                     ? "bg-white text-[var(--brand-primary,#581C87)] shadow-2xs font-semibold"
-                    : "text-[#716879]"
+                    : "text-[#5F5768]"
                 }`}
               >
                 Revenue
@@ -742,7 +742,7 @@ export default function BusinessDashboardPage() {
                 className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
                   chartView === "growth"
                     ? "bg-white text-[var(--brand-primary,#581C87)] shadow-2xs font-semibold"
-                    : "text-[#716879]"
+                    : "text-[#5F5768]"
                 }`}
               >
                 Growth
@@ -754,7 +754,7 @@ export default function BusinessDashboardPage() {
               paymentTrend.length > 0 ? (
                 <MiniBarChart data={paymentTrend} color="var(--brand-primary, #581C87)" />
               ) : (
-                <p className="py-12 text-center text-xs text-[#716879]">No payment history yet.</p>
+                <p className="py-12 text-center text-xs text-[#5F5768]">No payment history yet.</p>
               )
             ) : growthTrend.length > 0 ? (
               <MiniBarChart
@@ -763,7 +763,7 @@ export default function BusinessDashboardPage() {
                 prefix=""
               />
             ) : (
-              <p className="py-12 text-center text-xs text-[#716879]">No member join records yet.</p>
+              <p className="py-12 text-center text-xs text-[#5F5768]">No member join records yet.</p>
             )}
           </CardContent>
         </Card>
@@ -771,7 +771,7 @@ export default function BusinessDashboardPage() {
         <Card className="border-[#EAE5EF] bg-white">
           <CardHeader className="p-5 pb-2">
             <CardTitle className="text-sm font-semibold text-[#18121F]">Member Health</CardTitle>
-            <CardDescription className="text-xs text-[#716879]">
+            <CardDescription className="text-xs text-[#5F5768]">
               Current membership status breakdown.
             </CardDescription>
           </CardHeader>
@@ -985,7 +985,7 @@ export default function BusinessDashboardPage() {
             </CardHeader>
             <CardContent className="p-5 pt-0 space-y-2">
               {businessPayments.length === 0 ? (
-                <p className="text-xs text-[#716879] py-4 text-center">No payments recorded yet.</p>
+                <p className="text-xs text-[#5F5768] py-4 text-center">No payments recorded yet.</p>
               ) : (
                 businessPayments.slice(0, 4).map((pay) => (
                   <div
@@ -1003,7 +1003,7 @@ export default function BusinessDashboardPage() {
                         >
                           {pay.member_name}
                         </Link>
-                        <div className="text-[11px] text-[#716879] truncate">
+                        <div className="text-[11px] text-[#5F5768] truncate">
                           {pay.plan_name} • {formatDate(pay.paid_at)}
                         </div>
                       </div>
@@ -1013,7 +1013,7 @@ export default function BusinessDashboardPage() {
                       <div className="font-bold text-emerald-700">
                         +{formatCurrency(pay.amount)}
                       </div>
-                      <span className="text-[10px] text-[#716879] font-mono">
+                      <span className="text-[10px] text-[#5F5768] font-mono">
                         {pay.transaction_ref}
                       </span>
                     </div>
@@ -1030,7 +1030,7 @@ export default function BusinessDashboardPage() {
             <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-sm font-bold text-[#18121F]">Leads to Call</CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   {mergedLeads.length} active {mergedLeads.length === 1 ? "inquiry" : "inquiries"}
                 </CardDescription>
               </div>
@@ -1044,7 +1044,7 @@ export default function BusinessDashboardPage() {
             </CardHeader>
             <CardContent className="p-4 pt-2 space-y-2">
               {mergedLeads.length === 0 ? (
-                <p className="text-xs text-[#716879] py-4 text-center">
+                <p className="text-xs text-[#5F5768] py-4 text-center">
                   No open leads awaiting follow-up.
                 </p>
               ) : (
@@ -1055,7 +1055,7 @@ export default function BusinessDashboardPage() {
                   >
                     <div className="min-w-0">
                       <div className="font-semibold text-[#18121F] truncate">{lead.full_name}</div>
-                      <div className="text-[11px] text-[#716879] capitalize truncate">
+                      <div className="text-[11px] text-[#5F5768] capitalize truncate">
                         {lead.source.replace(/_/g, " ")}
                       </div>
                     </div>
@@ -1074,7 +1074,7 @@ export default function BusinessDashboardPage() {
                       </a>
                       <a
                         href={`tel:${lead.phone}`}
-                        className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#EAE5EF] bg-white text-[#716879] hover:text-[#18121F]"
+                        className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#EAE5EF] bg-white text-[#5F5768] hover:text-[#18121F]"
                         title="Call Lead"
                       >
                         <Phone className="w-3.5 h-3.5" />
@@ -1097,7 +1097,7 @@ export default function BusinessDashboardPage() {
                   />
                   Recent Activity
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Latest 5 workspace events
                 </CardDescription>
               </div>
@@ -1111,7 +1111,7 @@ export default function BusinessDashboardPage() {
             </CardHeader>
             <CardContent className="p-4 pt-2 space-y-2">
               {businessLogs.length === 0 ? (
-                <p className="text-xs text-[#716879] py-4 text-center">No activity logged yet.</p>
+                <p className="text-xs text-[#5F5768] py-4 text-center">No activity logged yet.</p>
               ) : (
                 businessLogs.slice(0, 5).map((log) => (
                   <div
@@ -1120,11 +1120,11 @@ export default function BusinessDashboardPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[#18121F] truncate">{log.action}</span>
-                      <span className="text-[10px] text-[#716879] whitespace-nowrap inline-flex items-center gap-1">
+                      <span className="text-[10px] text-[#5F5768] whitespace-nowrap inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" /> {formatDate(log.created_at)}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#716879] line-clamp-2">{log.description}</p>
+                    <p className="text-[11px] text-[#5F5768] line-clamp-2">{log.description}</p>
                   </div>
                 ))
               )}
@@ -1226,7 +1226,7 @@ export default function BusinessDashboardPage() {
         </DialogHeader>
         <form onSubmit={handleCollectPayment} className="space-y-4">
           {membersWithBalance.length === 0 ? (
-            <p className="text-xs text-[#716879] py-4 text-center">
+            <p className="text-xs text-[#5F5768] py-4 text-center">
               All member balances are currently cleared!
             </p>
           ) : (

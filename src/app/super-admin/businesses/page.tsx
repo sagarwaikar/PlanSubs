@@ -403,7 +403,7 @@ export default function SuperAdminBusinessesPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[200px]">
-                <Search className="w-4 h-4 text-[#716879] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#5F5768] absolute left-3 top-1/2 -translate-y-1/2" />
                 <Input
                   placeholder="Search business, owner, phone, code..."
                   value={searchQuery}
@@ -531,7 +531,7 @@ export default function SuperAdminBusinessesPage() {
                         ? "text-rose-600 font-semibold"
                         : cap?.status === "upgrade_90" || cap?.status === "warning_80"
                           ? "text-amber-700 font-medium"
-                          : "text-[#716879]";
+                          : "text-[#5F5768]";
                     return (
                       <TableRow
                         key={biz.id}
@@ -558,7 +558,7 @@ export default function SuperAdminBusinessesPage() {
                               <div className="font-semibold text-sm text-[#18121F] hover:text-[#581C87] truncate">
                                 {biz.name}
                               </div>
-                              <div className="text-[11px] text-[#716879] flex items-center gap-1.5">
+                              <div className="text-[11px] text-[#5F5768] flex items-center gap-1.5">
                                 <span className="font-mono">{biz.business_code}</span>
                                 <span className="md:hidden">•</span>
                                 <span className="md:hidden capitalize">{biz.category}</span>
@@ -571,7 +571,7 @@ export default function SuperAdminBusinessesPage() {
                           <div className="text-xs font-medium text-[#18121F]">
                             {biz.owner_name || biz.business_admin?.full_name || "—"}
                           </div>
-                          <div className="text-[11px] text-[#716879]">{biz.phone}</div>
+                          <div className="text-[11px] text-[#5F5768]">{biz.phone}</div>
                           {biz.business_admin?.username && (
                             <div className="text-[10px] font-mono text-[#9333EA]">
                               @{biz.business_admin.username}
@@ -590,7 +590,7 @@ export default function SuperAdminBusinessesPage() {
                           <div className="text-xs font-semibold text-[#581C87]">
                             {biz.subscription_plan}
                           </div>
-                          <div className="text-[11px] text-[#716879]">
+                          <div className="text-[11px] text-[#5F5768]">
                             Ends{" "}
                             {biz.subscription_end_date
                               ? formatDate(biz.subscription_end_date)
@@ -602,7 +602,7 @@ export default function SuperAdminBusinessesPage() {
                           <div className="text-xs font-bold text-[#18121F] tabular-nums">
                             {countDisplay}
                           </div>
-                          <div className="text-[11px] text-[#716879]">members</div>
+                          <div className="text-[11px] text-[#5F5768]">members</div>
                         </TableCell>
 
                         <TableCell>
@@ -757,7 +757,7 @@ export default function SuperAdminBusinessesPage() {
               Restore <strong>{restoreBiz?.name}</strong> to its previous account state. Subscription dates and historical records will not be changed.
             </DialogDescription>
           </DialogHeader>
-          <div className="rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] p-3 text-xs text-[#716879]">
+          <div className="rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] p-3 text-xs text-[#5F5768]">
             Archived on: <strong>{restoreBiz?.deleted_at ? formatDate(restoreBiz.deleted_at) : "—"}</strong><br />Reason: <strong>{restoreBiz?.deletion_reason || "Not recorded"}</strong>
           </div>
           {actionError && <p className="text-xs text-rose-600">{actionError}</p>}

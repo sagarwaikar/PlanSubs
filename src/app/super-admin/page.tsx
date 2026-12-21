@@ -326,7 +326,7 @@ export default function SuperAdminDashboardPage() {
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 SaaS Revenue Chart
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Recent completed platform subscription collections from server records.
               </CardDescription>
             </div>
@@ -341,7 +341,7 @@ export default function SuperAdminDashboardPage() {
             {overview && overview.revenueChart.length > 0 ? (
               <MiniBarChart data={overview.revenueChart} color="#581C87" />
             ) : (
-              <div className="py-12 text-center text-xs text-[#716879]">
+              <div className="py-12 text-center text-xs text-[#5F5768]">
                 No completed SaaS payments recorded yet.
               </div>
             )}
@@ -353,14 +353,14 @@ export default function SuperAdminDashboardPage() {
             <CardTitle className="text-sm font-semibold text-[#18121F]">
               Business Subscription Status Overview
             </CardTitle>
-            <CardDescription className="text-xs text-[#716879]">
+            <CardDescription className="text-xs text-[#5F5768]">
               Active, trial, expired, and suspended tenant accounts.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-5 pt-3 space-y-4">
             <DonutChart values={overview?.subscriptionOverview || []} />
             <div className="pt-3 border-t border-[#EAE5EF] flex items-center justify-between text-xs">
-              <span className="text-[#716879] flex items-center gap-1.5">
+              <span className="text-[#5F5768] flex items-center gap-1.5">
                 <QrCode className="w-3.5 h-3.5 text-[#9333EA]" />
                 Attendance Adoption
               </span>
@@ -383,7 +383,7 @@ export default function SuperAdminDashboardPage() {
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 Upcoming Renewals Summary
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Businesses nearing subscription expiry or already overdue.
               </CardDescription>
             </div>
@@ -448,7 +448,7 @@ export default function SuperAdminDashboardPage() {
                 <div className="text-sm font-medium text-[#18121F]">
                   All active subscriptions are healthy
                 </div>
-                <p className="text-xs text-[#716879]">
+                <p className="text-xs text-[#5F5768]">
                   No businesses are expiring in the next {metrics?.reminderWindowDays ?? 15} days.
                 </p>
               </div>
@@ -463,7 +463,7 @@ export default function SuperAdminDashboardPage() {
                 <Activity className="w-4 h-4 text-[#9333EA]" />
                 Recent Activity
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Latest 5 platform actions
               </CardDescription>
             </div>
@@ -486,18 +486,18 @@ export default function SuperAdminDashboardPage() {
                       <span className="font-semibold text-[#18121F] truncate">
                         {log.action}
                       </span>
-                      <span className="text-[10px] text-[#716879] whitespace-nowrap inline-flex items-center gap-1">
+                      <span className="text-[10px] text-[#5F5768] whitespace-nowrap inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         {formatDate(log.created_at)}
                       </span>
                     </div>
-                    <p className="text-[#716879] leading-relaxed">{log.description}</p>
+                    <p className="text-[#5F5768] leading-relaxed">{log.description}</p>
                     <div className="text-[10px] text-[var(--memsubs-muted)]">By {log.user_name}</div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="py-10 text-center text-xs text-[#716879]">
+              <div className="py-10 text-center text-xs text-[#5F5768]">
                 No recent platform activity recorded yet.
               </div>
             )}
@@ -509,7 +509,7 @@ export default function SuperAdminDashboardPage() {
       <Dialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen}>
         <DialogHeader>
           <DialogTitle className="text-[#18121F]">Record SaaS Payment</DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Log a platform subscription payment received from a tenant business.
           </DialogDescription>
         </DialogHeader>

@@ -755,7 +755,7 @@ export default function BusinessSettingsPage() {
                     ? "Business Details & Direct UPI Configuration"
                     : "Business Details & Payment Options"}
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Used on member receipts, WhatsApp reminders, and your static Business UPI QR.
                 </CardDescription>
               </CardHeader>
@@ -839,7 +839,7 @@ export default function BusinessSettingsPage() {
                   <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-3">
                     <div>
                       <h3 className="text-xs font-bold uppercase tracking-wider text-[#18121F]">Social Media Links</h3>
-                      <p className="mt-1 text-[11px] text-[#716879]">These links appear on your public enquiry page. Leave a field empty to hide that icon.</p>
+                      <p className="mt-1 text-[11px] text-[#5F5768]">These links appear on your public enquiry page. Leave a field empty to hide that icon.</p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="space-y-1"><label className="text-xs font-semibold text-[#18121F]">Instagram Profile URL</label><Input type="url" placeholder="https://instagram.com/…" value={profileForm.instagram_url} onChange={(e) => setProfileForm({ ...profileForm, instagram_url: e.target.value })} /></div>
@@ -906,7 +906,7 @@ export default function BusinessSettingsPage() {
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
                               <p className="text-xs font-semibold text-[#18121F]">Business UPI QR (optional)</p>
-                              <p className="text-[11px] text-[#716879]">Upload a static merchant QR for collection screens. Replace or remove it anytime.</p>
+                              <p className="text-[11px] text-[#5F5768]">Upload a static merchant QR for collection screens. Replace or remove it anytime.</p>
                             </div>
                             <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D9C9E8] bg-white px-3 py-2 text-xs font-semibold text-[#581C87] hover:bg-[#F3EFF7]">
                               {profileForm.upi_qr_url ? "Replace QR" : "Upload QR"}
@@ -961,7 +961,7 @@ export default function BusinessSettingsPage() {
             {isDirectUpiEnabled(currentBusiness?.payment_options) && (
               <Card className="border-[#EAE5EF] bg-white">
                 <CardHeader className="p-4 pb-1 text-center">
-                  <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#716879]">
+                  <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#5F5768]">
                     Static Business UPI QR
                   </CardTitle>
                 </CardHeader>
@@ -974,7 +974,7 @@ export default function BusinessSettingsPage() {
                       className="h-44 w-44 max-w-full rounded-xl border border-[#EAE5EF] bg-white object-contain p-2"
                     />
                   ) : (
-                    <p className="py-8 text-center text-xs text-[#716879]">Upload a static merchant QR to preview it here.</p>
+                    <p className="py-8 text-center text-xs text-[#5F5768]">Upload a static merchant QR to preview it here.</p>
                   )}
                 </CardContent>
               </Card>
@@ -994,7 +994,7 @@ export default function BusinessSettingsPage() {
                     />
                     Attendance Module
                   </CardTitle>
-                  <CardDescription className="text-xs text-[#716879] mt-0.5">
+                  <CardDescription className="text-xs text-[#5F5768] mt-0.5">
                     Attendance permissions, QR check-in location, and desk poster in one place.
                   </CardDescription>
                 </div>
@@ -1023,7 +1023,7 @@ export default function BusinessSettingsPage() {
                         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#18121F]">
                           <MapPin className="h-4 w-4 text-[#581C87]" /> QR Attendance Location
                         </div>
-                        <p className="mt-1 text-[11px] text-[#716879]">
+                        <p className="mt-1 text-[11px] text-[#5F5768]">
                           Configure the gym entrance via Map or Manual Coordinates (or optional device GPS). QR check-in requires verified GPS within {QR_ATTENDANCE_ALLOWED_RADIUS_METRES} metres.
                         </p>
                       </div>
@@ -1179,7 +1179,7 @@ export default function BusinessSettingsPage() {
                                 {` · Radius ${QR_ATTENDANCE_ALLOWED_RADIUS_METRES} m`}
                               </div>
                               {profileForm.attendance_location_address && (
-                                <div className="text-[#716879] truncate">
+                                <div className="text-[#5F5768] truncate">
                                   {profileForm.attendance_location_address}
                                 </div>
                               )}
@@ -1225,13 +1225,13 @@ export default function BusinessSettingsPage() {
                                 }));
                                 setLocationEditing(false);
                               }}
-                              className="text-xs text-[#716879]"
+                              className="text-xs text-[#5F5768]"
                             >
                               Cancel
                             </Button>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#716879]">
+                        <p className="text-[11px] text-[#5F5768]">
                           Review the selected coordinates before saving. GPS accuracy is recorded when the optional device-location helper is used.
                         </p>
                       </div>
@@ -1263,7 +1263,7 @@ export default function BusinessSettingsPage() {
                   )}
                 </>
               ) : (
-                <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs text-[#716879]">
+                <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs text-[#5F5768]">
                   QR Attendance Location and Desk QR Poster are hidden because QR Check-In is turned off{" "}
                   by your Super Admin. Contact MemSubs support to adjust Attendance permissions.
                 </div>
@@ -1324,7 +1324,7 @@ export default function BusinessSettingsPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-[#18121F]">Membership Plans</h3>
-              <p className="text-xs text-[#716879]">
+              <p className="text-xs text-[#5F5768]">
                 Create, edit, or archive plans. Archived plans stay intact in existing member history.
               </p>
             </div>
@@ -1351,7 +1351,7 @@ export default function BusinessSettingsPage() {
                       {plan.is_active ? "Active" : "Archived"}
                     </Badge>
                   </div>
-                  <CardDescription className="text-xs text-[#716879]">
+                  <CardDescription className="text-xs text-[#5F5768]">
                     {plan.description || "Standard membership pass"}
                   </CardDescription>
                 </CardHeader>
@@ -1363,7 +1363,7 @@ export default function BusinessSettingsPage() {
                     {formatCurrency(plan.price)}
                   </div>
                   <div className="space-y-1 pt-2 border-t border-[#EAE5EF]">
-                    <div className="flex items-center justify-between text-[#716879]">
+                    <div className="flex items-center justify-between text-[#5F5768]">
                       <span>Duration</span>
                       <strong className="text-[#18121F]">{plan.duration_days} Days</strong>
                     </div>
@@ -1383,7 +1383,7 @@ export default function BusinessSettingsPage() {
                       onClick={() =>
                         updateMembershipPlan(plan.id, { is_active: !plan.is_active })
                       }
-                      className="h-8 px-2.5 text-xs gap-1 text-[#716879]"
+                      className="h-8 px-2.5 text-xs gap-1 text-[#5F5768]"
                       title={plan.is_active ? "Archive plan" : "Reactivate plan"}
                     >
                       {plan.is_active ? (
@@ -1413,7 +1413,7 @@ export default function BusinessSettingsPage() {
                 <CardTitle className="text-base font-bold text-[#18121F]">
                   WhatsApp Reminder Templates
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Customize pre-filled messages opened when clicking 1-click WhatsApp actions.
                 </CardDescription>
               </CardHeader>
@@ -1441,7 +1441,7 @@ export default function BusinessSettingsPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-[#18121F]">Message Content</label>
-                    <span className="text-[11px] text-[#716879]">Tokens auto-filled</span>
+                    <span className="text-[11px] text-[#5F5768]">Tokens auto-filled</span>
                   </div>
                   <textarea
                     rows={5}
@@ -1492,7 +1492,7 @@ export default function BusinessSettingsPage() {
 
             <Card className="border-[#EAE5EF] bg-white">
               <CardHeader className="p-4 pb-2">
-                <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#716879]">
+                <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#5F5768]">
                   WhatsApp Preview
                 </CardTitle>
               </CardHeader>
@@ -1508,7 +1508,7 @@ export default function BusinessSettingsPage() {
                         .replace("{pending_amount}", "₹1,800")
                         .replace("{upi_id}", currentBusiness?.upi_id || "elite@oksbi")}
                     </p>
-                    <span className="text-[9px] text-[#716879] block text-right">10:30 AM ✓✓</span>
+                    <span className="text-[9px] text-[#5F5768] block text-right">10:30 AM ✓✓</span>
                   </div>
                 </div>
               </CardContent>
@@ -1533,12 +1533,12 @@ export default function BusinessSettingsPage() {
                   <Lock className="w-4 h-4" style={{ color: "var(--brand-primary, #581C87)" }} />
                   Business Admin Account
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Update your workspace password (minimum 8 characters).
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 p-5 pt-1">
-                <div className="text-xs text-[#716879]">
+                <div className="text-xs text-[#5F5768]">
                   Account email:{" "}
                   <span className="font-semibold text-[#18121F]">
                     {profileForm.email || "Managed by Super Admin"}
@@ -1600,7 +1600,7 @@ export default function BusinessSettingsPage() {
                   />
                   Quick Data Exports (CSV)
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Download clean backups of your business records anytime.
                 </CardDescription>
               </CardHeader>
@@ -1680,7 +1680,7 @@ export default function BusinessSettingsPage() {
                 <CardTitle className="text-base font-bold text-[#18121F]">
                   Import &amp; Export History + Sample Templates
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Audit trail of bulk imports (with error reports), Excel/CSV exports, and downloadable templates.
                 </CardDescription>
               </div>
@@ -1713,7 +1713,7 @@ export default function BusinessSettingsPage() {
           <div className="space-y-3">
             <div>
               <h3 className="text-sm font-bold text-[#18121F]">Operational Activity Log</h3>
-              <p className="text-xs text-[#716879]">
+              <p className="text-xs text-[#5F5768]">
                 Chronological audit trail of actions taken inside your centre.
               </p>
             </div>
@@ -1731,14 +1731,14 @@ export default function BusinessSettingsPage() {
               <TableBody>
                 {businessLogs.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="h-28 text-center text-[#716879] text-xs">
+                    <TableCell colSpan={5} className="h-28 text-center text-[#5F5768] text-xs">
                       No activity logs recorded yet.
                     </TableCell>
                   </TableRow>
                 ) : (
                   businessLogs.map((log) => (
                     <TableRow key={log.id}>
-                      <TableCell className="text-xs text-[#716879] whitespace-nowrap">
+                      <TableCell className="text-xs text-[#5F5768] whitespace-nowrap">
                         {formatDate(log.created_at)}
                       </TableCell>
                       <TableCell className="text-xs font-semibold text-[#18121F] whitespace-nowrap">
@@ -1752,7 +1752,7 @@ export default function BusinessSettingsPage() {
                       <TableCell className="text-xs font-medium text-[#18121F]">
                         {log.action}
                       </TableCell>
-                      <TableCell className="text-xs text-[#716879]">{log.description}</TableCell>
+                      <TableCell className="text-xs text-[#5F5768]">{log.description}</TableCell>
                     </TableRow>
                   ))
                 )}
