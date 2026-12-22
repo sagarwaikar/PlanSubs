@@ -39,6 +39,7 @@ import {
   buildWhatsAppLink,
   formatCurrency,
   formatDate,
+  formatPlanDuration,
 } from "@/lib/utils";
 import {
   calculateAttendanceSummary,
@@ -776,7 +777,7 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
       {/* ================================================================== */}
       {/* MEMBER PROFILE HEADER CARD */}
       {/* ================================================================== */}
-      <Card className="border-[#EAE5EF] bg-white rounded-2xl shadow-[0_1px_3px_rgba(24,18,31,0.05)] overflow-hidden">
+      <Card className="border-[#EAE5EF] bg-white rounded-2xl shadow-[0_1px_3px_rgba(24,18,31,0.05)] overflow-visible">
         <CardContent className="p-5 sm:p-6">
           {/* Member identity and quick actions */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-5">
@@ -866,27 +867,32 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
               </Button>
 
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setActiveTab("personal");
-                  startEditingPersonal();
-                }}
-                className="h-11 px-3 rounded-lg text-xs font-medium gap-1.5 border-[#EAE5EF] text-[#18121F] hover:bg-[#FAF7FC] sm:h-9"
-              >
-                <Edit3 className="w-3.5 h-3.5 text-[#581C87]" /> Edit
-              </Button>
+              {member.lifecycle_status !== "archived" && (
+                <Button
+                  size="sm"
+                  disabled={Boolean(activeMembershipPause)}
+                  onClick={() => openRenewOrChangePlan("renewal")}
+                  title={
+                    activeMembershipPause
+                      ? "Resume the membership before renewing."
+                      : undefined
+                  }
+                  className="h-11 px-3.5 rounded-lg text-xs font-semibold gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-xs disabled:opacity-50 sm:h-9"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Renew
+                </Button>
+              )}
 
               {attendanceEnabled && member.lifecycle_status !== "archived" && (
                 <Button
                   size="sm"
+                  variant="outline"
                   disabled={member.status === "paused"}
                   onClick={() => setActiveTab("attendance")}
                   title={member.status === "paused" ? "Resume the membership before recording attendance." : undefined}
-                  className="h-11 px-3.5 rounded-lg text-xs font-semibold gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-xs disabled:opacity-50 sm:h-9"
+                  className="h-11 px-3 rounded-lg text-xs font-medium gap-1.5 border-[#EAE5EF] text-[#18121F] hover:bg-[#FAF7FC] disabled:opacity-50 sm:h-9"
                 >
-                  <UserCheck className="w-3.5 h-3.5" />
+                  <UserCheck className="w-3.5 h-3.5 text-[#581C87]" />
                   {member.status === "paused" ? "Paused" : "Check In"}
                 </Button>
               )}
@@ -906,8 +912,21 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                 {moreActionsOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-12 z-20 w-52 rounded-xl border border-[#EAE5EF] bg-white p-1.5 shadow-lg sm:top-10"
+                    className="absolute right-0 top-12 z-30 w-52 rounded-xl border border-[#EAE5EF] bg-white p-1.5 shadow-lg sm:top-10"
                   >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setActiveTab("personal");
+                        startEditingPersonal();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC]"
+                    >
+                      <Edit3 className="h-3.5 w-3.5 text-[#581C87]" /> Edit Profile
+                    </button>
+                    <div className="my-1 border-t border-[#F1ECF6]" />
                     {member.lifecycle_status === "archived" ? (
                       <button
                         type="button"
@@ -1277,17 +1296,19 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
                   <div className="text-lg font-bold text-[#18121F]">
                     {getMembershipDisplayName(currentMship, businessPlans)}
                   </div>
+                  {(() => {
+                    const matchedPlan = currentMship
+                      ? businessPlans.find((p) => p.id === currentMship.plan_id)
+                      : undefined;
+                    return matchedPlan?.description ? (
+                      <p className="pt-1 text-xs text-[#5F5768] whitespace-pre-line break-words leading-relaxed">
+                        {matchedPlan.description}
+                      </p>
+                    ) : null;
+                  })()}
                 </div>
 
                 <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:w-auto lg:justify-end">
-                <Button
-                  size="sm"
-                  disabled={Boolean(activeMembershipPause)}
-                  onClick={() => openRenewOrChangePlan("renewal")}
-                  className="h-11 w-full gap-1.5 text-xs sm:h-10 sm:w-auto"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" /> Renew Membership
-                </Button>
                 {currentMship &&
                   (activeMembershipPause ? (
                     <Button
@@ -2499,12 +2520,19 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
               }}
               className="w-full h-10 rounded-lg border border-[#EAE5EF] bg-white px-3 text-xs text-[#18121F]"
             >
-              {businessPlans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — {formatCurrency(p.price)} ({p.duration_days} days)
-                </option>
-              ))}
+              {businessPlans
+                .filter((p) => p.is_active !== false)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {formatCurrency(p.price, currentBusiness?.currency || "INR")} ({formatPlanDuration(p.duration_days)})
+                  </option>
+                ))}
             </select>
+            {selectedRenewPlan?.description && (
+              <div className="mt-2 rounded-lg border border-[#EAE5EF] bg-[#FAF7FC] px-3 py-2 text-xs text-[#5F5768] whitespace-pre-line break-words leading-relaxed">
+                {selectedRenewPlan.description}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

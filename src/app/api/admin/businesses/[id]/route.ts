@@ -128,6 +128,14 @@ export async function PATCH(
         typeof body.publicEnquiryFeatureEnabled === "boolean"
           ? body.publicEnquiryFeatureEnabled
           : undefined,
+      publicWebsiteEnabled:
+        typeof body.publicWebsiteEnabled === "boolean" ? body.publicWebsiteEnabled : undefined,
+      publicUsername:
+        body.publicUsername === null
+          ? null
+          : typeof body.publicUsername === "string"
+            ? body.publicUsername
+            : undefined,
       regenerateQrToken: body.regenerateQrToken === true,
     },
   });

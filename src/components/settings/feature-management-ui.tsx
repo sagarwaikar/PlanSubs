@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Globe,
   Lock,
   PauseCircle,
   QrCode,
@@ -590,59 +591,82 @@ export function BusinessFeatureManagementPanel({
             )}
 
             {showGrowth && (
-              <div className="rounded-2xl border border-[#EAE5EF] bg-white p-5 shadow-2xs flex flex-col justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                      leadsAllowed
-                        ? "bg-[var(--brand-soft,#F3EFF7)] border-[var(--brand-soft-border,#E5DAF1)] text-[var(--brand-primary,#581C87)]"
-                        : "bg-slate-50 border-slate-200 text-slate-400"
-                    }`}
-                  >
-                    <UserPlus className="h-5 w-5" />
-                  </div>
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="text-sm font-bold text-[#18121F]">
-                        Leads & Public Enquiry Form
-                      </h4>
-                      <Badge
-                        className={
-                          leadsAllowed
-                            ? "text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "text-[10px] bg-slate-100 text-slate-600 border border-slate-200 gap-1"
-                        }
-                      >
-                        {leadsAllowed ? "Permitted" : (
-                          <>
-                            <Lock className="w-2.5 h-2.5" /> Locked by Super Admin
-                          </>
-                        )}
-                      </Badge>
+              <>
+                <div className="rounded-2xl border border-[#EAE5EF] bg-white p-5 shadow-2xs flex flex-col justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                        leadsAllowed
+                          ? "bg-[var(--brand-soft,#F3EFF7)] border-[var(--brand-soft-border,#E5DAF1)] text-[var(--brand-primary,#581C87)]"
+                          : "bg-slate-50 border-slate-200 text-slate-400"
+                      }`}
+                    >
+                      <UserPlus className="h-5 w-5" />
                     </div>
-                    <p className="text-xs text-[#716879] leading-relaxed">
-                      Capture walk-in and online prospects via your branded public enquiry link and convert them to members in one click.
-                    </p>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-sm font-bold text-[#18121F]">
+                          Leads Management
+                        </h4>
+                        <Badge
+                          className={
+                            leadsAllowed
+                              ? "text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "text-[10px] bg-slate-100 text-slate-600 border border-slate-200 gap-1"
+                          }
+                        >
+                          {leadsAllowed ? "Permitted" : (
+                            <>
+                              <Lock className="w-2.5 h-2.5" /> Locked by Super Admin
+                            </>
+                          )}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-[#716879] leading-relaxed">
+                        Capture walk-in and online prospects, track follow-ups, and convert leads to members in one click.
+                      </p>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#F1ECF5]">
-                  <span className="text-[11px] font-medium text-[#716879]">
-                    Control public form visibility & enquiry options
-                  </span>
-                  {leadsAllowed && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={onOpenPublicFormSettings}
-                      className="text-xs gap-1.5"
-                    >
-                      Manage Public Form <ArrowRight className="w-3.5 h-3.5" />
-                    </Button>
-                  )}
-                </div>
-              </div>
+                {currentBusiness?.public_website_enabled === true && (
+                  <div className="rounded-2xl border border-[#EAE5EF] bg-white p-5 shadow-2xs flex flex-col justify-between gap-4">
+                    <div className="flex items-start gap-3.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-[var(--brand-soft,#F3EFF7)] border-[var(--brand-soft-border,#E5DAF1)] text-[var(--brand-primary,#581C87)]">
+                        <Globe className="h-5 w-5" />
+                      </div>
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-sm font-bold text-[#18121F]">
+                            Public Website
+                          </h4>
+                          <Badge className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Permitted
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-[#716879] leading-relaxed">
+                          Configure your one-page business website, services, photo gallery, contact details, and embedded enquiry form.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#F1ECF5]">
+                      <span className="text-[11px] font-medium text-[#716879]">
+                        Manage website content, enquiry form &amp; publishing
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={onOpenPublicFormSettings}
+                        className="text-xs gap-1.5"
+                      >
+                        Manage Public Website <ArrowRight className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>

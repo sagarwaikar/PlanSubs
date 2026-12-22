@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/db";
 import { consumeMysqlRateLimit } from "@/lib/rate-limit-server";
 import { sanitizeBrandTheme } from "@/lib/brand-themes";
+import { sanitizePublicWebsiteConfig } from "@/lib/public-website";
 import {
   DEFAULT_BUSINESS_TIMEZONE,
   getBusinessLocalDateString,
@@ -180,8 +181,10 @@ export async function mysqlGetPublicBusinessBySlug(
 
 export async function mysqlSubmitPublicEnquiryServer(params: {
   slug: string;
+  username?: string;
   fullName: string;
   phone: string;
+  email?: string;
   interestedIn?: string;
   message?: string;
   clientIp: string;
@@ -189,14 +192,17 @@ export async function mysqlSubmitPublicEnquiryServer(params: {
   | { ok: true; leadId: string; wasDuplicate: boolean }
   | { ok: false; statusCode: number; error: string }
 > {
+  const username = (params.username || "").toLowerCase().trim();
   const slug = params.slug.toLowerCase().trim();
+  const lookupKey = username || slug;
   const fullName = params.fullName.trim().replace(/\s+/g, " ");
   const phone = params.phone.trim();
-  const interestedIn = (params.interestedIn || "").trim().slice(0, 120);
-  const message = (params.message || "").trim().slice(0, 1000);
+  const rawEmail = (params.email || "").trim().toLowerCase().slice(0, 160);
+  const rawInterestedIn = (params.interestedIn || "").trim().slice(0, 120);
+  const rawMessage = (params.message || "").trim().slice(0, 1000);
   const phoneDigits = digitsOnly(phone);
 
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lookupKey)) {
     return { ok: false, statusCode: 404, error: "This enquiry form is unavailable." };
   }
   if (fullName.length < 2 || fullName.length > 100) {
@@ -216,29 +222,85 @@ export async function mysqlSubmitPublicEnquiryServer(params: {
     return { ok: false, statusCode: 503, error: "Enquiry service is currently unavailable." };
   }
 
-  const business = await prisma.business.findUnique({
-    where: { publicEnquirySlug: slug },
-    select: {
-      id: true,
-      accountStatus: true,
-      accountLifecycleStatus: true,
-      status: true,
-      publicEnquiryEnabled: true,
-      leadsManagementEnabled: true,
-      publicEnquiryFeatureEnabled: true,
-    },
-  });
+  const selectFields = {
+    id: true,
+    accountStatus: true,
+    accountLifecycleStatus: true,
+    status: true,
+    publicEnquiryEnabled: true,
+    leadsManagementEnabled: true,
+    publicEnquiryFeatureEnabled: true,
+    publicWebsiteEnabled: true,
+    publicWebsitePublished: true,
+    publicWebsiteConfig: true,
+  } as const;
+
+  const business = username
+    ? await prisma.business.findUnique({
+        where: { publicUsername: username },
+        select: selectFields,
+      })
+    : await prisma.business.findUnique({
+        where: { publicEnquirySlug: slug },
+        select: selectFields,
+      });
+
+  const isActive =
+    Boolean(business) &&
+    business!.accountLifecycleStatus !== "archived" &&
+    (business!.accountStatus || business!.status || "active") === "active";
+
+  const isWebsiteOpen =
+    Boolean(business?.publicWebsiteEnabled) && Boolean(business?.publicWebsitePublished);
+  const isLegacyEnquiryOpen =
+    Boolean(business?.publicEnquiryEnabled) && business?.publicEnquiryFeatureEnabled !== false;
 
   if (
     !business ||
-    !business.publicEnquiryEnabled ||
+    !isActive ||
     business.leadsManagementEnabled === false ||
-    business.publicEnquiryFeatureEnabled === false ||
-    business.accountLifecycleStatus === "archived" ||
-    (business.accountStatus || business.status || "active") !== "active"
+    (username ? !isWebsiteOpen : !isWebsiteOpen && !isLegacyEnquiryOpen)
   ) {
     return { ok: false, statusCode: 404, error: "This enquiry form is currently closed or unavailable." };
   }
+
+  // Enforce business-specific enquiry form configuration on the server
+  const websiteCfg = sanitizePublicWebsiteConfig(business.publicWebsiteConfig);
+  const efCfg = websiteCfg.enquiry_form || {};
+  const emailEnabled = efCfg.email_enabled === true;
+  const interestedEnabled = efCfg.interested_in_enabled !== false;
+  const messageEnabled = efCfg.message_enabled !== false;
+  const allowedOptions = efCfg.interested_in_options || [];
+
+  let validatedEmail: string | null = null;
+  if (emailEnabled && rawEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return { ok: false, statusCode: 400, error: "Please enter a valid email address." };
+    }
+    validatedEmail = rawEmail;
+  }
+
+  let interestedIn = "";
+  if (interestedEnabled && rawInterestedIn) {
+    if (username && allowedOptions.length > 0) {
+      const matchedOpt = allowedOptions.find(
+        (opt) => opt.toLowerCase() === rawInterestedIn.toLowerCase()
+      );
+      if (!matchedOpt) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: "Please select a valid option from the Interested In dropdown.",
+        };
+      }
+      interestedIn = matchedOpt;
+    } else {
+      interestedIn = rawInterestedIn;
+    }
+  }
+
+  const message = messageEnabled ? rawMessage : "";
+  const leadSource = username ? "public_website" : "public_enquiry_form";
 
   const allowed = await consumeMysqlRateLimit({
     scope: "public_enquiry",
@@ -283,7 +345,7 @@ export async function mysqlSubmitPublicEnquiryServer(params: {
             leadId: existingLead.id,
             fullName,
             phone,
-            email: null,
+            email: validatedEmail,
             interestedService: interestedIn || null,
             message: message || null,
             consentAt: now,
@@ -326,8 +388,8 @@ export async function mysqlSubmitPublicEnquiryServer(params: {
         fullName,
         phone,
         phoneDigits,
-        email: null,
-        source: "public_enquiry_form",
+        email: validatedEmail,
+        source: leadSource,
         status: "new",
         interestedService: interestedIn || null,
         latestEnquiryAt: now,
@@ -492,7 +554,9 @@ export async function mysqlListBusinessLeads(
   const rows = await prisma.lead.findMany({
     where: {
       businessId,
-      ...(options?.publicOnly !== false ? { source: "public_enquiry_form" } : {}),
+      ...(options?.publicOnly !== false
+        ? { source: { in: ["public_website", "public_enquiry_form"] } }
+        : {}),
     },
     orderBy: { createdAt: "desc" },
     take: 1000,

@@ -84,6 +84,8 @@ export async function getAuthContext(options?: {
           leads_management_enabled: localAdminBiz.leads_management_enabled !== false,
           public_enquiry_feature_enabled:
             localAdminBiz.public_enquiry_feature_enabled !== false,
+          public_website_enabled: localAdminBiz.public_website_enabled === true,
+          public_username: localAdminBiz.public_username ?? null,
           grace_period_enabled_at: localAdminBiz.grace_period_enabled_at ?? null,
           grace_period_days: localAdminBiz.grace_period_days ?? 3,
           created_at: localAdminBiz.created_at,

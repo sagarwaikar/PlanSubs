@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, ImagePlus, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { MemberAvatar } from "@/components/members/member-status-badge";
 import { Button } from "@/components/ui/button";
+import { prepareImageForUpload } from "@/lib/image-upload-client";
 
 interface MemberPhotoPickerProps {
   fullName: string;
@@ -12,9 +13,6 @@ interface MemberPhotoPickerProps {
   onFileChange: (file: File | null) => void;
   onRemove: () => void;
 }
-
-const ACCEPTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MAX_FILE_SIZE = 1024 * 1024;
 
 export function MemberPhotoPicker({
   fullName,
@@ -28,6 +26,7 @@ export function MemberPhotoPicker({
   const streamRef = useRef<MediaStream | null>(null);
   const mountedRef = useRef(true);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [preview, setPreview] = useState<{ file: File; url: string } | null>(null);
   const [error, setError] = useState("");
 
@@ -70,22 +69,24 @@ export function MemberPhotoPicker({
     setCameraOpen(false);
   }
 
-  function acceptFile(selectedFile: File | null) {
+  async function acceptFile(selectedFile: File | null) {
     setError("");
     if (!selectedFile) return;
-    if (!ACCEPTED_TYPES.has(selectedFile.type.toLowerCase())) {
-      setError("Choose a JPG, PNG, or WebP image.");
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      return;
-    }
-    if (selectedFile.size === 0 || selectedFile.size > MAX_FILE_SIZE) {
-      setError("Choose an image smaller than 1 MB.");
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      return;
-    }
     if (fileInputRef.current) fileInputRef.current.value = "";
-    stopCamera();
-    onFileChange(selectedFile);
+    setProcessing(true);
+    try {
+      const prepared = await prepareImageForUpload(selectedFile, "member_photo");
+      if (!mountedRef.current) return;
+      if (!prepared.ok) {
+        setError(prepared.error);
+        return;
+      }
+      stopCamera();
+      setPreview({ file: prepared.file, url: prepared.dataUrl });
+      onFileChange(prepared.file);
+    } finally {
+      if (mountedRef.current) setProcessing(false);
+    }
   }
 
   async function startCamera() {
@@ -177,10 +178,16 @@ export function MemberPhotoPicker({
             type="button"
             size="sm"
             variant="outline"
+            disabled={processing}
             onClick={() => fileInputRef.current?.click()}
             className="min-h-10 gap-1.5"
           >
-            <ImagePlus className="h-4 w-4" /> {displayUrl ? "Choose Another" : "Choose from Gallery"}
+            {processing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ImagePlus className="h-4 w-4" />
+            )}
+            {processing ? "Optimizing…" : displayUrl ? "Choose Another" : "Choose from Gallery"}
           </Button>
           {displayUrl && (
             <Button type="button" size="sm" variant="ghost" onClick={() => {
@@ -194,8 +201,8 @@ export function MemberPhotoPicker({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(event) => acceptFile(event.target.files?.[0] || null)}
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+            onChange={(event) => void acceptFile(event.target.files?.[0] || null)}
             className="sr-only"
             aria-label="Choose a profile photo from your device"
           />
@@ -220,7 +227,9 @@ export function MemberPhotoPicker({
             </div>
           </div>
         )}
-        <p className="text-xs text-[#716879]">JPG, PNG, or WebP up to 1 MB. You can continue without a photo.</p>
+        <p className="text-xs text-[#5F5768]">
+          JPG, PNG, WebP, or iPhone HEIC (auto-resized up to 800×800). You can continue without a photo.
+        </p>
         {error && <p role="alert" className="text-xs font-medium text-rose-700">{error}</p>}
       </div>
     </div>

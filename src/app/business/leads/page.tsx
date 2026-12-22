@@ -225,7 +225,7 @@ export default function LeadsPage() {
   }
 
   async function changeLeadStatus(lead: Lead, status: Lead["status"]) {
-    if (lead.source !== "public_enquiry_form") {
+    if (lead.source !== "public_enquiry_form" && lead.source !== "public_website") {
       updateLeadStatus(lead.id, status);
       return;
     }
@@ -259,7 +259,7 @@ export default function LeadsPage() {
     e.preventDefault();
     if (!editModalLead) return;
 
-    if (editModalLead.source === "public_enquiry_form") {
+    if (editModalLead.source === "public_enquiry_form" || editModalLead.source === "public_website") {
       const response = await fetch(`/api/business/public-enquiry/leads/${editModalLead.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -512,8 +512,8 @@ export default function LeadsPage() {
         </div>
       </MotionFadeIn>
 
-      {/* Public Enquiry Form Share Card */}
-      {publicSettings && (
+      {/* Public Website Share Card (shown only when Public Website is enabled & username assigned) */}
+      {currentBusiness?.public_website_enabled === true && currentBusiness?.public_username && (
         <div
           style={{
             backgroundColor: "var(--brand-soft, #FAF7FC)",
@@ -523,18 +523,20 @@ export default function LeadsPage() {
         >
           <div className="min-w-0 flex items-center gap-3">
             <Badge
-              variant={publicSettings.public_enquiry_enabled ? "success" : "secondary"}
+              variant={currentBusiness.public_website_published ? "success" : "secondary"}
               className="text-[10px] shrink-0 gap-1"
             >
               <Sparkles className="w-3 h-3" />
-              {publicSettings.public_enquiry_enabled ? "Public Form Live" : "Public Form Off"}
+              {currentBusiness.public_website_published ? "Public Website Live" : "Public Website Draft"}
             </Badge>
             <div className="min-w-0">
               <div
                 style={{ color: "var(--brand-primary, #581C87)" }}
                 className="text-xs font-mono font-semibold truncate"
               >
-                {publicSettings.enquiry_url}
+                {typeof window !== "undefined"
+                  ? `${window.location.origin}/${currentBusiness.public_username}`
+                  : `/${currentBusiness.public_username}`}
               </div>
               {publicSettingsMessage && (
                 <span role="status" className="text-[11px] text-rose-700 font-medium">
@@ -548,7 +550,15 @@ export default function LeadsPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => void copyPublicLink()}
+              onClick={() => {
+                const url =
+                  typeof window !== "undefined"
+                    ? `${window.location.origin}/${currentBusiness.public_username}`
+                    : `/${currentBusiness.public_username}`;
+                navigator.clipboard?.writeText(url);
+                setCopiedLink(true);
+                window.setTimeout(() => setCopiedLink(false), 2000);
+              }}
               className="h-8 text-xs gap-1.5 bg-white"
             >
               {copiedLink ? (
@@ -556,10 +566,10 @@ export default function LeadsPage() {
               ) : (
                 <Copy className="h-3.5 w-3.5" />
               )}
-              {copiedLink ? "Copied!" : "Copy URL"}
+              {copiedLink ? "Copied!" : "Copy Website URL"}
             </Button>
             <a
-              href={`/e/${publicSettings.public_enquiry_slug}`}
+              href={`/${currentBusiness.public_username}?preview=1`}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -567,9 +577,9 @@ export default function LeadsPage() {
                 <ExternalLink className="h-3.5 w-3.5" /> Preview
               </Button>
             </a>
-            <Link href="/business/settings">
+            <Link href="/business/settings?tab=website">
               <Button size="sm" variant="secondary" className="h-8 text-xs">
-                Configure
+                Configure Website
               </Button>
             </Link>
           </div>
@@ -668,6 +678,7 @@ export default function LeadsPage() {
               className="h-9 rounded-lg border border-[#E5DAF1] bg-white px-2.5 text-xs font-medium text-[#18121F] max-w-[155px] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
             >
               <option value="all">All Sources</option>
+              <option value="public_website">Public Website</option>
               <option value="public_enquiry_form">Public Form</option>
               <option value="excel_import">Excel / CSV Import</option>
               <option value="walk_in">Walk-in</option>

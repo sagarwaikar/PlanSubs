@@ -126,7 +126,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
             </p>
             <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">Sign in to MemSubs</h1>
             <p className="mt-1.5 text-sm text-[#716879]">
-              Enter your username or email to access your workspace.
+              Enter your username, registered mobile number, or email to access your workspace.
             </p>
           </div>
 
@@ -150,7 +150,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <label className="block space-y-1.5 text-sm font-medium text-[#342A3E]">
-              Username or Email
+              Username, Mobile Number, or Email
               <span className="relative block">
                 <UserRound className="absolute left-3 top-3 h-4 w-4 text-[#9b93a3]" />
                 <input
@@ -160,7 +160,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="h-11 w-full rounded-xl border border-[#D9D0E2] bg-white pl-10 pr-3 text-sm text-[#18121F] outline-none transition focus:border-[#9333EA] focus:ring-2 focus:ring-[#9333EA]/15"
-                  placeholder="Enter your username or email"
+                  placeholder="Enter username, 10-digit mobile, or email"
                 />
               </span>
             </label>

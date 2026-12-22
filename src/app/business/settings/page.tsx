@@ -4,7 +4,15 @@ import React, { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDataStore } from "@/lib/use-store";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import {
+  durationToDays,
+  formatCurrency,
+  formatDate,
+  formatPlanDuration,
+  getCurrencySymbol,
+  inferDurationUnitAndValue,
+  type PlanDurationUnit,
+} from "@/lib/utils";
 import {
   QrCode,
   Save,
@@ -15,15 +23,16 @@ import {
   Archive,
   RotateCcw,
   Download,
+  Globe,
   Lock,
   Palette,
   MapPin,
   Sliders,
 } from "lucide-react";
 import type { Business, BusinessCategory, MembershipPlan } from "@/types";
-import { PublicEnquirySettingsCard } from "@/components/settings/public-enquiry-settings-card";
 import { BusinessBrandingPanel } from "@/components/settings/business-branding-panel";
 import { BusinessFeatureManagementPanel } from "@/components/settings/feature-management-ui";
+import { PublicWebsiteSettingsPanel } from "@/components/settings/public-website-settings-panel";
 import { PageHeader } from "@/components/ui/page-header";
 import { MotionFadeIn } from "@/components/ui/motion-primitives";
 import { toast as sonnerToast } from "sonner";
@@ -69,6 +78,7 @@ const VALID_SETTINGS_TABS = [
   "profile",
   "branding",
   "features",
+  "website",
   "plans",
   "membership-pause",
   "grace-period",
@@ -295,6 +305,8 @@ export default function BusinessSettingsPage() {
   // Add / Edit Plan Modal
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [planDurationValue, setPlanDurationValue] = useState<number>(1);
+  const [planDurationUnit, setPlanDurationUnit] = useState<PlanDurationUnit>("months");
   const [planForm, setPlanForm] = useState({
     name: "",
     duration_days: 30,
@@ -657,6 +669,8 @@ export default function BusinessSettingsPage() {
 
   const openCreatePlan = () => {
     setEditingPlanId(null);
+    setPlanDurationValue(1);
+    setPlanDurationUnit("months");
     setPlanForm({
       name: "",
       duration_days: 30,
@@ -670,6 +684,9 @@ export default function BusinessSettingsPage() {
 
   const openEditPlan = (plan: MembershipPlan) => {
     setEditingPlanId(plan.id);
+    const inferred = inferDurationUnitAndValue(plan.duration_days);
+    setPlanDurationValue(inferred.value);
+    setPlanDurationUnit(inferred.unit);
     setPlanForm({
       name: plan.name,
       duration_days: plan.duration_days,
@@ -681,18 +698,46 @@ export default function BusinessSettingsPage() {
     setPlanModalOpen(true);
   };
 
+  const handleDurationChange = (nextValue: number, nextUnit: PlanDurationUnit) => {
+    setPlanDurationValue(nextValue);
+    setPlanDurationUnit(nextUnit);
+    const computedDays = durationToDays(nextValue, nextUnit);
+    setPlanForm((prev) => ({ ...prev, duration_days: computedDays }));
+  };
+
   const handleSavePlan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!planForm.name.trim() || planForm.price <= 0) {
-      alert("Please provide a valid plan name and price.");
+      sonnerToast.error("Please provide a valid plan name and price.");
       return;
     }
+    if (
+      !Number.isFinite(planForm.duration_days) ||
+      planForm.duration_days < 1 ||
+      planForm.duration_days > 3650
+    ) {
+      sonnerToast.error("Plan duration must be between 1 and 3,650 days.");
+      return;
+    }
+    const normalizedDescription = planForm.description.replace(/\r\n/g, "\n");
+    if (normalizedDescription.length > 1000) {
+      sonnerToast.error("Description must be 1,000 characters or fewer.");
+      return;
+    }
+    const payload = {
+      ...planForm,
+      name: planForm.name.trim(),
+      description:
+        normalizedDescription.trim().length > 0
+          ? normalizedDescription.replace(/^\n+|\n+$/g, "")
+          : "",
+    };
     if (editingPlanId) {
-      updateMembershipPlan(editingPlanId, planForm);
-      sonnerToast.success("Plan updated ✅", { description: `${planForm.name} saved.` });
+      updateMembershipPlan(editingPlanId, payload);
+      sonnerToast.success("Plan updated ✅", { description: `${payload.name} saved.` });
     } else {
-      addMembershipPlan(planForm);
-      sonnerToast.success("Plan added ✅", { description: `${planForm.name} created.` });
+      addMembershipPlan(payload);
+      sonnerToast.success("Plan added ✅", { description: `${payload.name} created.` });
     }
     setPlanModalOpen(false);
   };
@@ -750,10 +795,13 @@ export default function BusinessSettingsPage() {
           <TabsTrigger value="features">
             <Sliders className="w-3.5 h-3.5" /> Features
           </TabsTrigger>
+          {currentBusiness?.public_website_enabled === true && (
+            <TabsTrigger value="website">
+              <Globe className="w-3.5 h-3.5" /> Public Website
+            </TabsTrigger>
+          )}
           <TabsTrigger value="plans">Membership Plans</TabsTrigger>
-          <TabsTrigger value="templates">
-            {publicEnquiryAllowed ? "Templates & Public Form" : "Templates"}
-          </TabsTrigger>
+          <TabsTrigger value="templates">Templates</TabsTrigger>
           <TabsTrigger value="account">Account & Logs</TabsTrigger>
         </TabsList>
 
@@ -848,18 +896,6 @@ export default function BusinessSettingsPage() {
                       value={profileForm.address}
                       onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
                     />
-                  </div>
-
-                  <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-3">
-                    <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#18121F]">Social Media Links</h3>
-                      <p className="mt-1 text-[11px] text-[#5F5768]">These links appear on your public enquiry page. Leave a field empty to hide that icon.</p>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="space-y-1"><label className="text-xs font-semibold text-[#18121F]">Instagram Profile URL</label><Input type="url" placeholder="https://instagram.com/…" value={profileForm.instagram_url} onChange={(e) => setProfileForm({ ...profileForm, instagram_url: e.target.value })} /></div>
-                      <div className="space-y-1"><label className="text-xs font-semibold text-[#18121F]">Facebook Page URL</label><Input type="url" placeholder="https://facebook.com/…" value={profileForm.facebook_url} onChange={(e) => setProfileForm({ ...profileForm, facebook_url: e.target.value })} /></div>
-                      <div className="space-y-1"><label className="text-xs font-semibold text-[#18121F]">Google Business Profile URL</label><Input type="url" placeholder="https://maps.google.com/…" value={profileForm.google_business_url} onChange={(e) => setProfileForm({ ...profileForm, google_business_url: e.target.value })} /></div>
-                    </div>
                   </div>
 
                   {/* Super Admin Managed Payment Options Summary + Conditional Direct UPI Config */}
@@ -1309,7 +1345,7 @@ export default function BusinessSettingsPage() {
               setManualTabSelection({ urlParam: initialTabParam, tab: "profile" })
             }
             onOpenPublicFormSettings={() =>
-              setManualTabSelection({ urlParam: initialTabParam, tab: "templates" })
+              setManualTabSelection({ urlParam: initialTabParam, tab: "website" })
             }
           />
         </TabsContent>
@@ -1330,6 +1366,15 @@ export default function BusinessSettingsPage() {
             }}
           />
         </TabsContent>
+
+        {/* ============================================================== */}
+        {/* PUBLIC WEBSITE TAB (VISIBLE ONLY WHEN ENABLED BY SUPER ADMIN) */}
+        {/* ============================================================== */}
+        {currentBusiness?.public_website_enabled === true && (
+          <TabsContent value="website" className="space-y-6">
+            <PublicWebsiteSettingsPanel />
+          </TabsContent>
+        )}
 
         {/* ============================================================== */}
         {/* TAB 3: MEMBERSHIP PLANS (WITH EDIT & ARCHIVE) */}
@@ -1365,8 +1410,8 @@ export default function BusinessSettingsPage() {
                       {plan.is_active ? "Active" : "Archived"}
                     </Badge>
                   </div>
-                  <CardDescription className="text-xs text-[#5F5768]">
-                    {plan.description || "Standard membership pass"}
+                  <CardDescription className="text-xs text-[#5F5768] whitespace-pre-line break-words leading-relaxed mt-1">
+                    {plan.description || "Standard membership plan"}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="p-5 pt-2 space-y-3 text-xs">
@@ -1374,12 +1419,12 @@ export default function BusinessSettingsPage() {
                     style={{ color: "var(--brand-primary, #581C87)" }}
                     className="text-2xl font-bold"
                   >
-                    {formatCurrency(plan.price)}
+                    {formatCurrency(plan.price, currentBusiness?.currency || "INR")}
                   </div>
                   <div className="space-y-1 pt-2 border-t border-[#EAE5EF]">
                     <div className="flex items-center justify-between text-[#5F5768]">
                       <span>Duration</span>
-                      <strong className="text-[#18121F]">{plan.duration_days} Days</strong>
+                      <strong className="text-[#18121F]">{formatPlanDuration(plan.duration_days)}</strong>
                     </div>
                   </div>
                   <div className="pt-2 flex items-center gap-2">
@@ -1528,14 +1573,6 @@ export default function BusinessSettingsPage() {
               </CardContent>
             </Card>
           </div>
-
-          {publicEnquiryAllowed && (
-            <PublicEnquirySettingsCard
-              onDescriptionSync={(nextDescription) =>
-                setProfileForm((prev) => ({ ...prev, business_description: nextDescription }))
-              }
-            />
-          )}
         </TabsContent>
 
         {/* ============================================================== */}
@@ -1795,7 +1832,7 @@ export default function BusinessSettingsPage() {
             <label className="text-xs font-semibold text-[#18121F]">Plan Name *</label>
             <Input
               required
-              placeholder="e.g. 6 Months Semi-Annual Pass"
+              placeholder="e.g. 3 Months Standard Plan"
               value={planForm.name}
               onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
             />
@@ -1803,37 +1840,99 @@ export default function BusinessSettingsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-[#18121F]">Duration (Days) *</label>
-              <Input
-                type="number"
-                min={1}
-                required
-                value={planForm.duration_days}
-                onChange={(e) =>
-                  setPlanForm({ ...planForm, duration_days: Number(e.target.value) })
-                }
-              />
+              <label htmlFor="plan-duration-value" className="text-xs font-semibold text-[#18121F]">
+                Duration *
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="plan-duration-value"
+                  type="number"
+                  min={1}
+                  max={
+                    planDurationUnit === "years"
+                      ? 10
+                      : planDurationUnit === "months"
+                        ? 120
+                        : planDurationUnit === "weeks"
+                          ? 520
+                          : 3650
+                  }
+                  required
+                  value={planDurationValue || ""}
+                  onChange={(e) =>
+                    handleDurationChange(Number(e.target.value), planDurationUnit)
+                  }
+                  className="w-24 shrink-0"
+                />
+                <select
+                  aria-label="Duration unit"
+                  value={planDurationUnit}
+                  onChange={(e) =>
+                    handleDurationChange(
+                      planDurationValue || 1,
+                      e.target.value as PlanDurationUnit
+                    )
+                  }
+                  className="h-10 flex-1 min-w-0 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-sm text-[#18121F] focus:border-[#9333EA] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
+                >
+                  <option value="days">Days</option>
+                  <option value="weeks">Weeks</option>
+                  <option value="months">Months</option>
+                  <option value="years">Years</option>
+                  <option value="custom">Custom (Days)</option>
+                </select>
+              </div>
+              <p className="text-[11px] text-[#716879]">
+                {planDurationUnit === "custom" || planDurationUnit === "days"
+                  ? `Exact duration: ${planForm.duration_days || 0} days (1–3,650)`
+                  : `Equals ${planForm.duration_days || 0} days`}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-[#18121F]">Price (₹) *</label>
+              <label htmlFor="plan-price" className="text-xs font-semibold text-[#18121F]">
+                Price ({getCurrencySymbol(currentBusiness?.currency || "INR")}) *
+              </label>
               <Input
+                id="plan-price"
                 type="number"
                 min={1}
                 required
                 value={planForm.price}
                 onChange={(e) => setPlanForm({ ...planForm, price: Number(e.target.value) })}
               />
+              <p className="text-[11px] text-[#716879]">
+                Currency: {(currentBusiness?.currency || "INR").toUpperCase()}
+              </p>
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-[#18121F]">Description</label>
-            <Input
-              placeholder="e.g. Includes full locker and fitness assessment"
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="plan-description" className="text-xs font-semibold text-[#18121F]">
+                Description / Plan Benefits{" "}
+                <span className="font-normal text-[#716879]">(optional)</span>
+              </label>
+              <span
+                className={`text-[11px] tabular-nums ${
+                  planForm.description.length > 950 ? "text-amber-700 font-medium" : "text-[#716879]"
+                }`}
+              >
+                {planForm.description.length} / 1,000
+              </span>
+            </div>
+            <textarea
+              id="plan-description"
+              rows={5}
+              maxLength={1000}
+              placeholder="Describe the services, benefits, facilities, inclusions or terms of this plan."
               value={planForm.description}
               onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
+              className="w-full min-h-[124px] resize-y rounded-lg border border-[#EAE5EF] bg-white px-3 py-2.5 text-sm leading-relaxed text-[#18121F] placeholder:text-[#9B93A3] transition-colors focus:border-[#9333EA] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
             />
+            <p className="text-[11px] text-[#716879]">
+              Supports multiple lines, paragraph spacing, and bullet points (- or •).
+            </p>
           </div>
 
           <DialogFooter>

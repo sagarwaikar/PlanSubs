@@ -1958,6 +1958,24 @@ export async function mysqlSaveMembershipPlan(params: {
   const prisma = getPrismaClient();
   if (!prisma) return { ok: false as const, statusCode: 503, error: "Database unavailable." };
 
+  const normalizedDescription =
+    params.description !== undefined
+      ? params.description.replace(/\r\n/g, "\n")
+      : undefined;
+  if (normalizedDescription !== undefined && normalizedDescription.length > 1000) {
+    return {
+      ok: false as const,
+      statusCode: 400,
+      error: "Plan description must be 1,000 characters or fewer.",
+    };
+  }
+  const sanitizedDescription =
+    normalizedDescription !== undefined
+      ? normalizedDescription.trim().length > 0
+        ? normalizedDescription.replace(/^\n+|\n+$/g, "")
+        : null
+      : undefined;
+
   return prisma.$transaction(async (tx) => {
     if (params.planId) {
       const existing = await tx.membershipPlan.findFirst({
@@ -1975,9 +1993,7 @@ export async function mysqlSaveMembershipPlan(params: {
           ...(params.gracePeriodDays !== undefined
             ? { gracePeriodDays: params.gracePeriodDays }
             : {}),
-          ...(params.description !== undefined
-            ? { description: params.description.trim() || null }
-            : {}),
+          ...(sanitizedDescription !== undefined ? { description: sanitizedDescription } : {}),
           ...(params.isActive !== undefined ? { isActive: params.isActive } : {}),
         },
       });
@@ -2024,7 +2040,7 @@ export async function mysqlSaveMembershipPlan(params: {
         durationDays: params.durationDays,
         price: params.price,
         gracePeriodDays: params.gracePeriodDays ?? 3,
-        description: params.description?.trim() || null,
+        description: sanitizedDescription ?? null,
         isActive: params.isActive !== false,
       },
     });

@@ -4,7 +4,12 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
 import { hashPassword, sha256Hex, verifyPassword } from "@/lib/password-hash";
-import { sanitizePublicEmail } from "@/lib/auth-username";
+import {
+  INDIAN_MOBILE_10_PATTERN,
+  isInternalAuthEmail,
+  sanitizeIndianMobile,
+  sanitizePublicEmail,
+} from "@/lib/auth-username";
 import { sanitizeBrandTheme } from "@/lib/brand-themes";
 import { buildMemberCapacitySummary, parsePositiveCapacityInt } from "@/lib/member-capacity";
 import type { AuthContext } from "@/lib/supabase/auth";
@@ -101,8 +106,17 @@ function buildMysqlIdentifierWhere(identifier: string) {
   if (raw.includes("@")) {
     return { email: norm };
   }
+  const cleanedMobile = sanitizeIndianMobile(raw);
+  const mobileVariants = INDIAN_MOBILE_10_PATTERN.test(cleanedMobile)
+    ? [`W${cleanedMobile}`, `w${cleanedMobile}`, cleanedMobile]
+    : [];
   const variants = Array.from(
-    new Set([norm, raw, ...(norm.startsWith("w") ? [`W${norm.slice(1)}`] : [])])
+    new Set([
+      norm,
+      raw,
+      ...(norm.startsWith("w") ? [`W${norm.slice(1)}`] : []),
+      ...mobileVariants,
+    ])
   );
   return variants.length === 1 ? { username: variants[0] } : { username: { in: variants } };
 }
@@ -335,6 +349,10 @@ export async function getMysqlAuthContext(options?: {
       grace_period_days: Number(data.gracePeriodDays || 3),
       leads_management_enabled: data.leadsManagementEnabled !== false,
       public_enquiry_feature_enabled: data.publicEnquiryFeatureEnabled !== false,
+      public_website_enabled: data.publicWebsiteEnabled === true,
+      public_username: data.publicUsername ?? null,
+      public_website_published: data.publicWebsitePublished === true,
+      public_page_mode: data.publicPageMode === "full_website" ? "full_website" : "enquiry_only",
       member_limit_override: memberLimitOverride,
       member_capacity: memberCapacity,
       created_at: data.createdAt.toISOString(),
@@ -464,21 +482,71 @@ export async function changeMysqlPassword(params: {
   return { ok: true };
 }
 
+async function getConfiguredSuperAdminEmail(): Promise<string | null> {
+  const prisma = getPrismaClient();
+  if (!prisma) return null;
+  try {
+    const row = await prisma.platformSetting.findUnique({
+      where: { key: "general_settings" },
+      select: { value: true },
+    });
+    const raw =
+      row?.value && typeof row.value === "object" && !Array.isArray(row.value)
+        ? (row.value as Record<string, unknown>).super_admin_email
+        : null;
+    if (typeof raw === "string") {
+      const cleaned = raw.trim().toLowerCase();
+      if (cleaned && cleaned.includes("@") && !isInternalAuthEmail(cleaned)) {
+        return cleaned;
+      }
+    }
+  } catch {
+    // Ignore settings lookup errors
+  }
+  return null;
+}
+
+export const PASSWORD_RESET_TOKEN_TTL_MINUTES = PASSWORD_RESET_TTL_MINUTES;
+
 export async function createMysqlPasswordResetToken(identifier: string): Promise<{
   created: boolean;
   rawToken?: string;
   expiresAt?: Date;
+  recipientEmail?: string | null;
+  recipientName?: string | null;
+  role?: "super_admin" | "business_admin";
 }> {
   const prisma = getPrismaClient();
   if (!prisma) return { created: false };
 
-  if (!identifier.trim()) return { created: false };
+  const trimmed = identifier.trim();
+  if (!trimmed) return { created: false };
 
-  const user = await prisma.user.findFirst({
-    where: buildMysqlIdentifierWhere(identifier),
-    select: { id: true },
+  let user = await prisma.user.findFirst({
+    where: buildMysqlIdentifierWhere(trimmed),
+    select: { id: true, email: true, fullName: true, role: true },
   });
+
+  // Fallback: if Super Admin entered their configured contact email from platform_settings
+  // while their users.email is still the bootstrap `@auth.memsubs.local` placeholder.
+  let configuredSuperAdminEmail: string | null = null;
+  if (!user && trimmed.includes("@")) {
+    configuredSuperAdminEmail = await getConfiguredSuperAdminEmail();
+    if (configuredSuperAdminEmail && configuredSuperAdminEmail === trimmed.toLowerCase()) {
+      user = await prisma.user.findFirst({
+        where: { role: "super_admin" },
+        select: { id: true, email: true, fullName: true, role: true },
+      });
+    }
+  }
+
   if (!user) return { created: false };
+
+  let recipientEmail: string | null =
+    user.email && !isInternalAuthEmail(user.email) ? user.email.trim().toLowerCase() : null;
+  if (!recipientEmail && user.role === "super_admin") {
+    recipientEmail = configuredSuperAdminEmail ?? (await getConfiguredSuperAdminEmail());
+  }
 
   const rawToken = crypto.randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MINUTES * 60_000);
@@ -500,7 +568,14 @@ export async function createMysqlPasswordResetToken(identifier: string): Promise
     }),
   ]);
 
-  return { created: true, rawToken, expiresAt };
+  return {
+    created: true,
+    rawToken,
+    expiresAt,
+    recipientEmail,
+    recipientName: user.fullName,
+    role: user.role,
+  };
 }
 
 export async function completeMysqlPasswordReset(params: {

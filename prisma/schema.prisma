@@ -154,6 +154,13 @@ model Business {
   leadsManagementEnabled      Boolean   @default(true) @map("leads_management_enabled")
   publicEnquiryFeatureEnabled Boolean   @default(true) @map("public_enquiry_feature_enabled")
 
+  // Public Website & Super Admin-Controlled Public Username
+  publicWebsiteEnabled        Boolean   @default(false) @map("public_website_enabled")
+  publicUsername              String?   @unique @map("public_username") @db.VarChar(64)
+  publicWebsitePublished      Boolean   @default(false) @map("public_website_published")
+  publicPageMode              String    @default("enquiry_only") @map("public_page_mode") @db.VarChar(24)
+  publicWebsiteConfig         Json?     @map("public_website_config")
+
   // Archive / Lifecycle Audit Fields
   deletedAt                   DateTime? @map("deleted_at") @db.DateTime(3)
   deletedBy                   String?   @map("deleted_by") @db.VarChar(160)

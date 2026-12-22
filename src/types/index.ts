@@ -64,6 +64,10 @@ export interface Business {
   grace_period_days?: number; // Business Admin setting for future membership cycles
   leads_management_enabled?: boolean; // Super Admin availability switch
   public_enquiry_feature_enabled?: boolean; // Super Admin sub-feature switch under Leads Management
+  public_website_enabled?: boolean; // Super Admin central Feature Access switch for Public Website
+  public_username?: string | null; // Super Admin-exclusively controlled public URL username
+  public_website_published?: boolean; // Business Admin publish toggle (default false)
+  public_page_mode?: "enquiry_only" | "full_website"; // Business Admin page mode (default enquiry_only)
   created_at: string;
   // SaaS plan details for Super Admin view
   current_plan_name?: string;
@@ -207,6 +211,7 @@ export type LeadSource =
   | "google"
   | "flyer"
   | "other"
+  | "public_website"
   | "public_enquiry_form"
   | "excel_import";
 

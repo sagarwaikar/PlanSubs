@@ -34,6 +34,7 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  Globe,
   KeyRound,
   Loader2,
   Phone,
@@ -88,6 +89,11 @@ interface AdminBusinessRecord {
   grace_period_enabled: boolean;
   leads_management_enabled: boolean;
   public_enquiry_feature_enabled?: boolean;
+  public_website_enabled?: boolean;
+  public_username?: string | null;
+  public_website_published?: boolean;
+  public_page_mode?: "enquiry_only" | "full_website";
+  public_enquiry_slug?: string | null;
   payment_options?: BusinessPaymentOptions;
   grace_period_enabled_at: string | null;
   grace_period_days: number;
@@ -186,6 +192,16 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
   const [featureBusy, setFeatureBusy] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
 
+  // Public Website & Super Admin-controlled Public Username state
+  const [publicUsernameDraft, setPublicUsernameDraft] = useState("");
+  const [checkingPublicUsername, setCheckingPublicUsername] = useState(false);
+  const [publicUsernameStatus, setPublicUsernameStatus] = useState<{
+    checked: boolean;
+    available: boolean;
+    message: string;
+  } | null>(null);
+  const [copiedPublicUrl, setCopiedPublicUrl] = useState(false);
+
   // Modals
   const [resetPwOpen, setResetPwOpen] = useState(false);
   const [pwForm, setPwForm] = useState({ newPassword: "", confirmPassword: "" });
@@ -258,6 +274,8 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         upiId: payload.business.upi_id || "",
         upiName: payload.business.upi_name || "",
       });
+      setPublicUsernameDraft(payload.business.public_username || "");
+      setPublicUsernameStatus(null);
 
       if (plansRes.ok) {
         const planData = await plansRes.json();
@@ -1862,14 +1880,14 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 Leads Management
               </CardTitle>
               <CardDescription className="text-xs text-[#5F5768]">
-                Main feature switch for Leads Management, with Public Enquiry Form controlled underneath.
+                Control access to the Leads pipeline and enquiry follow-ups for this business.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-5 pt-2 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl bg-[#FAFAFC] p-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-[#18121F]">Leads Management (Main Feature)</span>
+                    <span className="text-sm font-semibold text-[#18121F]">Leads Management</span>
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled !== false ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
                       {business.leads_management_enabled !== false ? "Enabled" : "Disabled"}
                     </span>
@@ -1877,7 +1895,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   <p className="mt-1 text-xs text-[#5F5768]">
                     {business.leads_management_enabled !== false
                       ? "Leads pipeline and follow-ups are available for this business."
-                      : "Leads and Public Enquiry are blocked. Existing records and settings are retained."}
+                      : "Leads Management is disabled. Existing lead records remain preserved."}
                   </p>
                 </div>
                 <FeatureToggle
@@ -1887,40 +1905,212 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   onChange={() =>
                     handleFeatureUpdate(
                       { leadsManagementEnabled: !(business.leads_management_enabled !== false) },
-                      `Leads Management ${business.leads_management_enabled === false ? "enabled" : "disabled"} for ${business.name}. Existing leads and enquiry history are retained.`
+                      `Leads Management ${business.leads_management_enabled === false ? "enabled" : "disabled"} for ${business.name}. Existing leads remain preserved.`
                     )
                   }
                 />
               </div>
+            </CardContent>
+          </Card>
 
-              {/* Sub-feature under Leads Management */}
-              <div className="ml-0 sm:ml-4 rounded-xl border border-[#EAE5EF] bg-white p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          {/* PUBLIC WEBSITE & SUPER ADMIN-CONTROLLED PUBLIC USERNAME */}
+          <Card className="border-[#EAE5EF] bg-white">
+            <CardHeader className="p-5 pb-3">
+              <CardTitle className="text-base font-semibold text-[#18121F] flex items-center gap-2">
+                <Globe className="w-4 h-4 text-[#581C87]" />
+                Public Website
+              </CardTitle>
+              <CardDescription className="text-xs text-[#5F5768]">
+                Assign the business&apos;s public URL username and control Public Website access. The enquiry form is built directly into the Public Website.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-5 pt-2 space-y-4">
+              {/* Step 1: Super Admin Exclusive Public Username Management */}
+              <div className="rounded-xl border border-[#EAE5EF] bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-semibold text-[#18121F]">
+                      1. Public Username &amp; URL (Super Admin Only)
+                    </h4>
+                    <p className="text-[11px] text-[#5F5768]">
+                      Lowercase letters, numbers, and hyphens only (3–50 chars, no @ or spaces). Business Admin cannot edit this username.
+                    </p>
+                  </div>
+                  {business.public_username && (
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      /{business.public_username}
+                    </Badge>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="flex flex-1 items-center rounded-lg border border-[#EAE5EF] bg-white overflow-hidden focus-within:border-[#9333EA] focus-within:ring-2 focus-within:ring-[#A855F7]/25">
+                    <span className="bg-[#FAFAFC] px-2.5 py-2 text-xs text-[#716879] border-r border-[#EAE5EF] shrink-0">
+                      /
+                    </span>
+                    <input
+                      type="text"
+                      value={publicUsernameDraft}
+                      onChange={(e) => {
+                        setPublicUsernameDraft(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
+                        setPublicUsernameStatus(null);
+                      }}
+                      placeholder="Enter username (e.g. elitefitness)"
+                      className="h-9 w-full bg-white px-2.5 text-xs font-mono text-[#18121F] placeholder:font-sans placeholder:text-[#9B93A3] focus:outline-none"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={checkingPublicUsername || !publicUsernameDraft.trim()}
+                    onClick={async () => {
+                      setCheckingPublicUsername(true);
+                      setPublicUsernameStatus(null);
+                      try {
+                        const res = await fetch(
+                          `/api/admin/businesses/check-username?username=${encodeURIComponent(publicUsernameDraft.trim())}&excludeBusinessId=${encodeURIComponent(businessId)}`
+                        );
+                        const body = (await res.json().catch(() => ({}))) as {
+                          valid?: boolean;
+                          available?: boolean;
+                          error?: string;
+                          username?: string;
+                        };
+                        if (body.valid && body.available) {
+                          setPublicUsernameStatus({
+                            checked: true,
+                            available: true,
+                            message: `"${body.username}" is available.`,
+                          });
+                        } else {
+                          setPublicUsernameStatus({
+                            checked: true,
+                            available: false,
+                            message: body.error || "Username is not available.",
+                          });
+                        }
+                      } catch {
+                        setPublicUsernameStatus({
+                          checked: true,
+                          available: false,
+                          message: "Could not check availability right now.",
+                        });
+                      } finally {
+                        setCheckingPublicUsername(false);
+                      }
+                    }}
+                    className="h-9 text-xs shrink-0"
+                  >
+                    {checkingPublicUsername ? "Checking…" : "Check Availability"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      featureBusy ||
+                      !publicUsernameDraft.trim() ||
+                      publicUsernameDraft.trim() === (business.public_username || "")
+                    }
+                    onClick={() =>
+                      handleFeatureUpdate(
+                        { publicUsername: publicUsernameDraft.trim() },
+                        `Public username updated to "/${publicUsernameDraft.trim()}" for ${business.name}.`
+                      )
+                    }
+                    className="h-9 text-xs shrink-0"
+                  >
+                    Save Username
+                  </Button>
+                </div>
+
+                {publicUsernameStatus && (
+                  <p
+                    className={`text-xs font-medium ${
+                      publicUsernameStatus.available ? "text-emerald-700" : "text-rose-700"
+                    }`}
+                  >
+                    {publicUsernameStatus.message}
+                  </p>
+                )}
+
+                {business.public_username && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-3 py-2 text-xs">
+                    <span className="font-mono text-[#581C87] truncate">
+                      {typeof window !== "undefined"
+                        ? `${window.location.origin}/${business.public_username}`
+                        : `/${business.public_username}`}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-[11px] gap-1"
+                        onClick={() => {
+                          const url =
+                            typeof window !== "undefined"
+                              ? `${window.location.origin}/${business.public_username}`
+                              : `/${business.public_username}`;
+                          navigator.clipboard?.writeText(url);
+                          setCopiedPublicUrl(true);
+                          window.setTimeout(() => setCopiedPublicUrl(false), 2000);
+                        }}
+                      >
+                        {copiedPublicUrl ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" /> Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" /> Copy URL
+                          </>
+                        )}
+                      </Button>
+                      <a
+                        href={`/${business.public_username}?preview=1`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[#EAE5EF] bg-white px-2.5 text-[11px] font-medium text-[#18121F] hover:bg-[#FAF7FC]"
+                      >
+                        <ExternalLink className="w-3 h-3 text-[#581C87]" /> Preview
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Step 2: Master Feature Availability Toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl bg-[#FAFAFC] p-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-[#18121F]">Public Enquiry Form</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled !== false && business.public_enquiry_feature_enabled !== false ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
-                      {business.leads_management_enabled !== false && business.public_enquiry_feature_enabled !== false
-                        ? "Enabled"
-                        : "Disabled"}
+                    <span className="text-sm font-semibold text-[#18121F]">2. Public Website Access</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.public_website_enabled ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
+                      {business.public_website_enabled ? "Enabled" : "Disabled"}
                     </span>
+                    {business.public_website_enabled && (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.public_website_published ? "bg-purple-50 text-[#581C87]" : "bg-amber-50 text-amber-800"}`}>
+                        {business.public_website_published ? "Published" : "Unpublished"}
+                      </span>
+                    )}
                   </div>
-                  <p className="mt-1 text-[11px] text-[#5F5768]">
-                    {business.leads_management_enabled === false
-                      ? "Locked because Leads Management is disabled above."
-                      : business.public_enquiry_feature_enabled !== false
-                        ? "Business Admin can configure and open their public enquiry link (/e/...)."
-                        : "Blocked by Super Admin. Business Admin cannot enable or configure the public form; existing enquiries remain preserved."}
+                  <p className="mt-1 text-xs text-[#5F5768]">
+                    {!business.public_username
+                      ? "Save a unique public username in Step 1 to enable Public Website."
+                      : business.public_website_enabled
+                        ? "Enabled. Business Admin can configure website content and publish/unpublish it. Both Super Admin access and Business Admin publication are required for public visitors."
+                        : "Disabled by Super Admin. Public website is inaccessible; all saved content, images, and username remain preserved."}
                   </p>
                 </div>
                 <FeatureToggle
-                  label="Public Enquiry Form availability"
-                  checked={business.leads_management_enabled !== false && business.public_enquiry_feature_enabled !== false}
-                  disabled={featureBusy || business.leads_management_enabled === false}
+                  label="Public Website availability"
+                  checked={business.public_website_enabled === true}
+                  disabled={featureBusy || (!business.public_website_enabled && !business.public_username)}
                   onChange={() => {
-                    const nextAllowed = business.public_enquiry_feature_enabled === false;
+                    const nextEnabled = !business.public_website_enabled;
                     handleFeatureUpdate(
-                      { publicEnquiryFeatureEnabled: nextAllowed },
-                      `Public Enquiry Form ${nextAllowed ? "enabled" : "disabled"} for ${business.name}. Existing enquiry records are retained.`
+                      { publicWebsiteEnabled: nextEnabled },
+                      `Public Website ${nextEnabled ? "enabled" : "disabled"} for ${business.name}. Saved website settings remain preserved.`
                     );
                   }}
                 />

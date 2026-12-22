@@ -66,7 +66,15 @@ export async function POST(request: NextRequest) {
     body.grace_period_days !== undefined
       ? Math.max(0, Math.min(90, Math.round(Number(body.grace_period_days))))
       : undefined;
-  const description = typeof body.description === "string" ? body.description.slice(0, 500) : undefined;
+  const rawDescription =
+    typeof body.description === "string" ? body.description.replace(/\r\n/g, "\n") : undefined;
+  if (rawDescription !== undefined && rawDescription.length > 1000) {
+    return noStoreJson(
+      { error: "Plan description must be 1,000 characters or fewer." },
+      { status: 400 }
+    );
+  }
+  const description = rawDescription;
   const isActive = typeof body.is_active === "boolean" ? body.is_active : undefined;
 
   if (durationDays !== undefined && (!Number.isFinite(durationDays) || durationDays < 1 || durationDays > 3650)) {

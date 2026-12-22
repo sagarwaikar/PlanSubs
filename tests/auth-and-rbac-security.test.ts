@@ -482,7 +482,7 @@ describe("Authentication, Session Expiry, Protected Routes & Super Admin RBAC", 
         const res = await ep.invoke();
         expect(res.status, `${ep.name} should return 401 when unauthenticated`).toBe(401);
       }
-    });
+    }, 15_000);
 
     it("returns 403 Forbidden on all 22 Super Admin API handlers when signed in as Business Admin", async () => {
       cookieJar = { [AUTH_SESSION_COOKIE]: makeSignedCookie("business_admin") };

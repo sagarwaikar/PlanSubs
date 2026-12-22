@@ -421,8 +421,10 @@ export async function getPublicBusinessBySlug(
 // ---------------------------------------------------------------------------
 export async function submitPublicEnquiryServer(params: {
   slug: string;
+  username?: string;
   fullName: string;
   phone: string;
+  email?: string;
   interestedIn?: string;
   message?: string;
   clientIp: string;
@@ -433,14 +435,17 @@ export async function submitPublicEnquiryServer(params: {
   if (isMysqlConfigured()) {
     return mysqlSubmitPublicEnquiryServer(params);
   }
+  const username = (params.username || "").toLowerCase().trim();
   const slug = params.slug.toLowerCase().trim();
+  const lookupKey = username || slug;
   const fullName = params.fullName.trim().replace(/\s+/g, " ");
   const phone = params.phone.trim();
+  const rawEmail = (params.email || "").trim().toLowerCase().slice(0, 160);
   const interestedIn = (params.interestedIn || "").trim().slice(0, 120);
   const message = (params.message || "").trim().slice(0, 1000);
   const phoneDigits = phone.replace(/\D/g, "");
 
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lookupKey)) {
     return { ok: false, statusCode: 404, error: "This enquiry form is unavailable." };
   }
   if (fullName.length < 2 || fullName.length > 100) {
@@ -453,6 +458,13 @@ export async function submitPublicEnquiryServer(params: {
     phoneDigits.length > 15
   ) {
     return { ok: false, statusCode: 400, error: "Please enter a valid mobile number." };
+  }
+  let validatedEmail: string | undefined;
+  if (rawEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return { ok: false, statusCode: 400, error: "Please enter a valid email address." };
+    }
+    validatedEmail = rawEmail;
   }
 
   const admin = createSupabaseAdminClient();
@@ -560,15 +572,44 @@ export async function submitPublicEnquiryServer(params: {
 
   // Local dev/demo mode
   const store = readLocalStore();
-  const business = Object.values(store.businesses).find((b) => b.public_enquiry_slug === slug);
+  let business = Object.values(store.businesses).find((b) => b.public_enquiry_slug === slug);
+  if (!business && username) {
+    const { listLocalAdminBusinesses } = await import("@/lib/admin-server");
+    const matchedAdmin = listLocalAdminBusinesses().find(
+      (b) => (b.public_username || "").trim().toLowerCase() === username
+    );
+    if (matchedAdmin) {
+      business = ensureLocalBusiness(store, matchedAdmin.id);
+    }
+  }
   const adminBiz = getLocalAdminBusinessById(business?.id || "");
+  let isWebsiteOpen = false;
+  if (username && business && adminBiz?.public_website_enabled === true) {
+    const { getBusinessPublicWebsiteSettings } = await import("@/lib/public-website-server");
+    const webSettings = await getBusinessPublicWebsiteSettings({ businessId: business.id });
+    isWebsiteOpen = Boolean(webSettings?.public_website_published);
+    const efCfg = webSettings?.config.enquiry_form || {};
+    if (efCfg.interested_in_enabled !== false && interestedIn && (efCfg.interested_in_options?.length ?? 0) > 0) {
+      const matchedOpt = efCfg.interested_in_options!.find(
+        (opt) => opt.toLowerCase() === interestedIn.toLowerCase()
+      );
+      if (!matchedOpt) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: "Please select a valid option from the Interested In dropdown.",
+        };
+      }
+    }
+  }
   if (
     !business ||
-    !business.public_enquiry_enabled ||
     business.account_status !== "active" ||
-    (adminBiz &&
-      (adminBiz.leads_management_enabled === false ||
-        adminBiz.public_enquiry_feature_enabled === false))
+    adminBiz?.leads_management_enabled === false ||
+    (username
+      ? !isWebsiteOpen
+      : !isWebsiteOpen &&
+        (!business.public_enquiry_enabled || adminBiz?.public_enquiry_feature_enabled === false))
   ) {
     return {
       ok: false,
@@ -655,7 +696,8 @@ export async function submitPublicEnquiryServer(params: {
     business_id: business.id,
     full_name: fullName,
     phone,
-    source: "public_enquiry_form",
+    email: validatedEmail,
+    source: username ? "public_website" : "public_enquiry_form",
     status: "new",
     interested_service: interestedIn || undefined,
     latest_enquiry_at: nowIso,

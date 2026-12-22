@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/db";
 import { hashPassword } from "@/lib/password-hash";
+import { sanitizePublicWebsiteConfig, validatePublicUsername } from "@/lib/public-website";
 import { validateSafeImageUrl } from "@/lib/security";
 import {
   generateBusinessUsernameFromMobile,
@@ -202,6 +203,11 @@ export async function mysqlListAdminBusinesses(
       grace_period_days: Number(b.gracePeriodDays || 3),
       leads_management_enabled: b.leadsManagementEnabled !== false,
       public_enquiry_feature_enabled: b.publicEnquiryFeatureEnabled !== false,
+      public_website_enabled: b.publicWebsiteEnabled === true,
+      public_username: b.publicUsername ?? null,
+      public_website_published: b.publicWebsitePublished === true,
+      public_page_mode: b.publicPageMode === "full_website" ? "full_website" : "enquiry_only",
+      public_enquiry_slug: b.publicEnquirySlug ?? null,
       attendance_qr_token: b.attendanceQrToken || "",
       attendance_latitude:
         b.attendanceLatitude !== null ? Number(b.attendanceLatitude) : null,
@@ -500,6 +506,8 @@ export async function mysqlUpdateAdminBusiness(params: {
     gracePeriodEnabled?: boolean;
     leadsManagementEnabled?: boolean;
     publicEnquiryFeatureEnabled?: boolean;
+    publicWebsiteEnabled?: boolean;
+    publicUsername?: string | null;
     regenerateQrToken?: boolean;
   };
 }): Promise<
@@ -643,6 +651,28 @@ export async function mysqlUpdateAdminBusiness(params: {
       `Public Enquiry Form (${updates.publicEnquiryFeatureEnabled ? "enabled" : "disabled"})`
     );
   }
+  let validatedPublicUsername: string | null | undefined = undefined;
+  if (updates.publicUsername !== undefined) {
+    if (updates.publicUsername === null || updates.publicUsername.trim() === "") {
+      validatedPublicUsername = null;
+      data.publicUsername = null;
+      changedLabels.push("cleared public username");
+    } else {
+      const check = validatePublicUsername(updates.publicUsername);
+      if (!check.valid) {
+        return { ok: false, statusCode: 400, error: check.error || "Invalid username." };
+      }
+      validatedPublicUsername = check.username;
+      data.publicUsername = check.username;
+      changedLabels.push(`public username (${check.username})`);
+    }
+  }
+  if (typeof updates.publicWebsiteEnabled === "boolean") {
+    data.publicWebsiteEnabled = updates.publicWebsiteEnabled;
+    changedLabels.push(
+      `Public Website (${updates.publicWebsiteEnabled ? "enabled" : "disabled"})`
+    );
+  }
   if (updates.regenerateQrToken) {
     data.attendanceQrToken = `qr_${crypto.randomBytes(16).toString("hex")}`;
     changedLabels.push("regenerated attendance QR token");
@@ -652,22 +682,80 @@ export async function mysqlUpdateAdminBusiness(params: {
     return { ok: false, statusCode: 400, error: "No valid changes supplied." };
   }
 
-  const outcome = await prisma.$transaction(async (tx) => {
-    const current = await tx.business.findUnique({
-      where: { id: businessId },
-      select: {
-        id: true,
-        name: true,
-        gracePeriodEnabled: true,
-        accountStatus: true,
-        accountLifecycleStatus: true,
-      },
-    });
-    if (!current) {
-      return { found: false as const };
-    }
+  let outcome:
+    | { found: false }
+    | {
+        found: true;
+        error?: string;
+        statusCode?: number;
+        businessName: string;
+        previousAccountStatus: string;
+      };
 
-    if (
+  try {
+    outcome = await prisma.$transaction(async (tx) => {
+      const current = await tx.business.findUnique({
+        where: { id: businessId },
+        select: {
+          id: true,
+          name: true,
+          gracePeriodEnabled: true,
+          accountStatus: true,
+          accountLifecycleStatus: true,
+          publicUsername: true,
+          publicWebsiteConfig: true,
+        },
+      });
+      if (!current) {
+        return { found: false as const };
+      }
+
+      if (validatedPublicUsername) {
+        const conflict = await tx.business.findFirst({
+          where: { publicUsername: validatedPublicUsername, id: { not: businessId } },
+          select: { id: true, name: true },
+        });
+        if (conflict) {
+          return {
+            found: true as const,
+            statusCode: 409,
+            error: `Username "${validatedPublicUsername}" is already assigned to ${conflict.name}.`,
+            businessName: current.name,
+            previousAccountStatus: current.accountStatus,
+          };
+        }
+        // Preserve previous username as an alias for THIS business only
+        if (
+          current.publicUsername &&
+          current.publicUsername.toLowerCase() !== validatedPublicUsername
+        ) {
+          const existingCfg = sanitizePublicWebsiteConfig(current.publicWebsiteConfig);
+          const prevList = Array.from(
+            new Set([
+              ...(existingCfg.previous_usernames || []),
+              current.publicUsername.toLowerCase(),
+            ])
+          ).filter((u) => u !== validatedPublicUsername);
+          data.publicWebsiteConfig = {
+            ...existingCfg,
+            previous_usernames: prevList,
+          } as unknown as Prisma.InputJsonValue;
+        }
+      }
+
+      const effectiveUsername =
+        validatedPublicUsername !== undefined ? validatedPublicUsername : current.publicUsername;
+      if (updates.publicWebsiteEnabled === true && !effectiveUsername) {
+        return {
+          found: true as const,
+          statusCode: 400,
+          error: "Assign a unique public username before enabling the Public Website feature.",
+          businessName: current.name,
+          previousAccountStatus: current.accountStatus,
+        };
+      }
+
+      if (
       typeof updates.gracePeriodEnabled === "boolean" &&
       current.gracePeriodEnabled !== updates.gracePeriodEnabled
     ) {
@@ -719,15 +807,28 @@ export async function mysqlUpdateAdminBusiness(params: {
       },
     });
 
-    return {
-      found: true as const,
-      previousAccountStatus: current.accountStatus,
-      businessName: updated.name,
-    };
-  });
+      return {
+        found: true as const,
+        previousAccountStatus: current.accountStatus,
+        businessName: updated.name,
+      };
+    });
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: "That public username is already assigned to another business. Please choose a different username.",
+      };
+    }
+    return { ok: false, statusCode: 500, error: "Could not update business details." };
+  }
 
   if (!outcome.found) {
     return { ok: false, statusCode: 404, error: "Business not found." };
+  }
+  if (outcome.error) {
+    return { ok: false, statusCode: outcome.statusCode ?? 400, error: outcome.error };
   }
 
   const details = await mysqlGetAdminBusinessDetails(businessId);

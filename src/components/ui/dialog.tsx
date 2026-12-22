@@ -14,12 +14,17 @@ interface DialogProps {
 
 export function Dialog({ open, onOpenChange, children, className }: DialogProps) {
   const surfaceRef = React.useRef<HTMLDivElement>(null);
+  const onOpenChangeRef = React.useRef(onOpenChange);
   const prefersReduced = useReducedMotion();
+
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  }, [onOpenChange]);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && open) {
-        onOpenChange(false);
+        onOpenChangeRef.current(false);
       }
     };
     if (open) {
@@ -35,7 +40,7 @@ export function Dialog({ open, onOpenChange, children, className }: DialogProps)
       };
     }
     return undefined;
-  }, [open, onOpenChange]);
+  }, [open]);
 
   return (
     <AnimatePresence>

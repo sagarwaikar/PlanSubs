@@ -385,48 +385,13 @@ export async function processSafeLogoUpload(
   file: File,
   label = "Logo"
 ): Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }> {
-  const allowed = ["image/png", "image/jpeg", "image/webp"];
-  if (!allowed.includes(file.type.toLowerCase())) {
+  const { prepareImageForUpload } = await import("@/lib/image-upload-client");
+  const result = await prepareImageForUpload(file, "business_logo");
+  if (!result.ok) {
     return {
       ok: false,
-      error: `Please upload a PNG, JPG, or WEBP ${label.toLowerCase()} image (SVG files are blocked for security).`,
+      error: result.error.replace(/^Please choose an image/, `Please upload a ${label.toLowerCase()} image`),
     };
   }
-  if (file.size > 2 * 1024 * 1024) {
-    return { ok: false, error: `${label} file must be smaller than 2 MB.` };
-  }
-
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rawUrl = typeof reader.result === "string" ? reader.result : "";
-      if (!rawUrl) {
-        resolve({ ok: false, error: `Could not read ${label.toLowerCase()} image.` });
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 512;
-        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve({ ok: true, dataUrl: rawUrl });
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        const outType = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
-        const compressed = canvas.toDataURL(outType, 0.9);
-        resolve({ ok: true, dataUrl: compressed });
-      };
-      img.onerror = () => resolve({ ok: false, error: "Invalid or corrupted image file." });
-      img.src = rawUrl;
-    };
-    reader.onerror = () => resolve({ ok: false, error: "Failed to read file." });
-    reader.readAsDataURL(file);
-  });
+  return { ok: true, dataUrl: result.dataUrl };
 }

@@ -93,6 +93,11 @@ export interface AdminBusinessRecord {
   grace_period_days: number;
   leads_management_enabled: boolean;
   public_enquiry_feature_enabled?: boolean;
+  public_website_enabled?: boolean;
+  public_username?: string | null;
+  public_website_published?: boolean;
+  public_page_mode?: "enquiry_only" | "full_website";
+  public_enquiry_slug?: string | null;
   attendance_qr_token: string;
   attendance_latitude?: number | null;
   attendance_longitude?: number | null;
@@ -562,6 +567,11 @@ export function verifyLocalAdminCreatedAccount(identifier: string, password: str
 export function getLocalAdminBusinessById(businessId: string): AdminBusinessRecord | null {
   const store = readLocalAdminStore();
   return store.businesses.find((b) => b.id === businessId) || null;
+}
+
+export function listLocalAdminBusinesses(): AdminBusinessRecord[] {
+  const store = readLocalAdminStore();
+  return store.businesses;
 }
 
 // ---------------------------------------------------------------------------
@@ -1185,6 +1195,8 @@ export async function updateAdminBusiness(params: {
     gracePeriodEnabled?: boolean;
     leadsManagementEnabled?: boolean;
     publicEnquiryFeatureEnabled?: boolean;
+    publicWebsiteEnabled?: boolean;
+    publicUsername?: string | null;
     regenerateQrToken?: boolean;
   };
 }): Promise<
@@ -1317,6 +1329,13 @@ export async function updateAdminBusiness(params: {
     changedLabels.push(
       `Public Enquiry Form (${updates.publicEnquiryFeatureEnabled ? "enabled" : "disabled"})`
     );
+  }
+  if (updates.publicUsername !== undefined) {
+    dbUpdate.public_username =
+      updates.publicUsername === null ? null : updates.publicUsername.trim().toLowerCase();
+  }
+  if (typeof updates.publicWebsiteEnabled === "boolean") {
+    dbUpdate.public_website_enabled = updates.publicWebsiteEnabled;
   }
   if (updates.regenerateQrToken) {
     dbUpdate.attendance_qr_token = `qr_${crypto.randomBytes(16).toString("hex")}`;
@@ -1475,6 +1494,43 @@ export async function updateAdminBusiness(params: {
   }
   if (typeof updates.publicEnquiryFeatureEnabled === "boolean") {
     biz.public_enquiry_feature_enabled = updates.publicEnquiryFeatureEnabled;
+  }
+  if (updates.publicUsername !== undefined) {
+    if (updates.publicUsername === null || updates.publicUsername.trim() === "") {
+      biz.public_username = null;
+      changedLabels.push("cleared public username");
+    } else {
+      const { validatePublicUsername } = await import("@/lib/public-website");
+      const check = validatePublicUsername(updates.publicUsername);
+      if (!check.valid) {
+        return { ok: false, statusCode: 400, error: check.error || "Invalid username." };
+      }
+      const conflict = store.businesses.find(
+        (other) =>
+          other.id !== businessId &&
+          (other.public_username || "").trim().toLowerCase() === check.username
+      );
+      if (conflict) {
+        return {
+          ok: false,
+          statusCode: 409,
+          error: `Username "${check.username}" is already assigned to ${conflict.name}.`,
+        };
+      }
+      biz.public_username = check.username;
+      changedLabels.push(`public username (${check.username})`);
+    }
+  }
+  if (typeof updates.publicWebsiteEnabled === "boolean") {
+    if (updates.publicWebsiteEnabled && !biz.public_username) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: "Assign a unique public username before enabling the Public Website feature.",
+      };
+    }
+    biz.public_website_enabled = updates.publicWebsiteEnabled;
+    changedLabels.push(`Public Website (${updates.publicWebsiteEnabled ? "enabled" : "disabled"})`);
   }
   biz.attendance_qr_token = nextFeatures.attendanceQrToken;
 

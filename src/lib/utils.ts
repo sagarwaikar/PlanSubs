@@ -6,18 +6,91 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatCurrency(amount: number, currency: string = "INR"): string {
-  if (currency === "INR") {
+  const code = (currency || "INR").trim().toUpperCase() || "INR";
+  if (code === "INR") {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: "INR",
       maximumFractionDigits: 0,
     }).format(amount);
   }
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: currency,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${code} ${amount.toLocaleString("en-IN")}`;
+  }
+}
+
+export function getCurrencySymbol(currency: string = "INR"): string {
+  const code = (currency || "INR").trim().toUpperCase() || "INR";
+  if (code === "INR") return "₹";
+  try {
+    const part = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+    })
+      .formatToParts(0)
+      .find((p) => p.type === "currency");
+    return part?.value || code;
+  } catch {
+    return code;
+  }
+}
+
+export type PlanDurationUnit = "days" | "weeks" | "months" | "years" | "custom";
+
+export function durationToDays(value: number, unit: PlanDurationUnit): number {
+  const safeVal = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  switch (unit) {
+    case "weeks":
+      return safeVal * 7;
+    case "months":
+      return safeVal * 30;
+    case "years":
+      return safeVal * 365;
+    case "days":
+    case "custom":
+    default:
+      return safeVal;
+  }
+}
+
+export function inferDurationUnitAndValue(durationDays: number): {
+  value: number;
+  unit: PlanDurationUnit;
+} {
+  const days = Number.isFinite(durationDays) ? Math.max(1, Math.round(durationDays)) : 30;
+  if (days >= 365 && days % 365 === 0) {
+    return { value: days / 365, unit: "years" };
+  }
+  if (days >= 30 && days % 30 === 0) {
+    return { value: days / 30, unit: "months" };
+  }
+  if (days >= 7 && days % 7 === 0) {
+    return { value: days / 7, unit: "weeks" };
+  }
+  return { value: days, unit: "days" };
+}
+
+export function formatPlanDuration(durationDays: number): string {
+  const days = Number.isFinite(durationDays) ? Math.max(1, Math.round(durationDays)) : 1;
+  if (days >= 365 && days % 365 === 0) {
+    const years = days / 365;
+    return `${years} ${years === 1 ? "Year" : "Years"} (${days} days)`;
+  }
+  if (days >= 30 && days % 30 === 0) {
+    const months = days / 30;
+    return `${months} ${months === 1 ? "Month" : "Months"} (${days} days)`;
+  }
+  if (days >= 7 && days % 7 === 0) {
+    const weeks = days / 7;
+    return `${weeks} ${weeks === 1 ? "Week" : "Weeks"} (${days} days)`;
+  }
+  return `${days} ${days === 1 ? "Day" : "Days"}`;
 }
 
 export function formatDate(dateString: string | Date | null | undefined): string {
