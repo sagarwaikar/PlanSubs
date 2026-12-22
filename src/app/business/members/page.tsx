@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDataStore } from "@/lib/use-store";
@@ -61,8 +62,14 @@ import { QuickAttendanceBar } from "@/components/members/quick-attendance-bar";
 import { RenewalBalanceSummary } from "@/components/members/renewal-balance-summary";
 import { getMemberAuthoritativeFinancialTotals } from "@/lib/member-financials";
 import { MemberCapacityBanner } from "@/components/business/member-capacity-banner";
-import { DataImportWizard } from "@/components/imports/data-import-wizard";
-import { ExportDialog } from "@/components/exports/export-dialog";
+const DataImportWizard = dynamic(
+  () => import("@/components/imports/data-import-wizard").then((m) => m.DataImportWizard),
+  { ssr: false }
+);
+const ExportDialog = dynamic(
+  () => import("@/components/exports/export-dialog").then((m) => m.ExportDialog),
+  { ssr: false }
+);
 import {
   DEFAULT_MEMBER_DIRECTORY_SORT,
   sortMembersForDirectory,

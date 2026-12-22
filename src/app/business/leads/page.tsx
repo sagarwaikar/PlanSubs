@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useDataStore } from "@/lib/use-store";
 import { useBusinessScope } from "@/lib/business-scope";
@@ -42,7 +43,10 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { DataImportWizard } from "@/components/imports/data-import-wizard";
+const DataImportWizard = dynamic(
+  () => import("@/components/imports/data-import-wizard").then((m) => m.DataImportWizard),
+  { ssr: false }
+);
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar } from "@/components/ui/pagination-bar";
@@ -51,7 +55,10 @@ import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives"
 import { useToast } from "@/components/ui/toast";
 import { toast as sonnerToast } from "sonner";
 import { celebratePayment } from "@/lib/celebrate";
-import { ExportDialog } from "@/components/exports/export-dialog";
+const ExportDialog = dynamic(
+  () => import("@/components/exports/export-dialog").then((m) => m.ExportDialog),
+  { ssr: false }
+);
 import type { Lead } from "@/types";
 
 type PublicEnquirySettings = {

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -27,7 +28,10 @@ import { MiniBarChart, DonutChart } from "@/components/ui/analytics-charts";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
-import { ReportsCenterDialog } from "@/components/exports/reports-center-dialog";
+const ReportsCenterDialog = dynamic(
+  () => import("@/components/exports/reports-center-dialog").then((m) => m.ReportsCenterDialog),
+  { ssr: false }
+);
 import { useToast } from "@/components/ui/toast";
 import { toast as sonnerToast } from "sonner";
 import { celebratePayment } from "@/lib/celebrate";

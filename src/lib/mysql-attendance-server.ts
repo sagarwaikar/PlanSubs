@@ -437,10 +437,16 @@ export async function mysqlSubmitQrAttendanceCheckIn(params: {
   const genericMismatch =
     "Could not verify member details. Check your registered mobile number and 4-digit PIN, or contact the front desk.";
 
+  const last10Digits = phoneDigits.length > 10 ? phoneDigits.slice(-10) : phoneDigits;
   const candidates = await prisma.member.findMany({
     where: {
       businessId: biz.id,
       lifecycleStatus: { not: "archived" },
+      OR: [
+        { phoneDigits },
+        ...(last10Digits !== phoneDigits ? [{ phoneDigits: last10Digits }] : []),
+        { phoneDigits: { endsWith: last10Digits } },
+      ],
     },
     select: {
       id: true,
@@ -451,7 +457,7 @@ export async function mysqlSubmitQrAttendanceCheckIn(params: {
       phoneDigits: true,
       status: true,
     },
-    take: 5000,
+    take: 25,
   });
 
   const matched = candidates.find(

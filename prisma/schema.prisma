@@ -354,6 +354,8 @@ model Member {
   @@index([businessId, phone])
   @@index([businessId, phoneDigits])
   @@index([businessId, createdAt])
+  @@index([businessId, lifecycleStatus, createdAt])
+  @@index([businessId, fullName])
   @@map("members")
 }
 
@@ -415,6 +417,7 @@ model MemberPayment {
 
   @@index([membershipId])
   @@index([businessId, dataSource, paidAt])
+  @@index([businessId, paidAt])
   @@index([memberId, paidAt])
   @@map("member_payments")
 }

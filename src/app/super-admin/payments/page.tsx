@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
@@ -35,7 +36,10 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ExportDialog } from "@/components/exports/export-dialog";
+const ExportDialog = dynamic(
+  () => import("@/components/exports/export-dialog").then((m) => m.ExportDialog),
+  { ssr: false }
+);
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";

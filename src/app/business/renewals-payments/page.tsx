@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useDataStore } from "@/lib/use-store";
@@ -60,8 +61,14 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ExportDialog } from "@/components/exports/export-dialog";
-import { DataImportWizard } from "@/components/imports/data-import-wizard";
+const ExportDialog = dynamic(
+  () => import("@/components/exports/export-dialog").then((m) => m.ExportDialog),
+  { ssr: false }
+);
+const DataImportWizard = dynamic(
+  () => import("@/components/imports/data-import-wizard").then((m) => m.DataImportWizard),
+  { ssr: false }
+);
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { getBusinessLocalDateString } from "@/lib/attendance-utils";
 import { differenceInIsoCalendarDays } from "@/lib/membership-grace-period";
@@ -607,15 +614,16 @@ export default function RenewalsPaymentsPage() {
                 className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
                 title="Controlled import of historical payment receipts"
               >
-                <Upload className="w-3.5 h-3.5" /> Import History
+                <Upload className="w-3.5 h-3.5" /> Import
               </Button>
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => setExportModalOpen(true)}
                 className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
+                title="Export Renewals & Payments (Excel / CSV)"
               >
-                <Download className="w-3.5 h-3.5" /> Export (Excel / CSV)
+                <Download className="w-3.5 h-3.5" /> Export
               </Button>
               <Button
                 type="button"
@@ -734,15 +742,15 @@ export default function RenewalsPaymentsPage() {
             className="relative overflow-hidden border-emerald-200/80 bg-white cursor-pointer hover:border-emerald-300 hover:shadow-[var(--memsubs-shadow-card-hover)] transition-all"
           >
             <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-emerald-600" />
-            <CardContent className="p-4 sm:p-5 space-y-2.5">
+            <CardContent className="p-4 !pt-5 sm:p-5 sm:!pt-6 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
                     Collected This Month
                   </p>
-                  <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#18121F]">
+                  <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#18121F]">
                     <AnimatedNumber value={monthlyCollectionSummary.total} formatter={formatCurrency} />
-                  </p>
+                  </div>
                 </div>
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
                   <IndianRupee className="h-5 w-5" />
@@ -793,14 +801,14 @@ export default function RenewalsPaymentsPage() {
                 totalOutstanding > 0 ? "h-1 bg-rose-600" : "h-[3px] bg-emerald-600"
               }`}
             />
-            <CardContent className="p-4 sm:p-5 flex items-start justify-between gap-3">
+            <CardContent className="p-4 !pt-5 sm:p-5 sm:!pt-6 flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
                   Outstanding Dues
                 </p>
-                <p className={`mt-1.5 text-2xl font-bold tabular-nums ${totalOutstanding > 0 ? "text-rose-700" : "text-[#18121F]"}`}>
+                <div className={`mt-1.5 text-2xl font-bold tabular-nums ${totalOutstanding > 0 ? "text-rose-700" : "text-[#18121F]"}`}>
                   <AnimatedNumber value={totalOutstanding} formatter={formatCurrency} />
-                </p>
+                </div>
                 <p className="mt-1.5 text-xs font-medium text-[#5F5768]">
                   {totalOutstanding > 0
                     ? `${membersWithBalance.length} member${membersWithBalance.length === 1 ? "" : "s"} pending`
@@ -832,14 +840,14 @@ export default function RenewalsPaymentsPage() {
                 renewalBreakdown.total > 0 ? "bg-amber-500" : "bg-emerald-600"
               }`}
             />
-            <CardContent className="p-4 sm:p-5 flex items-start justify-between gap-3">
+            <CardContent className="p-4 !pt-5 sm:p-5 sm:!pt-6 flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#5F5768]">
                   Renewals Due
                 </p>
-                <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#581C87]">
+                <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#581C87]">
                   <AnimatedNumber value={renewalBreakdown.total} />
-                </p>
+                </div>
                 <p className="mt-1.5 text-xs font-medium text-[#5F5768]">
                   {renewalBreakdown.expiring} expiring
                   {gracePeriodEnabled ? ` · ${renewalBreakdown.grace} grace` : ""} · {renewalBreakdown.expired} expired
@@ -852,6 +860,20 @@ export default function RenewalsPaymentsPage() {
           </Card>
         </div>
       </MotionFadeIn>
+
+      {showAnalytics && (
+        <MotionFadeIn>
+          <Card className="border-[#E6DDF0] bg-white">
+            <CardContent className="p-5">
+              <PaymentRenewalAnalytics
+                memberships={businessMemberships}
+                payments={businessPayments}
+                timezone={businessTimezone}
+              />
+            </CardContent>
+          </Card>
+        </MotionFadeIn>
+      )}
 
       {/* Three main operational tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -1035,20 +1057,6 @@ export default function RenewalsPaymentsPage() {
         {/* TAB 2: PAYMENTS (BALANCES & COLLECTION) */}
         {/* ============================================================== */}
         <TabsContent value="balances" className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-rose-50/60 rounded-xl border border-rose-200">
-            <div>
-              <span className="text-xs uppercase font-semibold text-rose-700 tracking-wider">
-                Total Uncollected Balance
-              </span>
-              <div className="text-2xl font-bold text-rose-900">
-                {formatCurrency(totalOutstanding)}
-              </div>
-            </div>
-            <Badge variant="destructive" className="text-xs self-start sm:self-center">
-              {membersWithBalance.length} Member{membersWithBalance.length === 1 ? "" : "s"} with Pending Balance
-            </Badge>
-          </div>
-
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -1483,18 +1491,6 @@ export default function RenewalsPaymentsPage() {
           </Card>
         </TabsContent>
       </Tabs>
-
-      {showAnalytics && (
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-5">
-            <PaymentRenewalAnalytics
-              memberships={businessMemberships}
-              payments={businessPayments}
-              timezone={businessTimezone}
-            />
-          </CardContent>
-        </Card>
-      )}
 
       {/* ============================================================== */}
       {/* MODAL: RENEW MEMBERSHIP */}

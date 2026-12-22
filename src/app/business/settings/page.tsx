@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import Papa from "papaparse";
 import { useDataStore } from "@/lib/use-store";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
@@ -706,7 +705,8 @@ export default function BusinessSettingsPage() {
     window.setTimeout(() => setTemplateSaved(false), 2500);
   };
 
-  const downloadCsv = (rows: Record<string, unknown>[], filename: string) => {
+  const downloadCsv = async (rows: Record<string, unknown>[], filename: string) => {
+    const { default: Papa } = await import("papaparse");
     const safeRows = rows.map((row) => {
       const sanitized: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(row)) {
@@ -1691,8 +1691,8 @@ export default function BusinessSettingsPage() {
           </div>
 
           <Card className="border-[#EAE5EF] bg-white">
-            <CardHeader className="p-5 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
+            <CardHeader className="p-5 pb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div className="min-w-0">
                 <CardTitle className="text-base font-bold text-[#18121F]">
                   Import &amp; Export History + Sample Templates
                 </CardTitle>
@@ -1700,7 +1700,7 @@ export default function BusinessSettingsPage() {
                   Audit trail of bulk imports (with error reports), Excel/CSV exports, and downloadable templates.
                 </CardDescription>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
                 <a href="/api/business/imports/template?type=members&format=xlsx" download>
                   <Button type="button" size="sm" variant="outline" className="text-xs h-8 gap-1.5">
                     <Download className="w-3.5 h-3.5" /> Members Template

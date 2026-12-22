@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import crypto from "node:crypto";
 import { requireApiRole } from "@/lib/supabase/auth";
-import { isMysqlConfigured } from "@/lib/db";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
 import {
   mysqlCreateBusinessMember,
   mysqlGetBusinessMembersSnapshot,
@@ -42,12 +42,86 @@ function addIsoDays(date: string, days: number) {
   return addCalendarDaysToIsoDate(date, days);
 }
 
-export async function GET() {
+export async function GET(request?: NextRequest) {
   const auth = await requireApiRole("business_admin");
   if (auth.response) return auth.response;
   const businessId = auth.context?.businessId;
   if (!businessId) {
     return noStoreJson({ error: "Business workspace not found." }, { status: 403 });
+  }
+
+  const sp = request?.nextUrl?.searchParams;
+  const rawPage = sp?.get("page");
+  const rawLimit = sp?.get("limit");
+
+  if (isMysqlConfigured() && (rawPage !== null || rawLimit !== null)) {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return noStoreJson({ error: "Could not load member records." }, { status: 500 });
+    }
+    const page = Math.max(1, Number.parseInt(rawPage || "1", 10) || 1);
+    const limit = Math.min(200, Math.max(1, Number.parseInt(rawLimit || "50", 10) || 50));
+    const search = (sp?.get("search") || "").trim().slice(0, 120);
+    const status = (sp?.get("status") || "").trim();
+    const includeArchived = sp?.get("includeArchived") === "1";
+
+    const where = {
+      businessId,
+      ...(!includeArchived ? { lifecycleStatus: { not: "archived" } } : {}),
+      ...(status && status !== "all" ? { status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { fullName: { contains: search } },
+              { phone: { contains: search } },
+              { memberCode: { contains: search } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, rows] = await Promise.all([
+      prisma.member.count({ where }),
+      prisma.member.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          businessId: true,
+          memberCode: true,
+          fullName: true,
+          phone: true,
+          email: true,
+          status: true,
+          lifecycleStatus: true,
+          joinDate: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    return noStoreJson({
+      members: rows.map((r) => ({
+        id: r.id,
+        business_id: r.businessId,
+        member_code: r.memberCode,
+        full_name: r.fullName,
+        phone: r.phone,
+        email: r.email || undefined,
+        status: r.status,
+        lifecycle_status: r.lifecycleStatus,
+        join_date: r.joinDate.toISOString().slice(0, 10),
+        created_at: r.createdAt.toISOString(),
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
   }
 
   const capacityHint = {
