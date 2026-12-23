@@ -336,82 +336,114 @@ export function PublicWebsiteSettingsPanel() {
           </div>
         )}
 
-        {/* Assigned Public URL (Read-only — Super Admin exclusive) */}
-        <div className="rounded-xl border border-[#EAE5EF] bg-[#FAF7FC] p-4 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-[#18121F]">Assigned Public URL</p>
-              <p className="text-[11px] text-[#5F5768]">
+        {/* Assigned Public URL & Publishing Control */}
+        <div
+          className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition-colors ${
+            published
+              ? "border-emerald-200 bg-emerald-50/40"
+              : "border-[#E5DAF1] bg-[#FAF7FC]"
+          }`}
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-block h-2.5 w-2.5 rounded-full ${
+                    published ? "bg-emerald-500" : "bg-amber-500"
+                  }`}
+                  aria-hidden="true"
+                />
+                <p className="text-sm font-bold text-[#18121F]">
+                  {published ? "Public Website is Live" : "Public Website is Unpublished (Draft)"}
+                </p>
+                <Badge
+                  variant={published ? "success" : "secondary"}
+                  className="text-[10px] font-semibold"
+                >
+                  {published ? "Visible to Visitors" : "Hidden from Public"}
+                </Badge>
+              </div>
+              <p className="text-xs text-[#5F5768]">
                 Username:{" "}
                 <strong className="font-mono text-[#581C87]">
-                  {settings.public_username || "Not assigned yet"}
+                  /{settings.public_username || "not-assigned"}
                 </strong>{" "}
                 · Managed exclusively by the platform Super Admin.
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <Button
+
+            {/* Segmented Publish Toggle */}
+            <div
+              role="radiogroup"
+              aria-label="Website publication status"
+              className="inline-grid grid-cols-2 rounded-xl border border-[#EAE5EF] bg-white p-1 shadow-2xs shrink-0 sm:w-64"
+            >
+              <button
                 type="button"
-                size="sm"
-                variant="outline"
-                className="h-8 text-xs gap-1"
-                onClick={() => {
-                  navigator.clipboard?.writeText(settings.public_url);
-                  setCopiedUrl(true);
-                  window.setTimeout(() => setCopiedUrl(false), 2000);
-                }}
+                role="radio"
+                aria-checked={!published}
+                onClick={() => setPublished(false)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A855F7]/40 cursor-pointer ${
+                  !published
+                    ? "bg-[#581C87] text-white shadow-2xs"
+                    : "text-[#5F5768] hover:text-[#18121F]"
+                }`}
               >
-                {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedUrl ? "Copied" : "Copy URL"}
-              </Button>
+                Unpublished
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={published}
+                onClick={() => setPublished(true)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 cursor-pointer ${
+                  published
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "text-[#5F5768] hover:text-[#18121F]"
+                }`}
+              >
+                Published
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-3 border-t border-[#EAE5EF]/80">
+            <div className="flex-1 min-w-0 rounded-lg border border-[#EAE5EF] bg-white px-3 py-2 font-mono text-xs text-[#581C87] truncate">
+              {settings.public_url}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {published && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 text-xs gap-1.5 bg-white border-[#EAE5EF] hover:border-[#D8C4EC]"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(settings.public_url);
+                    setCopiedUrl(true);
+                    window.setTimeout(() => setCopiedUrl(false), 2000);
+                  }}
+                >
+                  {copiedUrl ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                  )}
+                  {copiedUrl ? "Copied URL" : "Copy URL"}
+                </Button>
+              )}
               {previewPath && (
                 <a
-                  href={previewPath}
+                  href={published ? `/${settings.public_username}` : previewPath}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAE5EF] bg-white px-3 text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE5EF] bg-white px-3 text-xs font-semibold text-[#18121F] hover:border-[#D8C4EC] hover:bg-[#FAF7FC] transition"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-[#581C87]" /> Preview
+                  <ExternalLink className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                  {published ? "View Live Website" : "Preview Draft"}
                 </a>
               )}
             </div>
-          </div>
-          <div className="rounded-lg border border-[#EAE5EF] bg-white px-3 py-2 font-mono text-xs text-[#581C87] break-all">
-            {settings.public_url}
-          </div>
-        </div>
-
-        {/* Website Publishing Control (Single Control) */}
-        <div className="rounded-xl border border-[#EAE5EF] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="space-y-0.5">
-            <p className="text-xs font-semibold text-[#18121F]">Website Publication Status</p>
-            <p className="text-[11px] text-[#716879]">
-              Keep your website unpublished while preparing content, then switch to Published when ready for visitors.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-2 shrink-0 sm:w-64">
-            <button
-              type="button"
-              onClick={() => setPublished(false)}
-              className={`rounded-lg border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
-                !published
-                  ? "border-[#581C87] bg-[#F3EFF7] text-[#581C87]"
-                  : "border-[#EAE5EF] bg-white text-[#5F5768] hover:bg-[#FAFAFC]"
-              }`}
-            >
-              Unpublished
-            </button>
-            <button
-              type="button"
-              onClick={() => setPublished(true)}
-              className={`rounded-lg border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
-                published
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                  : "border-[#EAE5EF] bg-white text-[#5F5768] hover:bg-[#FAFAFC]"
-              }`}
-            >
-              Published
-            </button>
           </div>
         </div>
 
@@ -1033,26 +1065,37 @@ export function PublicWebsiteSettingsPanel() {
           </div>
         </div>
 
-        {/* Save Actions */}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EAE5EF] pt-4">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving}
-            onClick={() => handleSave({ published: false })}
-            className="text-xs gap-1.5"
-          >
-            <Save className="w-3.5 h-3.5" /> Save Draft (Unpublished)
-          </Button>
-          <Button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSave()}
-            className="text-xs gap-1.5"
-          >
-            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            {published ? "Save & Publish" : "Save Settings"}
-          </Button>
+        {/* Save & Publish Footer Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3">
+          <p className="text-xs text-[#5F5768]">
+            {published
+              ? "Saving will update your live public website immediately."
+              : "Your website is currently hidden from public visitors until published."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => handleSave({ published: false })}
+              className="h-9 text-xs font-medium gap-1.5 bg-white border-[#EAE5EF]"
+            >
+              <Save className="w-3.5 h-3.5" aria-hidden="true" /> Save Draft
+            </Button>
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave({ published: true })}
+              className="h-9 text-xs font-semibold gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-sm"
+            >
+              {saving ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              {published ? "Save & Keep Live" : "Publish Website"}
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -93,6 +93,50 @@ export function formatPlanDuration(durationDays: number): string {
   return `${days} ${days === 1 ? "Day" : "Days"}`;
 }
 
+const ACTIVE_PLAN_MEMBER_STATUSES = new Set([
+  "active",
+  "expiring_soon",
+  "grace_period",
+  "upcoming",
+  "paused",
+]);
+
+export function getMembershipPlanUsage(
+  plans: ReadonlyArray<{ id: string; is_active: boolean }>,
+  members: ReadonlyArray<{
+    lifecycle_status?: string | null;
+    status?: string | null;
+    current_membership?: { plan_id?: string | null; status?: string | null } | null;
+  }>
+): { countsByPlanId: Record<string, number>; mostPopularPlanId: string | null } {
+  const countsByPlanId: Record<string, number> = {};
+  for (const plan of plans) {
+    countsByPlanId[plan.id] = 0;
+  }
+
+  for (const member of members) {
+    if (member.lifecycle_status === "archived") continue;
+    const planId = member.current_membership?.plan_id;
+    if (!planId || !(planId in countsByPlanId)) continue;
+    const effectiveStatus = member.status || member.current_membership?.status || "";
+    if (!ACTIVE_PLAN_MEMBER_STATUSES.has(effectiveStatus)) continue;
+    countsByPlanId[planId] += 1;
+  }
+
+  let mostPopularPlanId: string | null = null;
+  let maxActiveCount = 0;
+  for (const plan of plans) {
+    if (!plan.is_active) continue;
+    const count = countsByPlanId[plan.id] ?? 0;
+    if (count > maxActiveCount) {
+      maxActiveCount = count;
+      mostPopularPlanId = plan.id;
+    }
+  }
+
+  return { countsByPlanId, mostPopularPlanId };
+}
+
 export function formatDate(dateString: string | Date | null | undefined): string {
   if (!dateString) return "N/A";
   const date = typeof dateString === "string" ? new Date(dateString) : dateString;

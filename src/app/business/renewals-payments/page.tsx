@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -22,11 +22,9 @@ import {
   Printer,
   Copy,
   Check,
-  BarChart3,
   MessageSquare,
   Eye,
-  ChevronDown,
-  ChevronUp,
+  MoreHorizontal,
   IndianRupee,
   Wallet,
   CalendarClock,
@@ -72,7 +70,6 @@ const DataImportWizard = dynamic(
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { getBusinessLocalDateString } from "@/lib/attendance-utils";
 import { differenceInIsoCalendarDays } from "@/lib/membership-grace-period";
-import { PaymentRenewalAnalytics } from "@/components/business/payment-renewal-analytics";
 import type { Member, MemberPayment, PaymentMode } from "@/types";
 
 type PaymentModeOption = PaymentMode;
@@ -106,7 +103,26 @@ export default function RenewalsPaymentsPage() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [importPaymentsOpen, setImportPaymentsOpen] = useState(false);
   const [importBanner, setImportBanner] = useState<string | null>(null);
-  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreActionsOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setMoreActionsOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreActionsOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [moreActionsOpen]);
 
   const urlTabParam = searchParams.get("tab");
   const urlFromParam = searchParams.get("from") || "";
@@ -607,42 +623,56 @@ export default function RenewalsPaymentsPage() {
           description="Collect pending balances, track upcoming renewals, and view payment receipts."
           actions={
             <>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setImportPaymentsOpen(true)}
-                className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
-                title="Controlled import of historical payment receipts"
-              >
-                <Upload className="w-3.5 h-3.5" /> Import
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setExportModalOpen(true)}
-                className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
-                title="Export Renewals & Payments (Excel / CSV)"
-              >
-                <Download className="w-3.5 h-3.5" /> Export
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={showAnalytics ? "secondary" : "outline"}
-                onClick={() => setShowAnalytics((open) => !open)}
-                aria-expanded={showAnalytics}
-                className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
-              >
-                <BarChart3 className="w-3.5 h-3.5 text-[#581C87]" />
-                {showAnalytics ? "Hide Charts" : "View Charts"}
-                {showAnalytics ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </Button>
               <Link
                 href="/business/reports"
                 className="inline-flex h-10 sm:h-8 items-center gap-1.5 rounded-lg border border-[#EAE5EF] bg-white px-3 text-xs font-medium text-[#18121F] hover:bg-[#FAFAFC] transition"
               >
                 Reports
               </Link>
+              <div className="relative" ref={moreActionsRef}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setMoreActionsOpen((open) => !open)}
+                  aria-expanded={moreActionsOpen}
+                  aria-haspopup="menu"
+                  className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
+                >
+                  <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" /> More
+                </Button>
+                {moreActionsOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-48 rounded-xl border border-[#EAE5EF] bg-white p-1 shadow-lg z-30"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setExportModalOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC] transition cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                      Export (Excel / CSV)
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setImportPaymentsOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC] transition cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                      Import Payments
+                    </button>
+                  </div>
+                )}
+              </div>
               <Button
                 size="sm"
                 disabled={membersWithBalance.length === 0}
@@ -860,20 +890,6 @@ export default function RenewalsPaymentsPage() {
           </Card>
         </div>
       </MotionFadeIn>
-
-      {showAnalytics && (
-        <MotionFadeIn>
-          <Card className="border-[#E6DDF0] bg-white">
-            <CardContent className="p-5">
-              <PaymentRenewalAnalytics
-                memberships={businessMemberships}
-                payments={businessPayments}
-                timezone={businessTimezone}
-              />
-            </CardContent>
-          </Card>
-        </MotionFadeIn>
-      )}
 
       {/* Three main operational tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -1255,8 +1271,6 @@ export default function RenewalsPaymentsPage() {
                 <option value="all">All Modes</option>
                 <option value="upi">UPI</option>
                 <option value="cash">Cash</option>
-                <option value="manual">Manual / Bank</option>
-                <option value="razorpay">Razorpay</option>
               </select>
 
               {activeLedgerDateRange && (

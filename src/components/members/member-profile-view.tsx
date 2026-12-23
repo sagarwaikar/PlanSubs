@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { getEnabledMemberPaymentModes } from "@/lib/payment-options";
 import {
   ArrowLeft,
   Phone,
@@ -2571,16 +2572,23 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
             <div className="space-y-1">
               <label className="text-xs font-semibold text-[#18121F]">Payment Method</label>
               <select
-                value={renewForm.paymentMode}
+                value={
+                  getEnabledMemberPaymentModes(currentBusiness?.payment_options).some(
+                    (m) => m.value === renewForm.paymentMode
+                  )
+                    ? renewForm.paymentMode
+                    : getEnabledMemberPaymentModes(currentBusiness?.payment_options)[0].value
+                }
                 onChange={(e) =>
                   setRenewForm({ ...renewForm, paymentMode: e.target.value as PaymentMode })
                 }
                 className="w-full h-11 sm:h-10 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
               >
-                <option value="upi">UPI / QR</option>
-                <option value="cash">Cash</option>
-                <option value="manual">Bank Transfer / Card</option>
-                <option value="razorpay">Razorpay</option>
+                {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                  <option key={mode.value} value={mode.value}>
+                    {mode.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -2792,16 +2800,23 @@ export function MemberProfileView({ memberId }: { memberId: string }) {
             <div className="space-y-1">
               <label className="text-xs font-semibold text-[#18121F]">Payment Method</label>
               <select
-                value={paymentForm.paymentMode}
+                value={
+                  getEnabledMemberPaymentModes(currentBusiness?.payment_options).some(
+                    (m) => m.value === paymentForm.paymentMode
+                  )
+                    ? paymentForm.paymentMode
+                    : getEnabledMemberPaymentModes(currentBusiness?.payment_options)[0].value
+                }
                 onChange={(e) =>
                   setPaymentForm({ ...paymentForm, paymentMode: e.target.value as PaymentMode })
                 }
                 className="w-full h-11 sm:h-10 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
               >
-                <option value="upi">UPI / QR</option>
-                <option value="cash">Cash</option>
-                <option value="manual">Bank Transfer / Card</option>
-                <option value="razorpay">Razorpay</option>
+                {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                  <option key={mode.value} value={mode.value}>
+                    {mode.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

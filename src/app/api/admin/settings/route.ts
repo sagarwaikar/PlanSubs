@@ -3,6 +3,7 @@ import { requireApiRole } from "@/lib/supabase/auth";
 import {
   getAdminPlatformSettings,
   listAdminActivityLogs,
+  listAdminBusinesses,
   listAdminSaasPlans,
   updateAdminPlatformSettings,
 } from "@/lib/admin-server";
@@ -19,15 +20,39 @@ export async function GET() {
   const auth = await requireApiRole("super_admin");
   if (auth.response) return auth.response;
 
-  const [settings, plans, logs] = await Promise.all([
+  const [settings, plans, logs, businesses] = await Promise.all([
     getAdminPlatformSettings(),
     listAdminSaasPlans(),
     listAdminActivityLogs(undefined, 100),
+    listAdminBusinesses(),
   ]);
+
+  const planBusinessCounts: Record<string, number> = {};
+  const planIdByNormalizedName = new Map<string, string>();
+  for (const plan of plans) {
+    planBusinessCounts[plan.id] = 0;
+    const key = plan.name.trim().toLowerCase();
+    if (key && !planIdByNormalizedName.has(key)) {
+      planIdByNormalizedName.set(key, plan.id);
+    }
+  }
+  for (const biz of businesses) {
+    const lifecycle = biz.account_lifecycle_status || "active";
+    if (lifecycle === "archived" || biz.account_status === "suspended" || biz.status === "suspended") {
+      continue;
+    }
+    if (biz.subscription_status === "expired") continue;
+    const planKey = (biz.subscription_plan || "").trim().toLowerCase();
+    const matchedPlanId = planIdByNormalizedName.get(planKey);
+    if (matchedPlanId) {
+      planBusinessCounts[matchedPlanId] = (planBusinessCounts[matchedPlanId] ?? 0) + 1;
+    }
+  }
 
   return noStoreJson({
     settings,
     plans,
+    planBusinessCounts,
     logs,
     security: {
       demoAuthEnabled: isDevAuthEnabled(),

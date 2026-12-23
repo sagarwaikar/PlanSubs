@@ -23,7 +23,6 @@ import {
   ArrowUpRight,
   CheckCircle2,
   UserCheck,
-  QrCode,
   Activity,
   Clock,
   BarChart3,
@@ -42,9 +41,9 @@ import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives"
 import { celebratePayment } from "@/lib/celebrate";
 import { MiniBarChart, DonutChart } from "@/components/ui/analytics-charts";
 import { BusinessBrandMark } from "@/components/layout/business-brand-mark";
-import { QrAttendancePosterCard } from "@/components/business/qr-attendance-poster-card";
 import { MemberCapacityBanner } from "@/components/business/member-capacity-banner";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
+import { QuickAttendanceBar } from "@/components/members/quick-attendance-bar";
 import type { Lead } from "@/types";
 
 export default function BusinessDashboardPage() {
@@ -64,11 +63,9 @@ export default function BusinessDashboardPage() {
   } = useDataStore();
 
   const attendanceEnabled = currentBusiness?.attendance_enabled !== false;
+  const manualAttendanceEnabled =
+    attendanceEnabled && currentBusiness?.manual_attendance_enabled !== false;
   const gracePeriodEnabled = currentBusiness?.grace_period_enabled === true;
-  const qrAttendanceEnabled =
-    attendanceEnabled &&
-    Boolean(currentBusiness?.qr_attendance_enabled) &&
-    Boolean(currentBusiness?.attendance_qr_token);
   const businessTimezone = currentBusiness?.timezone || DEFAULT_BUSINESS_TIMEZONE;
   const todayLocalDate = useMemo(
     () => getBusinessLocalDateString(new Date(), businessTimezone),
@@ -106,7 +103,6 @@ export default function BusinessDashboardPage() {
   }, [publicLeads, businessLeads]);
 
   const [chartView, setChartView] = useState<"revenue" | "growth">("revenue");
-  const [deskQrOpen, setDeskQrOpen] = useState(false);
   const [actionBucket, setActionBucket] = useState<"today" | "week" | "overdue">("week");
   const [onboardingDismissedLocal, setOnboardingDismissedLocal] = useState(false);
   const [firstReminderSentLocal, setFirstReminderSentLocal] = useState(false);
@@ -239,13 +235,34 @@ export default function BusinessDashboardPage() {
     { label: "Expired", value: expiredMembers.length, color: "#EF4444" },
   ];
 
+  const activePoolMembers = useMemo(
+    () => [
+      ...activeMembers,
+      ...expiringSoon,
+      ...(gracePeriodEnabled ? inGracePeriod : []),
+    ],
+    [activeMembers, expiringSoon, gracePeriodEnabled, inGracePeriod]
+  );
+  const activePoolCount = activePoolMembers.length;
+  const activePoolMemberIds = useMemo(
+    () => new Set(activePoolMembers.map((m) => m.id)),
+    [activePoolMembers]
+  );
   const todayAttendedCount =
     todayAttendance.todaySummary.present + todayAttendance.todaySummary.late;
-  const activePoolCount = Math.max(
-    1,
-    activeMembers.length + expiringSoon.length + (gracePeriodEnabled ? inGracePeriod.length : 0)
+  const activeAttendedTodayCount = useMemo(
+    () =>
+      todayAttendance.records.filter(
+        (r) =>
+          (r.status === "present" || r.status === "late") &&
+          activePoolMemberIds.has(r.member_id)
+      ).length,
+    [todayAttendance.records, activePoolMemberIds]
   );
-  const attendanceRatio = Math.min(100, Math.round((todayAttendedCount / activePoolCount) * 100));
+  const attendanceRatio =
+    activePoolCount > 0
+      ? Math.min(100, Math.round((activeAttendedTodayCount / activePoolCount) * 100))
+      : 0;
 
   const handleSendReminder = (member: (typeof businessMembers)[0]) => {
     const tmpl =
@@ -639,62 +656,71 @@ export default function BusinessDashboardPage() {
         </div>
       </MotionFadeIn>
 
-      {/* Compact Today's Attendance Summary */}
+      {/* Unified Today's Attendance Summary & Quick Check-In */}
       {attendanceEnabled && (
-        <Card className="border-[#EAE5EF] bg-white">
+        <Card className="border-[#EAE5EF] bg-white shadow-2xs overflow-visible">
           <CardContent className="p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-3">
                 <div
                   style={{
                     backgroundColor: "var(--brand-soft, #F3EFF7)",
                     color: "var(--brand-primary, #581C87)",
                   }}
-                  className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
+                  className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ring-1 ring-[var(--brand-soft-border,#E5DAF1)]"
                 >
-                  <UserCheck className="w-4 h-4" />
+                  <UserCheck className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-bold text-[#18121F]">
-                    Today&apos;s Attendance Summary
-                  </h2>
-                  <p className="text-[11px] text-[#5F5768]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-bold text-[#18121F]">
+                      Today&apos;s Attendance Summary
+                    </h2>
+                    <Badge
+                      variant="secondary"
+                      className="text-[10px] font-semibold bg-[#F3EFF7] text-[#581C87] border border-[#E5DAF1] tabular-nums"
+                    >
+                      {attendanceRatio}% check-in rate
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-[#5F5768] mt-0.5 tabular-nums">
                     {formatAttendanceDateLabel(todayAttendance.todayDate || todayLocalDate)} •{" "}
-                    {todayAttendedCount} checked in ({attendanceRatio}% of active members)
+                    {activePoolCount > 0
+                      ? `${activeAttendedTodayCount} of ${activePoolCount} active members checked in`
+                      : `${todayAttendedCount} checked in today`}
+                    {activePoolCount > 0 && todayAttendedCount > activeAttendedTodayCount
+                      ? ` (${todayAttendedCount} total)`
+                      : ""}
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {qrAttendanceEnabled && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setDeskQrOpen(true)}
-                    className="text-xs gap-1.5 h-8"
-                  >
-                    <QrCode className="w-3.5 h-3.5" /> Show Desk QR
-                  </Button>
-                )}
                 <Link href="/business/members">
-                  <Button size="sm" variant="outline" className="text-xs gap-1.5 h-8">
-                    <UserCheck
-                      className="w-3.5 h-3.5"
-                      style={{ color: "var(--brand-primary, #581C87)" }}
-                    />{" "}
-                    Quick Check-In
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9 px-3 text-xs font-medium gap-1.5 border-[#EAE5EF] hover:border-[#D8C4EC] hover:bg-[#FAF7FC]"
+                  >
+                    View Members <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
                 </Link>
               </div>
             </div>
 
             {/* Subtle visual check-in ratio bar */}
-            <div className="h-1.5 w-full rounded-full bg-[#F3EFF7] overflow-hidden">
+            <div
+              role="progressbar"
+              aria-label="Today's member attendance rate"
+              aria-valuenow={attendanceRatio}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1.5 w-full rounded-full bg-[#F3EFF7] overflow-hidden"
+            >
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{
-                  width: `${Math.max(todayAttendedCount > 0 ? 4 : 0, attendanceRatio)}%`,
+                  width: `${Math.max(activeAttendedTodayCount > 0 ? 4 : 0, attendanceRatio)}%`,
                   backgroundColor: "var(--brand-primary, #581C87)",
                 }}
               />
@@ -708,43 +734,87 @@ export default function BusinessDashboardPage() {
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-3 flex items-center justify-between">
+                <div
+                  className={`rounded-xl border px-3.5 py-3 flex items-center justify-between transition-colors ${
+                    todayAttendance.todaySummary.present > 0
+                      ? "border-emerald-200/80 bg-emerald-50/50"
+                      : "border-[#EAE5EF] bg-[#FAFAFC]"
+                  }`}
+                >
                   <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
                     <span className="text-xs font-medium text-[#5F5768]">Present</span>
                   </div>
-                  <span className="text-lg font-bold text-[#18121F]">
-                    {todayAttendance.todaySummary.present}
-                  </span>
+                  <div className="flex items-baseline gap-1 tabular-nums">
+                    <span className="text-lg font-bold text-[#18121F]">
+                      {todayAttendance.todaySummary.present}
+                    </span>
+                    {activePoolCount > 0 && (
+                      <span className="text-xs font-medium text-[#716879]">
+                        / {activePoolCount}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-3 flex items-center justify-between">
+                <div
+                  className={`rounded-xl border px-3.5 py-3 flex items-center justify-between transition-colors ${
+                    todayAttendance.todaySummary.late > 0
+                      ? "border-amber-200/80 bg-amber-50/50"
+                      : "border-[#EAE5EF] bg-[#FAFAFC]"
+                  }`}
+                >
                   <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-amber-500" />
+                    <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
                     <span className="text-xs font-medium text-[#5F5768]">Late</span>
                   </div>
-                  <span className="text-lg font-bold text-[#18121F]">
+                  <span className="text-lg font-bold text-[#18121F] tabular-nums">
                     {todayAttendance.todaySummary.late}
                   </span>
                 </div>
-                <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-3 flex items-center justify-between">
+                <div
+                  className={`rounded-xl border px-3.5 py-3 flex items-center justify-between transition-colors ${
+                    todayAttendance.todaySummary.absent > 0
+                      ? "border-rose-200/80 bg-rose-50/50"
+                      : "border-[#EAE5EF] bg-[#FAFAFC]"
+                  }`}
+                >
                   <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-rose-500" />
+                    <span className="h-2 w-2 rounded-full bg-rose-500" aria-hidden="true" />
                     <span className="text-xs font-medium text-[#5F5768]">Absent</span>
                   </div>
-                  <span className="text-lg font-bold text-[#18121F]">
+                  <span className="text-lg font-bold text-[#18121F] tabular-nums">
                     {todayAttendance.todaySummary.absent}
                   </span>
                 </div>
-                <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-3 flex items-center justify-between">
+                <div
+                  className={`rounded-xl border px-3.5 py-3 flex items-center justify-between transition-colors ${
+                    todayAttendance.todaySummary.leave > 0
+                      ? "border-blue-200/80 bg-blue-50/50"
+                      : "border-[#EAE5EF] bg-[#FAFAFC]"
+                  }`}
+                >
                   <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-blue-500" />
+                    <span className="h-2 w-2 rounded-full bg-blue-500" aria-hidden="true" />
                     <span className="text-xs font-medium text-[#5F5768]">Leave</span>
                   </div>
-                  <span className="text-lg font-bold text-[#18121F]">
+                  <span className="text-lg font-bold text-[#18121F] tabular-nums">
                     {todayAttendance.todaySummary.leave}
                   </span>
                 </div>
               </div>
+            )}
+
+            {manualAttendanceEnabled && (
+              <QuickAttendanceBar
+                embedded
+                members={activePoolMembers}
+                todayRecords={todayAttendance.records}
+                todayDate={todayAttendance.todayDate || todayLocalDate}
+                businessTimezone={businessTimezone}
+                loading={todayAttendance.loading}
+                onCheckIn={todayAttendance.checkIn}
+                onCheckOut={todayAttendance.checkOut}
+              />
             )}
           </CardContent>
         </Card>
@@ -1172,23 +1242,6 @@ export default function BusinessDashboardPage() {
           </Card>
         </div>
       </div>
-
-      {/* Desk QR Modal (Read-Only when QR enabled by Super Admin) */}
-      <Dialog open={deskQrOpen} onOpenChange={setDeskQrOpen} className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Business QR Attendance Poster</DialogTitle>
-          <DialogDescription>
-            Display or print this code at reception for active member check-ins.
-          </DialogDescription>
-        </DialogHeader>
-        {currentBusiness?.attendance_qr_token && (
-          <QrAttendancePosterCard
-            businessName={currentBusiness.name}
-            qrToken={currentBusiness.attendance_qr_token}
-            variant="modal"
-          />
-        )}
-      </Dialog>
 
       {/* MODAL 1: ADD LEAD */}
       <Dialog open={newLeadOpen} onOpenChange={setNewLeadOpen}>

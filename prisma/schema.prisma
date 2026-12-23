@@ -740,3 +740,43 @@ model Notification {
   @@index([recipientRole, businessId, isRead, createdAt])
   @@map("notifications")
 }
+
+// ============================================================================
+// 8. CENTRAL SYSTEM ANNOUNCEMENTS (SUPER ADMIN -> BUSINESS ADMIN BANNER)
+// ============================================================================
+
+model SystemAnnouncement {
+  id                String    @id @default(uuid()) @db.Char(36)
+  title             String    @db.VarChar(160)
+  message           String    @db.Text
+  announcementType  String    @default("information") @map("announcement_type") @db.VarChar(32)
+  audienceType      String    @default("all") @map("audience_type") @db.VarChar(24)
+  targetBusinessIds Json?     @map("target_business_ids")
+  startsAt          DateTime? @map("starts_at") @db.DateTime(3)
+  endsAt            DateTime? @map("ends_at") @db.DateTime(3)
+  status            String    @default("draft") @db.VarChar(24)
+  createdByUserId   String?   @map("created_by_user_id") @db.VarChar(64)
+  createdByName     String    @default("Super Admin") @map("created_by_name") @db.VarChar(160)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  dismissals SystemAnnouncementDismissal[]
+
+  @@index([status, startsAt, endsAt])
+  @@index([createdAt])
+  @@map("system_announcements")
+}
+
+model SystemAnnouncementDismissal {
+  id                    String   @id @default(uuid()) @db.Char(36)
+  announcementId        String   @map("announcement_id") @db.Char(36)
+  userId                String   @map("user_id") @db.VarChar(64)
+  announcementUpdatedAt DateTime @map("announcement_updated_at") @db.DateTime(3)
+  dismissedAt           DateTime @default(now()) @map("dismissed_at") @db.DateTime(3)
+
+  announcement SystemAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([userId])
+  @@map("system_announcement_dismissals")
+}

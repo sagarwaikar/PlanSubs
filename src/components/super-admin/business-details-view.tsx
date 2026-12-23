@@ -1633,16 +1633,6 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                       label: "Cash Payments",
                       description: "Allow recording cash payments in member registration and renewals.",
                     },
-                    {
-                      key: "card_enabled",
-                      label: "Card Payments",
-                      description: "Allow recording debit/credit card payments.",
-                    },
-                    {
-                      key: "bank_transfer_enabled",
-                      label: "Bank Transfer / NEFT",
-                      description: "Allow recording direct bank transfer payments.",
-                    },
                   ];
                   return (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -205,4 +205,43 @@ describe("Membership Plan Multiline Description Support", () => {
     expect(getCurrencySymbol(undefined)).toBe("₹");
     expect(getCurrencySymbol("USD")).toBe("$");
   });
+
+  it("counts current active members per plan and identifies the most popular active plan", async () => {
+    const { getMembershipPlanUsage } = await import("@/lib/utils");
+
+    const plans = [
+      { id: "p1", is_active: true },
+      { id: "p2", is_active: true },
+      { id: "p3", is_active: true },
+      { id: "p-old", is_active: false },
+    ];
+    const members = [
+      { lifecycle_status: "active", status: "active", current_membership: { plan_id: "p1" } },
+      { lifecycle_status: "active", status: "expiring_soon", current_membership: { plan_id: "p2" } },
+      { lifecycle_status: "active", status: "grace_period", current_membership: { plan_id: "p2" } },
+      { lifecycle_status: "active", status: "paused", current_membership: { plan_id: "p2" } },
+      // Excluded: expired, inactive, archived
+      { lifecycle_status: "active", status: "expired", current_membership: { plan_id: "p1" } },
+      { lifecycle_status: "active", status: "inactive", current_membership: { plan_id: "p1" } },
+      { lifecycle_status: "archived", status: "active", current_membership: { plan_id: "p1" } },
+      // Archived plan with active holders should not win "Most Popular"
+      { lifecycle_status: "active", status: "active", current_membership: { plan_id: "p-old" } },
+      { lifecycle_status: "active", status: "active", current_membership: { plan_id: "p-old" } },
+      { lifecycle_status: "active", status: "active", current_membership: { plan_id: "p-old" } },
+      { lifecycle_status: "active", status: "active", current_membership: { plan_id: "p-old" } },
+    ];
+
+    const usage = getMembershipPlanUsage(plans, members);
+    expect(usage.countsByPlanId).toEqual({
+      p1: 1,
+      p2: 3,
+      p3: 0,
+      "p-old": 4,
+    });
+    expect(usage.mostPopularPlanId).toBe("p2");
+
+    // When no active plan has any active members, mostPopularPlanId is null
+    const emptyUsage = getMembershipPlanUsage(plans, []);
+    expect(emptyUsage.mostPopularPlanId).toBeNull();
+  });
 });

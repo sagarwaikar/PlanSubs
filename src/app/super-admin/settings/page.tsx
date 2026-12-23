@@ -15,6 +15,8 @@ import {
   Lock,
   Archive,
   RotateCcw,
+  Building2,
+  Users,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { ExportHistoryPanel } from "@/components/exports/export-history-panel";
 import { SuperAdminGlobalFeaturesPanel } from "@/components/settings/feature-management-ui";
+import { SystemAnnouncementsPanel } from "@/components/super-admin/system-announcements-panel";
 import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { useToast } from "@/components/ui/toast";
@@ -49,6 +52,7 @@ export default function SuperAdminSettingsPage() {
   const [logsPage, setLogsPage] = useState(1);
   const LOGS_PAGE_SIZE = 10;
   const [plans, setPlans] = useState<SaaSPlan[]>([]);
+  const [planBusinessCounts, setPlanBusinessCounts] = useState<Record<string, number>>({});
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [security, setSecurity] = useState<SecurityInfo | null>(null);
@@ -96,12 +100,16 @@ export default function SuperAdminSettingsPage() {
     (payload: {
       settings?: PlatformSettings;
       plans?: SaaSPlan[];
+      planBusinessCounts?: Record<string, number>;
       logs?: ActivityLog[];
       security?: SecurityInfo;
     }) => {
       setLoadError(null);
       if (payload.settings) setSettings(payload.settings);
       if (Array.isArray(payload.plans)) setPlans(payload.plans);
+      if (payload.planBusinessCounts && typeof payload.planBusinessCounts === "object") {
+        setPlanBusinessCounts(payload.planBusinessCounts);
+      }
       if (Array.isArray(payload.logs)) setLogs(payload.logs);
       if (payload.security) setSecurity(payload.security);
     },
@@ -398,6 +406,9 @@ export default function SuperAdminSettingsPage() {
           <TabsTrigger value="general" className="text-xs">
             General Platform
           </TabsTrigger>
+          <TabsTrigger value="announcements" className="text-xs">
+            System Announcements
+          </TabsTrigger>
           <TabsTrigger value="account" className="text-xs">
             Super Admin Account
           </TabsTrigger>
@@ -497,23 +508,64 @@ export default function SuperAdminSettingsPage() {
                         </div>
 
                         <div>
-                          <span className="text-2xl font-bold text-[#581C87]">
+                          <span className="text-2xl font-bold text-[#581C87] tabular-nums">
                             {formatCurrency(plan.price)}
                           </span>
                           <span className="text-xs text-[#5F5768]">
                             {" "}
                             / {plan.custom_cycle_label || plan.billing_cycle.replace("_", " ")}
                           </span>
-                          <div className="text-xs text-[#5F5768] mt-1">
-                            {plan.max_members === null ? (
-                              <strong className="text-[#18121F]">Unlimited members</strong>
-                            ) : (
-                              <>
-                                Up to <strong className="text-[#18121F]">{plan.max_members}</strong> members
-                              </>
-                            )}
-                          </div>
                         </div>
+
+                        {(() => {
+                          const activeBizCount = planBusinessCounts[plan.id] ?? 0;
+                          const isUnusedActive = isPlanActive && activeBizCount === 0;
+                          return (
+                            <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-2.5 space-y-2 text-xs">
+                              <div className="flex items-center justify-between gap-2 text-[#5F5768]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Users className="w-3.5 h-3.5 text-[#716879]" aria-hidden={true} />
+                                  Member Limit
+                                </span>
+                                <strong className="text-[#18121F] font-semibold tabular-nums">
+                                  {plan.max_members === null
+                                    ? "Unlimited"
+                                    : `Up to ${plan.max_members}`}
+                                </strong>
+                              </div>
+                              <div className="h-px bg-[#EAE5EF]" />
+                              <div className="flex items-center justify-between gap-2 text-[#5F5768]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Building2
+                                    className="w-3.5 h-3.5 text-[#716879]"
+                                    aria-hidden={true}
+                                  />
+                                  Active Businesses
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <strong
+                                    className={`tabular-nums ${
+                                      activeBizCount > 0
+                                        ? "text-[#18121F] font-semibold"
+                                        : "text-[#716879] font-medium"
+                                    }`}
+                                  >
+                                    {activeBizCount === 0
+                                      ? "0"
+                                      : `${activeBizCount} ${
+                                          activeBizCount === 1 ? "business" : "businesses"
+                                        }`}
+                                  </strong>
+                                  {isUnusedActive && (
+                                    <span className="rounded-full bg-[#F3EFF7] px-2 py-0.5 text-[10px] font-medium text-[#5F5768]">
+                                      Unused
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         <ul className="space-y-1.5 text-xs text-[#5F5768]">
                           {(plan.features || []).map((feat, i) => (
@@ -711,6 +763,11 @@ export default function SuperAdminSettingsPage() {
               </form>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* SYSTEM ANNOUNCEMENTS */}
+        <TabsContent value="announcements" className="mt-5">
+          <SystemAnnouncementsPanel onNotify={showToast} />
         </TabsContent>
 
         {/* TAB 3: SUPER ADMIN ACCOUNT */}

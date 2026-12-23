@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDataStore } from "@/lib/use-store";
@@ -10,6 +10,7 @@ import {
   formatDate,
   formatPlanDuration,
   getCurrencySymbol,
+  getMembershipPlanUsage,
   inferDurationUnitAndValue,
   type PlanDurationUnit,
 } from "@/lib/utils";
@@ -28,6 +29,8 @@ import {
   Palette,
   MapPin,
   Sliders,
+  Users,
+  Award,
 } from "lucide-react";
 import type { Business, BusinessCategory, MembershipPlan } from "@/types";
 import { BusinessBrandingPanel } from "@/components/settings/business-branding-panel";
@@ -102,8 +105,6 @@ export default function BusinessSettingsPage() {
   const {
     currentBusiness,
     businessMembers,
-    businessPayments,
-    businessLeads,
     businessPlans,
     businessTemplates,
     businessLogs,
@@ -133,6 +134,10 @@ export default function BusinessSettingsPage() {
     validUrlTab ??
     "profile";
   const [regeneratedQrToken, setRegeneratedQrToken] = useState<string | null>(null);
+  const planUsage = useMemo(
+    () => getMembershipPlanUsage(businessPlans, businessMembers),
+    [businessPlans, businessMembers]
+  );
 
   // Business Profile Form
   const [profileForm, setProfileForm] = useState({
@@ -759,26 +764,6 @@ export default function BusinessSettingsPage() {
     window.setTimeout(() => setTemplateSaved(false), 2500);
   };
 
-  const downloadCsv = async (rows: Record<string, unknown>[], filename: string) => {
-    const { default: Papa } = await import("papaparse");
-    const safeRows = rows.map((row) => {
-      const sanitized: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(row)) {
-        const str = v === null || v === undefined ? "" : String(v);
-        sanitized[k] = /^[\s]*[=+\-@|\t\r\n]/.test(str) && str.trim().length > 0 ? `'${str}` : v;
-      }
-      return sanitized;
-    });
-    const csv = "\uFEFF" + Papa.unparse(safeRows);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div className="space-y-6">
       <MotionFadeIn>
@@ -1390,86 +1375,176 @@ export default function BusinessSettingsPage() {
         {/* ============================================================== */}
         {/* TAB 3: MEMBERSHIP PLANS (WITH EDIT & ARCHIVE) */}
         {/* ============================================================== */}
-        <TabsContent value="plans" className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-[#18121F]">Membership Plans</h3>
+        <TabsContent value="plans" className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#EAE5EF] bg-white px-5 py-4 shadow-2xs">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-bold text-[#18121F]">Membership Plans</h3>
+                <Badge
+                  variant="secondary"
+                  className="text-[11px] bg-[#F3EFF7] text-[#581C87] border border-[#E5DAF1] tabular-nums"
+                >
+                  {businessPlans.filter((p) => p.is_active).length} active
+                </Badge>
+                <span className="text-[11px] text-[#5F5768] tabular-nums">
+                  •{" "}
+                  {Object.values(planUsage.countsByPlanId).reduce((sum, n) => sum + n, 0)}{" "}
+                  enrolled members
+                </span>
+              </div>
               <p className="text-xs text-[#5F5768]">
                 Create, edit, or archive plans. Archived plans stay intact in existing member history.
               </p>
             </div>
-            <Button size="sm" onClick={openCreatePlan} className="text-xs gap-1.5 self-start">
-              <Plus className="w-3.5 h-3.5" /> Add New Plan
+            <Button
+              size="sm"
+              onClick={openCreatePlan}
+              className="h-9 px-3.5 text-xs font-semibold gap-1.5 self-start sm:self-center shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add New Plan
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {businessPlans.map((plan) => (
-              <Card
-                key={plan.id}
-                className={`border-[#EAE5EF] bg-white flex flex-col justify-between ${
-                  !plan.is_active ? "opacity-75" : ""
-                }`}
-              >
-                <CardHeader className="p-5 pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <CardTitle className="text-sm font-bold text-[#18121F]">{plan.name}</CardTitle>
-                    <Badge
-                      variant={plan.is_active ? "success" : "secondary"}
-                      className="text-[10px] shrink-0"
-                    >
-                      {plan.is_active ? "Active" : "Archived"}
-                    </Badge>
-                  </div>
-                  <CardDescription className="text-xs text-[#5F5768] whitespace-pre-line break-words leading-relaxed mt-1">
-                    {plan.description || "Standard membership plan"}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-5 pt-2 space-y-3 text-xs">
-                  <div
-                    style={{ color: "var(--brand-primary, #581C87)" }}
-                    className="text-2xl font-bold"
-                  >
-                    {formatCurrency(plan.price, currentBusiness?.currency || "INR")}
-                  </div>
-                  <div className="space-y-1 pt-2 border-t border-[#EAE5EF]">
-                    <div className="flex items-center justify-between text-[#5F5768]">
-                      <span>Duration</span>
-                      <strong className="text-[#18121F]">{formatPlanDuration(plan.duration_days)}</strong>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {businessPlans.map((plan) => {
+              const activeMemberCount = planUsage.countsByPlanId[plan.id] ?? 0;
+              const isMostPopular = plan.id === planUsage.mostPopularPlanId;
+              const isUnusedActiveOffer = plan.is_active && activeMemberCount === 0;
+              return (
+                <Card
+                  key={plan.id}
+                  className={`relative overflow-hidden bg-white flex flex-col justify-between transition-all duration-150 ${
+                    isMostPopular
+                      ? "border-[var(--brand-soft-border,#D8C4EC)] shadow-sm ring-1 ring-[var(--brand-primary,#581C87)]/10"
+                      : "border-[#EAE5EF] shadow-2xs hover:border-[#D8C4EC]"
+                  } ${!plan.is_active ? "opacity-75 bg-[#FAFAFC]" : ""}`}
+                >
+                  {isMostPopular && (
+                    <div
+                      className="h-1 w-full"
+                      style={{
+                        background:
+                          "linear-gradient(90deg, var(--brand-primary, #581C87), var(--brand-secondary, #9333EA))",
+                      }}
+                    />
+                  )}
+                  <CardHeader className="p-5 pb-3">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <CardTitle className="text-[15px] font-bold text-[#18121F] leading-snug">
+                        {plan.name}
+                      </CardTitle>
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                        {isMostPopular && (
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] font-semibold bg-[#F3EFF7] text-[#581C87] border border-[#E5DAF1] gap-1"
+                          >
+                            <Award className="w-3 h-3" aria-hidden="true" />
+                            Most Popular
+                          </Badge>
+                        )}
+                        <Badge
+                          variant={plan.is_active ? "success" : "secondary"}
+                          className="text-[10px] shrink-0"
+                        >
+                          {plan.is_active ? "Active" : "Archived"}
+                        </Badge>
+                      </div>
                     </div>
-                  </div>
-                  <div className="pt-2 flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openEditPlan(plan)}
-                      className="flex-1 h-8 text-xs gap-1"
-                    >
-                      <Edit3 className="w-3 h-3" /> Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        updateMembershipPlan(plan.id, { is_active: !plan.is_active })
-                      }
-                      className="h-8 px-2.5 text-xs gap-1 text-[#5F5768]"
-                      title={plan.is_active ? "Archive plan" : "Reactivate plan"}
-                    >
-                      {plan.is_active ? (
-                        <>
-                          <Archive className="w-3 h-3" /> Archive
-                        </>
-                      ) : (
-                        <>
-                          <RotateCcw className="w-3 h-3" /> Restore
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                    <CardDescription className="text-xs text-[#5F5768] whitespace-pre-line break-words leading-relaxed mt-1.5 line-clamp-3">
+                      {plan.description || "Standard membership plan"}
+                    </CardDescription>
+                  </CardHeader>
+
+                  <CardContent className="p-5 pt-1 space-y-4 text-xs">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <div
+                        style={{ color: "var(--brand-primary, #581C87)" }}
+                        className="text-[28px] font-extrabold tracking-tight tabular-nums leading-none"
+                      >
+                        {formatCurrency(plan.price, currentBusiness?.currency || "INR")}
+                      </div>
+                      <span className="text-[11px] font-medium text-[#716879]">
+                        per cycle
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[#5F5768]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#716879]" aria-hidden="true" />
+                          Duration
+                        </span>
+                        <strong className="text-[#18121F] font-semibold tabular-nums">
+                          {formatPlanDuration(plan.duration_days)}
+                        </strong>
+                      </div>
+                      <div className="h-px bg-[#EAE5EF]" />
+                      <div className="flex items-center justify-between gap-2 text-[#5F5768]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5 text-[#716879]" aria-hidden="true" />
+                          Active Members
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <strong
+                            className={`tabular-nums ${
+                              activeMemberCount > 0
+                                ? "text-[#18121F] font-semibold"
+                                : "text-[#716879] font-medium"
+                            }`}
+                          >
+                            {activeMemberCount === 0
+                              ? "0"
+                              : `${activeMemberCount} ${
+                                  activeMemberCount === 1 ? "member" : "members"
+                                }`}
+                          </strong>
+                          {isUnusedActiveOffer && (
+                            <span className="rounded-full bg-[#F3EFF7] px-2 py-0.5 text-[10px] font-medium text-[#5F5768]">
+                              Unused
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-1 flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditPlan(plan)}
+                        className="flex-1 h-9 text-xs font-medium gap-1.5 border-[#EAE5EF] hover:border-[#D8C4EC] hover:bg-[#FAF7FC]"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" aria-hidden="true" /> Edit Plan
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          updateMembershipPlan(plan.id, { is_active: !plan.is_active })
+                        }
+                        className={`h-9 px-3 text-xs font-medium gap-1.5 ${
+                          plan.is_active
+                            ? "text-[#5F5768] hover:text-[#18121F] hover:bg-[#F3EFF7]"
+                            : "text-[#581C87] hover:bg-[#F3EFF7]"
+                        }`}
+                        title={plan.is_active ? "Archive plan" : "Restore plan"}
+                      >
+                        {plan.is_active ? (
+                          <>
+                            <Archive className="w-3.5 h-3.5" aria-hidden="true" /> Archive
+                          </>
+                        ) : (
+                          <>
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Restore
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </TabsContent>
 
@@ -1584,6 +1659,62 @@ export default function BusinessSettingsPage() {
               </CardContent>
             </Card>
           </div>
+
+          <Card className="border-[#EAE5EF] bg-white">
+            <CardHeader className="p-5 pb-3">
+              <CardTitle className="text-base font-bold text-[#18121F]">
+                Sample Import Templates (Excel)
+              </CardTitle>
+              <CardDescription className="text-xs text-[#5F5768]">
+                Download ready-to-use Excel templates to prepare bulk imports for Members, Leads, or Member Payments.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-5 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <a
+                  href="/api/business/imports/template?type=members&format=xlsx"
+                  download
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs font-semibold text-[#18121F] hover:border-[#D8C4EC] hover:bg-[#FAF7FC] transition"
+                >
+                  <div>
+                    <div>Members Template</div>
+                    <div className="text-[11px] font-normal text-[#5F5768] mt-0.5">
+                      Bulk member &amp; plan upload (.xlsx)
+                    </div>
+                  </div>
+                  <Download className="w-4 h-4 text-[#581C87] shrink-0" aria-hidden="true" />
+                </a>
+
+                <a
+                  href="/api/business/imports/template?type=leads&format=xlsx"
+                  download
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs font-semibold text-[#18121F] hover:border-[#D8C4EC] hover:bg-[#FAF7FC] transition"
+                >
+                  <div>
+                    <div>Leads Template</div>
+                    <div className="text-[11px] font-normal text-[#5F5768] mt-0.5">
+                      Bulk prospect enquiries (.xlsx)
+                    </div>
+                  </div>
+                  <Download className="w-4 h-4 text-[#581C87] shrink-0" aria-hidden="true" />
+                </a>
+
+                <a
+                  href="/api/business/imports/template?type=member_payments&format=xlsx"
+                  download
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs font-semibold text-[#18121F] hover:border-[#D8C4EC] hover:bg-[#FAF7FC] transition"
+                >
+                  <div>
+                    <div>Payments Template</div>
+                    <div className="text-[11px] font-normal text-[#5F5768] mt-0.5">
+                      Historical payment records (.xlsx)
+                    </div>
+                  </div>
+                  <Download className="w-4 h-4 text-[#581C87] shrink-0" aria-hidden="true" />
+                </a>
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* ============================================================== */}
@@ -1662,108 +1793,38 @@ export default function BusinessSettingsPage() {
                     className="w-4 h-4"
                     style={{ color: "var(--brand-primary, #581C87)" }}
                   />
-                  Quick Data Exports (CSV)
+                  Reports &amp; Data Exports
                 </CardTitle>
                 <CardDescription className="text-xs text-[#5F5768]">
-                  Download clean backups of your business records anytime.
+                  Run filtered collection, membership, attendance, and lead reports or download Excel/CSV exports from the central Reports page.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="p-5 pt-1 space-y-2.5">
+              <CardContent className="p-5 pt-1 space-y-3">
+                <p className="text-xs text-[#5F5768] leading-relaxed">
+                  All exports generated from Reports, Members, Leads, and Renewals &amp; Payments are automatically recorded in your Export History below.
+                </p>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="w-full justify-between text-xs h-9"
-                  onClick={() =>
-                    downloadCsv(
-                      businessMembers.map((m) => ({
-                        Code: m.member_code,
-                        Name: m.full_name,
-                        Phone: m.phone,
-                        Status: m.status,
-                        Plan: m.current_membership?.plan_name || "",
-                        Balance: m.current_membership?.balance_amount || 0,
-                      })),
-                      `members-backup.csv`
-                    )
-                  }
+                  onClick={() => router.push("/business/reports")}
+                  className="text-xs h-9 gap-1.5 border-[#D8C4EC] text-[#581C87] hover:bg-[#FAF7FC]"
                 >
-                  <span>Export Members Directory ({businessMembers.length})</span>
-                  <Download className="w-3.5 h-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="w-full justify-between text-xs h-9"
-                  onClick={() =>
-                    downloadCsv(
-                      businessPayments.map((p) => ({
-                        Date: p.paid_at,
-                        Member: p.member_name || "",
-                        Plan: p.plan_name || "",
-                        Amount: p.amount,
-                        Mode: p.payment_mode,
-                        Reference: p.transaction_ref || "",
-                      })),
-                      `payments-backup.csv`
-                    )
-                  }
-                >
-                  <span>Export Payment Ledger ({businessPayments.length})</span>
-                  <Download className="w-3.5 h-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="w-full justify-between text-xs h-9"
-                  onClick={() =>
-                    downloadCsv(
-                      businessLeads.map((l) => ({
-                        Name: l.full_name,
-                        Phone: l.phone,
-                        Source: l.source,
-                        Status: l.status,
-                        Notes: l.notes || "",
-                      })),
-                      `leads-backup.csv`
-                    )
-                  }
-                >
-                  <span>Export Leads ({businessLeads.length})</span>
-                  <Download className="w-3.5 h-3.5" />
+                  Open Reports &amp; Exports →
                 </Button>
               </CardContent>
             </Card>
           </div>
 
           <Card className="border-[#EAE5EF] bg-white">
-            <CardHeader className="p-5 pb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <CardHeader className="p-5 pb-3">
               <div className="min-w-0">
                 <CardTitle className="text-base font-bold text-[#18121F]">
-                  Import &amp; Export History + Sample Templates
+                  Import &amp; Export History
                 </CardTitle>
                 <CardDescription className="text-xs text-[#5F5768]">
-                  Audit trail of bulk imports (with error reports), Excel/CSV exports, and downloadable templates.
+                  Audit trail of bulk imports (with error reports) and Excel/CSV exports.
                 </CardDescription>
-              </div>
-              <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
-                <a href="/api/business/imports/template?type=members&format=xlsx" download>
-                  <Button type="button" size="sm" variant="outline" className="text-xs h-8 gap-1.5">
-                    <Download className="w-3.5 h-3.5" /> Members Template
-                  </Button>
-                </a>
-                <a href="/api/business/imports/template?type=leads&format=xlsx" download>
-                  <Button type="button" size="sm" variant="outline" className="text-xs h-8 gap-1.5">
-                    <Download className="w-3.5 h-3.5" /> Leads Template
-                  </Button>
-                </a>
-                <a href="/api/business/imports/template?type=member_payments&format=xlsx" download>
-                  <Button type="button" size="sm" variant="outline" className="text-xs h-8 gap-1.5">
-                    <Download className="w-3.5 h-3.5" /> Payments Template
-                  </Button>
-                </a>
               </div>
             </CardHeader>
             <CardContent className="p-5 pt-1 space-y-6">

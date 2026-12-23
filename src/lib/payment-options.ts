@@ -49,8 +49,6 @@ export function getEnabledPaymentMethods(
   const items: Array<{ value: BusinessPaymentMethodKey; label: string }> = [];
   if (opts.upi_enabled) items.push({ value: "upi", label: "UPI / QR Code" });
   if (opts.cash_enabled) items.push({ value: "cash", label: "Cash" });
-  if (opts.card_enabled) items.push({ value: "card", label: "Card" });
-  if (opts.bank_transfer_enabled) items.push({ value: "bank_transfer", label: "Bank Transfer" });
   return items.length > 0 ? items : [{ value: "cash", label: "Cash" }];
 }
 
@@ -61,14 +59,5 @@ export function getEnabledMemberPaymentModes(
   const items: Array<{ value: "upi" | "cash" | "manual"; label: string }> = [];
   if (opts.upi_enabled) items.push({ value: "upi", label: "UPI / QR Code" });
   if (opts.cash_enabled) items.push({ value: "cash", label: "Cash" });
-  if (opts.card_enabled || opts.bank_transfer_enabled) {
-    const label =
-      opts.card_enabled && opts.bank_transfer_enabled
-        ? "Bank Transfer / Card"
-        : opts.card_enabled
-          ? "Card"
-          : "Bank Transfer";
-    items.push({ value: "manual", label });
-  }
   return items.length > 0 ? items : [{ value: "cash", label: "Cash" }];
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useDataStore } from "@/lib/use-store";
 import { useBusinessScope } from "@/lib/business-scope";
 import { formatCurrency, formatDate, buildWhatsAppLink } from "@/lib/utils";
+import { getEnabledMemberPaymentModes } from "@/lib/payment-options";
 import {
   UserPlus,
   Search,
@@ -22,6 +23,7 @@ import {
   Check,
   Sparkles,
   TrendingUp,
+  MoreHorizontal,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -137,6 +139,26 @@ export default function LeadsPage() {
   const [addLeadOpen, setAddLeadOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreActionsOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setMoreActionsOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreActionsOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [moreActionsOpen]);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [importBanner, setImportBanner] = useState<string | null>(null);
   const [editModalLead, setEditModalLead] = useState<Lead | null>(null);
@@ -428,23 +450,52 @@ export default function LeadsPage() {
         description="Track enquiries from walk-ins and your public form, schedule follow-ups, and convert to members in one click."
         actions={
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setExportModalOpen(true)}
-              className="text-xs gap-1.5 h-9"
-            >
-              <Download className="w-3.5 h-3.5" /> Export
-              {selectedLeadIds.length > 0 ? ` (${selectedLeadIds.length})` : ""}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setImportModalOpen(true)}
-              className="text-xs gap-1.5 h-9"
-            >
-              <Upload className="w-3.5 h-3.5" /> Import
-            </Button>
+            <div className="relative" ref={moreActionsRef}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setMoreActionsOpen((open) => !open)}
+                aria-expanded={moreActionsOpen}
+                aria-haspopup="menu"
+                className="text-xs gap-1.5 h-9 border-[#EAE5EF] text-[#18121F]"
+              >
+                <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" /> More
+                {selectedLeadIds.length > 0 ? ` (${selectedLeadIds.length})` : ""}
+              </Button>
+              {moreActionsOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-52 rounded-xl border border-[#EAE5EF] bg-white p-1 shadow-lg z-30"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      setExportModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC] transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                    Export (Excel / CSV)
+                    {selectedLeadIds.length > 0 ? ` (${selectedLeadIds.length})` : ""}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      setImportModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC] transition cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                    Import Leads
+                  </button>
+                </div>
+              )}
+            </div>
             <Button
               size="sm"
               onClick={() => setAddLeadOpen(true)}
@@ -547,39 +598,46 @@ export default function LeadsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                const url =
-                  typeof window !== "undefined"
-                    ? `${window.location.origin}/${currentBusiness.public_username}`
-                    : `/${currentBusiness.public_username}`;
-                navigator.clipboard?.writeText(url);
-                setCopiedLink(true);
-                window.setTimeout(() => setCopiedLink(false), 2000);
-              }}
-              className="h-8 text-xs gap-1.5 bg-white"
-            >
-              {copiedLink ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-              {copiedLink ? "Copied!" : "Copy Website URL"}
-            </Button>
+            {currentBusiness.public_website_published && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const url =
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/${currentBusiness.public_username}`
+                      : `/${currentBusiness.public_username}`;
+                  navigator.clipboard?.writeText(url);
+                  setCopiedLink(true);
+                  window.setTimeout(() => setCopiedLink(false), 2000);
+                }}
+                className="h-8 text-xs gap-1.5 bg-white"
+              >
+                {copiedLink ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedLink ? "Copied!" : "Copy Website URL"}
+              </Button>
+            )}
             <a
-              href={`/${currentBusiness.public_username}?preview=1`}
+              href={
+                currentBusiness.public_website_published
+                  ? `/${currentBusiness.public_username}`
+                  : `/${currentBusiness.public_username}?preview=1`
+              }
               target="_blank"
               rel="noopener noreferrer"
             >
               <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 bg-white">
-                <ExternalLink className="h-3.5 w-3.5" /> Preview
+                <ExternalLink className="h-3.5 w-3.5" />
+                {currentBusiness.public_website_published ? "View Website" : "Preview"}
               </Button>
             </a>
             <Link href="/business/settings?tab=website">
               <Button size="sm" variant="secondary" className="h-8 text-xs">
-                Configure Website
+                {currentBusiness.public_website_published ? "Configure Website" : "Publish Website"}
               </Button>
             </Link>
           </div>
@@ -1309,7 +1367,13 @@ export default function LeadsPage() {
                 <label className="text-xs font-semibold text-[#18121F]">Payment Mode</label>
                 <select
                   className="w-full h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
-                  value={convertForm.paymentMode}
+                  value={
+                    getEnabledMemberPaymentModes(currentBusiness?.payment_options).some(
+                      (m) => m.value === convertForm.paymentMode
+                    )
+                      ? convertForm.paymentMode
+                      : getEnabledMemberPaymentModes(currentBusiness?.payment_options)[0].value
+                  }
                   onChange={(e) =>
                     setConvertForm({
                       ...convertForm,
@@ -1317,9 +1381,11 @@ export default function LeadsPage() {
                     })
                   }
                 >
-                  <option value="upi">UPI / QR Code</option>
-                  <option value="cash">Cash</option>
-                  <option value="manual">Bank Transfer / Card</option>
+                  {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

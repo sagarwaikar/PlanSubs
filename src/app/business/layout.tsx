@@ -4,6 +4,7 @@ import { BusinessSidebar } from "@/components/layout/business-sidebar";
 import { requireRole } from "@/lib/supabase/auth";
 import { BusinessScopeProvider } from "@/lib/business-scope";
 import { BusinessThemeScope } from "@/components/business/business-theme-scope";
+import { SystemAnnouncementBanner } from "@/components/business/system-announcement-banner";
 import { getBusinessPaymentOptions } from "@/lib/payment-options-server";
 
 async function BusinessAccessGuard({ children }: { children: React.ReactNode }) {
@@ -22,6 +23,7 @@ async function BusinessAccessGuard({ children }: { children: React.ReactNode }) 
             <Suspense fallback={<div className="h-[var(--memsubs-header-h)] border-b border-[#EAE5EF] bg-white" />}>
               <PlatformHeader />
             </Suspense>
+            <SystemAnnouncementBanner />
             <main className="mx-auto min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8 max-w-[1440px] w-full">
               {children}
             </main>
