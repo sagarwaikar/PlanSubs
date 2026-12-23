@@ -18,6 +18,19 @@ All notable changes to MemSubs should be documented in this file.
 
 ---
 
+## [2026-12-23] — Attendance GPS Location Persistence & QR Copy Fixes
+
+### Fixed
+- Fixed `saveLocalBusinessBranding` in `src/lib/business-branding-server.ts` so omitted (`undefined`) fields in partial `PATCH /api/business/profile` requests no longer overwrite existing persisted fields (preventing Save Profile from wiping saved Attendance GPS coordinates, and preventing Save Business Location from wiping saved profile overrides in local dev mode).
+- Cleared stale `attendance_location_address` in `src/app/business/settings/page.tsx` whenever coordinates are updated via Device GPS, map click/pin drag, or manual coordinate entry so mismatched addresses are not kept.
+- Relaxed `QR_ATTENDANCE_MAX_ACCURACY_METRES` from `30 m` to `100 m` in `src/lib/attendance-gps.ts` (keeping the `100 m` check-in radius) so real indoor smartphone GPS fixes (`35–75 m`) succeed while coarse desktop/IP readings (`> 100 m`) remain blocked.
+- Guarded **Use Current Device Location** in `src/app/business/settings/page.tsx` to reject low-accuracy device readings (`> 100 m`, e.g., `10,000 m` laptop IP location) and prompt the Business Admin to use **Search Map**, drag the pin, or enter coordinates manually.
+- Updated GPS validation messages (`src/lib/attendance-gps.ts`), map search placeholder (`src/components/business/attendance-location-picker.tsx`), and QR desk poster notice (`src/components/business/qr-attendance-poster-card.tsx`) to use business-agnostic wording and accurately describe 100 m GPS verification.
+- Added an always-visible scannable QR code section to `src/app/a/[qr-token]/qr-checkin-form.tsx` so reception screens/desktops always display a phone-scannable QR code regardless of desktop GPS state.
+- Added regression coverage in `tests/attendance-location-workflow.test.ts` and updated assertions in `tests/attendance-gps.test.ts` and `tests/mysql-stage5.test.ts`.
+
+---
+
 ## [2026-12-22] — Optional Public Business Website & Super Admin-Controlled Public Username
 
 ### Added

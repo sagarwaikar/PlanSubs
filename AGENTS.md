@@ -95,5 +95,5 @@ MemSubs is a multi-tenant membership and renewal management SaaS for gyms, coach
   - `src/proxy.ts`, `src/lib/supabase/auth.ts`, and `src/lib/mysql-auth-server.ts` (session cookies, expiry, role redirects).
   - `src/lib/mysql-business-server.ts` and `src/lib/member-financials.ts` (partial payments, renewals, balance allocation).
   - `src/app/api/admin/businesses/[id]/members/route.ts` (DPDP permanent erasure and photo file cleanup).
-  - `src/lib/attendance-gps.ts` and `src/lib/mysql-attendance-server.ts` (100 m radius / 30 m GPS accuracy enforcement).
+  - `src/lib/attendance-gps.ts` and `src/lib/mysql-attendance-server.ts` (100 m radius / 100 m GPS accuracy enforcement).
   - `src/lib/public-enquiry-server.ts` and `src/lib/mysql-leads-server.ts` (public rate limits and Super Admin permission gating).

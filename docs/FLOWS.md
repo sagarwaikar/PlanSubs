@@ -142,7 +142,7 @@ Verified in `src/app/api/business/attendance/route.ts`, `src/app/a/[qr-token]/qr
 ```mermaid
 flowchart TD
     Scan["Member opens /a/[qr-token]"] --> GPS["Browser GPS reading"]
-    GPS --> Acc{"GPS accuracy <= 30 m?"}
+    GPS --> Acc{"GPS accuracy <= 100 m?"}
     Acc -- No --> BlockGPS["Block check-in & ask user to move near entrance"]
     Acc -- Yes --> Post["POST /api/public/attendance/qr-checkin"]
     Post --> ServerChecks["Server verifies: business active, qr_attendance_enabled, distance <= 100 m, rate limit"]

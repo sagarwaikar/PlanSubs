@@ -16,8 +16,8 @@ export interface LocalBusinessBrandingRecord {
   upi_id?: string;
   upi_name?: string;
   upi_qr_url?: string;
-  attendance_latitude?: number;
-  attendance_longitude?: number;
+  attendance_latitude?: number | null;
+  attendance_longitude?: number | null;
   attendance_location_accuracy_m?: number | null;
   attendance_location_updated_at?: string;
   attendance_location_address?: string | null;
@@ -102,11 +102,20 @@ export function saveLocalBusinessBranding(
 ): LocalBusinessBrandingRecord {
   const all = readBrandingFile();
   const current = all[businessId] || {};
+  const definedUpdates: Partial<LocalBusinessBrandingRecord> = {};
+  for (const [key, value] of Object.entries(updates) as [
+    keyof LocalBusinessBrandingRecord,
+    LocalBusinessBrandingRecord[keyof LocalBusinessBrandingRecord],
+  ][]) {
+    if (value !== undefined) {
+      (definedUpdates as Record<string, unknown>)[key] = value;
+    }
+  }
   const next: LocalBusinessBrandingRecord = {
     ...current,
-    ...updates,
-    brand_theme: updates.brand_theme
-      ? sanitizeBrandTheme(updates.brand_theme)
+    ...definedUpdates,
+    brand_theme: definedUpdates.brand_theme
+      ? sanitizeBrandTheme(definedUpdates.brand_theme)
       : current.brand_theme,
   };
   all[businessId] = next;

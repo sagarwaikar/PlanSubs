@@ -842,7 +842,7 @@ describe("Stage 5: MySQL Public Enquiries, Leads, Attendance, Imports, Exports &
     expect(info.isOpen).toBe(true);
     expect(info.business?.name).toBe("Apex Gym");
 
-    // Reject poor GPS accuracy (>30m)
+    // Reject poor GPS accuracy (>100m)
     const badAcc = await submitQrAttendanceCheckIn({
       qrToken: "qr_token_a",
       phone: "9876543210",
@@ -850,7 +850,7 @@ describe("Stage 5: MySQL Public Enquiries, Leads, Attendance, Imports, Exports &
       ipAddress: "10.0.0.2",
       latitude: 18.5204,
       longitude: 73.8567,
-      accuracy: 45,
+      accuracy: 150,
     });
     expect(badAcc.ok).toBe(false);
     if (!badAcc.ok) expect(badAcc.statusCode).toBe(403);
@@ -881,7 +881,7 @@ describe("Stage 5: MySQL Public Enquiries, Leads, Attendance, Imports, Exports &
     expect(wrongPin.ok).toBe(false);
     if (!wrongPin.ok) expect(wrongPin.statusCode).toBe(401);
 
-    // Valid check-in inside 100m with <= 30m accuracy
+    // Valid check-in inside 100m with <= 100m accuracy
     const valid = await submitQrAttendanceCheckIn({
       qrToken: "qr_token_a",
       phone: "9876543210",

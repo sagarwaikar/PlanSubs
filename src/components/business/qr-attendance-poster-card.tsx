@@ -214,7 +214,7 @@ export function QrAttendancePosterCard({
           <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-900 flex items-start gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <span>
-              Static QR codes provide fast self-service check-in via mobile number + last 4 digits PIN, but do not guarantee physical presence on premises. Regenerate the QR code immediately if a link is leaked.
+              Members verify check-in using their registered mobile number, 4-digit PIN, and live GPS location within 100 metres of your configured business coordinates. Regenerate the QR code immediately if a link is leaked.
             </span>
           </div>
 

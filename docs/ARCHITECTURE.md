@@ -61,7 +61,7 @@ All `51` API route handlers reside under `src/app/api/` and follow a consistent 
    - `mysql-auth-server.ts` — `scrypt` hashing, login, revocable sessions, password change/reset.
    - `mysql-admin-server.ts` & `admin-server.ts` — Business lifecycle, SaaS plans, SaaS payments, SaaS renewals, platform settings.
    - `mysql-business-server.ts` — Member CRUD, renewals, partial payments, pause/resume, archive/restore, plans, templates.
-   - `mysql-attendance-server.ts` & `attendance-gps.ts` — Manual & GPS-verified QR check-in (100 m radius, 30 m accuracy).
+   - `mysql-attendance-server.ts` & `attendance-gps.ts` — Manual & GPS-verified QR check-in (100 m radius, 100 m accuracy).
    - `mysql-leads-server.ts` & `public-enquiry-server.ts` — Public enquiry form, leads CRUD, lead-to-member conversion.
    - `mysql-import-server.ts`, `import-engine.ts`, `export-server.ts` — CSV/Excel parsing, validation, idempotent commits, and formula-sanitized exports.
    - `member-financials.ts` — Authoritative multi-term balance and renewal calculations.

@@ -60,7 +60,10 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { COMMON_TIMEZONES, DEFAULT_BUSINESS_TIMEZONE } from "@/lib/attendance-utils";
-import { QR_ATTENDANCE_ALLOWED_RADIUS_METRES } from "@/lib/attendance-gps";
+import {
+  QR_ATTENDANCE_ALLOWED_RADIUS_METRES,
+  QR_ATTENDANCE_MAX_ACCURACY_METRES,
+} from "@/lib/attendance-gps";
 import { getEnabledPaymentMethods, isDirectUpiEnabled } from "@/lib/payment-options";
 import { processSafeLogoUpload } from "@/lib/brand-themes";
 import type { AttendanceLocationValue } from "@/components/business/attendance-location-picker";
@@ -399,6 +402,13 @@ export default function BusinessSettingsPage() {
         const acc = Number.isFinite(position.coords.accuracy)
           ? Number(position.coords.accuracy.toFixed(2))
           : null;
+        if (acc !== null && acc > QR_ATTENDANCE_MAX_ACCURACY_METRES) {
+          setLocationBusy(false);
+          setLocationError(
+            `This device returned low location accuracy (${Math.round(acc)} m; must be within ${QR_ATTENDANCE_MAX_ACCURACY_METRES} m). Laptops and desktops often use approximate IP location — please use Search Map, drag the pin onto your building, or enter Latitude & Longitude manually.`
+          );
+          return;
+        }
         setDraftLatInput(String(lat));
         setDraftLngInput(String(lng));
         setProfileForm((current) => ({
@@ -406,7 +416,7 @@ export default function BusinessSettingsPage() {
           attendance_latitude: lat,
           attendance_longitude: lng,
           attendance_location_accuracy_m: acc,
-          attendance_location_address: current.attendance_location_address || "",
+          attendance_location_address: "",
         }));
         setLocationBusy(false);
       },
@@ -432,8 +442,7 @@ export default function BusinessSettingsPage() {
       attendance_latitude: location.latitude,
       attendance_longitude: location.longitude,
       attendance_location_accuracy_m: location.accuracy ?? null,
-      attendance_location_address:
-        location.address !== undefined ? location.address : current.attendance_location_address,
+      attendance_location_address: location.address ?? "",
     }));
   };
 
@@ -1180,6 +1189,7 @@ export default function BusinessSettingsPage() {
                                     attendance_latitude:
                                       raw.trim() !== "" && Number.isFinite(num) ? num : null,
                                     attendance_location_accuracy_m: null,
+                                    attendance_location_address: "",
                                   }));
                                 }}
                               />
@@ -1206,6 +1216,7 @@ export default function BusinessSettingsPage() {
                                     attendance_longitude:
                                       raw.trim() !== "" && Number.isFinite(num) ? num : null,
                                     attendance_location_accuracy_m: null,
+                                    attendance_location_address: "",
                                   }));
                                 }}
                               />

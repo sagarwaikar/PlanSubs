@@ -157,7 +157,7 @@ export function AttendanceLocationPicker({
               void searchAddress();
             }
           }}
-          placeholder="Search gym address, landmark, or area"
+          placeholder="Search business address, landmark, or area"
           aria-label="Search business address or place"
         />
         <Button
