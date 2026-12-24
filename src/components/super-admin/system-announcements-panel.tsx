@@ -124,8 +124,42 @@ export function SystemAnnouncementsPanel({ onNotify }: SystemAnnouncementsPanelP
   }, [onNotify]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+    (async () => {
+      try {
+        const [annRes, bizRes] = await Promise.all([
+          fetch("/api/admin/announcements", { cache: "no-store" }),
+          fetch("/api/admin/businesses", { cache: "no-store" }),
+        ]);
+        if (!active) return;
+        if (annRes.ok) {
+          const annData = (await annRes.json()) as { announcements?: SystemAnnouncementRecord[] };
+          if (active && Array.isArray(annData.announcements)) {
+            setAnnouncements(annData.announcements);
+          }
+        }
+        if (bizRes.ok) {
+          const bizData = (await bizRes.json()) as { businesses?: BusinessOption[] };
+          if (active && Array.isArray(bizData.businesses)) {
+            setBusinesses(
+              bizData.businesses.map((b) => ({
+                id: b.id,
+                name: b.name,
+                business_code: b.business_code,
+              }))
+            );
+          }
+        }
+      } catch {
+        if (active) onNotify?.("error", "Could not load system announcements.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [onNotify]);
 
   const counts = useMemo(() => {
     const map: Record<AnnouncementStatus, number> = {

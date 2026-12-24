@@ -460,19 +460,22 @@ export default function RenewalsPaymentsPage() {
     }
   };
 
+  const getTargetUnpaidMembership = (member: Member | null) => {
+    if (!member) return undefined;
+    if (member.current_membership && member.current_membership.balance_amount > 0) {
+      return member.current_membership;
+    }
+    const unpaidOlderTerm = businessMemberships
+      .filter((ms) => ms.member_id === member.id && ms.balance_amount > 0)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    return unpaidOlderTerm || member.current_membership;
+  };
+
   // Collect balance submit
   const handleCollectBalanceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetMember = collectBalanceModal;
-    const unpaidOlderTerm = targetMember
-      ? businessMemberships
-          .filter((ms) => ms.member_id === targetMember.id && ms.balance_amount > 0)
-          .sort((a, b) => a.created_at.localeCompare(b.created_at))[0]
-      : undefined;
-    const targetMembership =
-      targetMember?.current_membership && targetMember.current_membership.balance_amount > 0
-        ? targetMember.current_membership
-        : unpaidOlderTerm || targetMember?.current_membership;
+    const targetMembership = getTargetUnpaidMembership(targetMember);
     if (!targetMember || !targetMembership) return;
     setCollectBalanceError(null);
     const planName = targetMembership.plan_name || "Membership";
@@ -512,7 +515,10 @@ export default function RenewalsPaymentsPage() {
   };
 
   const handleSendPaymentReminder = (member: Member) => {
-    const due = member.current_membership?.balance_amount || 0;
+    const due =
+      memberFinancialsMap.get(member.id)?.totalPending ??
+      member.current_membership?.balance_amount ??
+      0;
     const planName = member.current_membership?.plan_name || "your membership";
     const upiNote =
       isDirectUpiEnabled(currentBusiness?.payment_options) && currentBusiness?.upi_id
@@ -685,8 +691,13 @@ export default function RenewalsPaymentsPage() {
                   setActiveTab("balances");
                   if (membersWithBalance.length > 0) {
                     const target = membersWithBalance[0];
+                    const targetMembership = getTargetUnpaidMembership(target);
                     setCollectBalanceModal(target);
-                    setCollectAmount(target.current_membership?.balance_amount || 0);
+                    setCollectAmount(
+                      targetMembership?.balance_amount ||
+                        memberFinancialsMap.get(target.id)?.totalPending ||
+                        0
+                    );
                     setCollectMode("upi");
                     setCollectRef("");
                     setCollectNotes("");
@@ -1698,11 +1709,21 @@ export default function RenewalsPaymentsPage() {
           <DialogTitle>Collect Balance — {collectBalanceModal?.full_name}</DialogTitle>
           <DialogDescription>
             Outstanding balance:{" "}
-            {formatCurrency(collectBalanceModal?.current_membership?.balance_amount || 0)}
+            {formatCurrency(
+              collectBalanceModal
+                ? memberFinancialsMap.get(collectBalanceModal.id)?.totalPending || 0
+                : 0
+            )}
           </DialogDescription>
         </DialogHeader>
 
-        {collectBalanceModal && (
+        {collectBalanceModal && (() => {
+          const activeTargetMembership = getTargetUnpaidMembership(collectBalanceModal);
+          const maxCollectable =
+            activeTargetMembership?.balance_amount ||
+            memberFinancialsMap.get(collectBalanceModal.id)?.totalPending ||
+            undefined;
+          return (
           <form onSubmit={handleCollectBalanceSubmit} className="space-y-4">
             {membersWithBalance.length > 1 && (
               <div className="space-y-1">
@@ -1713,8 +1734,13 @@ export default function RenewalsPaymentsPage() {
                   onChange={(e) => {
                     const nextMember = membersWithBalance.find((m) => m.id === e.target.value);
                     if (nextMember) {
+                      const nextTarget = getTargetUnpaidMembership(nextMember);
                       setCollectBalanceModal(nextMember);
-                      setCollectAmount(nextMember.current_membership?.balance_amount || 0);
+                      setCollectAmount(
+                        nextTarget?.balance_amount ||
+                          memberFinancialsMap.get(nextMember.id)?.totalPending ||
+                          0
+                      );
                       setCollectBalanceError(null);
                     }
                   }}
@@ -1722,7 +1748,7 @@ export default function RenewalsPaymentsPage() {
                   {membersWithBalance.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.full_name} ({m.member_code}) — Due{" "}
-                      {formatCurrency(m.current_membership?.balance_amount || 0)}
+                      {formatCurrency(memberFinancialsMap.get(m.id)?.totalPending || 0)}
                     </option>
                   ))}
                 </select>
@@ -1737,7 +1763,7 @@ export default function RenewalsPaymentsPage() {
                 <Input
                   type="number"
                   min={1}
-                  max={collectBalanceModal.current_membership?.balance_amount || undefined}
+                  max={maxCollectable}
                   required
                   value={collectAmount}
                   onChange={(e) => setCollectAmount(Number(e.target.value))}
@@ -1830,7 +1856,8 @@ export default function RenewalsPaymentsPage() {
               </Button>
             </DialogFooter>
           </form>
-        )}
+          );
+        })()}
       </Dialog>
 
       {/* ============================================================== */}

@@ -44,7 +44,9 @@ import { BusinessBrandMark } from "@/components/layout/business-brand-mark";
 import { MemberCapacityBanner } from "@/components/business/member-capacity-banner";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { QuickAttendanceBar } from "@/components/members/quick-attendance-bar";
-import type { Lead } from "@/types";
+import { getMemberAuthoritativeFinancialTotals } from "@/lib/member-financials";
+import { getEnabledMemberPaymentModes } from "@/lib/payment-options";
+import type { Lead, Member, PaymentMode } from "@/types";
 
 export default function BusinessDashboardPage() {
   const router = useRouter();
@@ -52,6 +54,7 @@ export default function BusinessDashboardPage() {
   const {
     currentBusiness,
     businessMembers,
+    businessMemberships,
     businessPlans,
     businessPayments,
     businessLeads,
@@ -162,7 +165,7 @@ export default function BusinessDashboardPage() {
   const [paymentForm, setPaymentForm] = useState({
     membershipId: "",
     amount: 0,
-    paymentMode: "upi" as "cash" | "upi" | "manual" | "razorpay",
+    paymentMode: "upi" as PaymentMode,
     transactionRef: "",
     notes: "",
   });
@@ -179,9 +182,33 @@ export default function BusinessDashboardPage() {
     : [];
   const expiredMembers = nonArchivedMembers.filter((m) => m.status === "expired");
 
-  const totalOutstandingBalance = nonArchivedMembers.reduce((acc, m) => {
-    return acc + (m.current_membership?.balance_amount || 0);
-  }, 0);
+  const memberFinancialsMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getMemberAuthoritativeFinancialTotals>>();
+    for (const m of nonArchivedMembers) {
+      map.set(m.id, getMemberAuthoritativeFinancialTotals(m, businessMemberships, businessPayments));
+    }
+    return map;
+  }, [nonArchivedMembers, businessMemberships, businessPayments]);
+
+  const getTargetUnpaidMembership = (member: Member) => {
+    if (member.current_membership && member.current_membership.balance_amount > 0) {
+      return member.current_membership;
+    }
+    const unpaidOlderTerm = businessMemberships
+      .filter((ms) => ms.member_id === member.id && ms.balance_amount > 0)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    return unpaidOlderTerm || member.current_membership;
+  };
+
+  const membersWithBalance = useMemo(
+    () => nonArchivedMembers.filter((m) => (memberFinancialsMap.get(m.id)?.totalPending || 0) > 0),
+    [nonArchivedMembers, memberFinancialsMap]
+  );
+
+  const totalOutstandingBalance = membersWithBalance.reduce(
+    (acc, m) => acc + (memberFinancialsMap.get(m.id)?.totalPending || 0),
+    0
+  );
 
   const totalCollection = businessPayments.reduce((acc, p) => acc + p.amount, 0);
 
@@ -189,10 +216,6 @@ export default function BusinessDashboardPage() {
     (m) =>
       m.status === "expiring_soon" ||
       (gracePeriodEnabled && m.status === "grace_period")
-  );
-
-  const membersWithBalance = nonArchivedMembers.filter(
-    (m) => (m.current_membership?.balance_amount || 0) > 0
   );
 
   const paymentTrend = businessPayments
@@ -362,10 +385,15 @@ export default function BusinessDashboardPage() {
 
   const openCollectModal = () => {
     if (membersWithBalance.length > 0) {
+      const firstMember = membersWithBalance[0];
+      const targetMembership = getTargetUnpaidMembership(firstMember);
       setPaymentForm((prev) => ({
         ...prev,
-        membershipId: membersWithBalance[0].current_membership?.id || "",
-        amount: membersWithBalance[0].current_membership?.balance_amount || 0,
+        membershipId: targetMembership?.id || "",
+        amount:
+          targetMembership?.balance_amount ||
+          memberFinancialsMap.get(firstMember.id)?.totalPending ||
+          0,
       }));
     }
     setPaymentError(null);
@@ -545,51 +573,18 @@ export default function BusinessDashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           <StatCard
             label="Active Members"
-            value={<AnimatedNumber value={activeMembers.length} />}
+            value={<AnimatedNumber value={activePoolCount} />}
             icon={<Users className="w-5 h-5" />}
             tone="brand"
-            progressPercent={
-              memberCapacity && !memberCapacity.is_unlimited && memberCapacity.usage_percent !== null
-                ? memberCapacity.usage_percent
-                : undefined
-            }
             subtitle={
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-semibold text-[#18121F]">
-                    {nonArchivedMembers.length} total
-                  </span>
-                  <span>•</span>
-                  <span className={expiredMembers.length > 0 ? "text-rose-600 font-medium" : ""}>
-                    {expiredMembers.length} expired
-                  </span>
-                </div>
-                {memberCapacity &&
-                  memberCapacity.status !== "unavailable" &&
-                  memberCapacity.member_count !== null && (
-                    <div className="pt-1.5 border-t border-[#F1ECF5] flex items-center justify-between text-[11px] font-medium text-[#18121F] tabular-nums gap-2">
-                      <span>
-                        {memberCapacity.is_unlimited || memberCapacity.member_limit === null
-                          ? `${memberCapacity.member_count} members (Unlimited)`
-                          : `${memberCapacity.member_count} / ${memberCapacity.member_limit} members used`}
-                      </span>
-                      {!memberCapacity.is_unlimited && memberCapacity.usage_percent !== null && (
-                        <span
-                          className={
-                            memberCapacity.status === "exceeded" ||
-                            memberCapacity.status === "limit_reached"
-                              ? "text-rose-600 font-semibold"
-                              : memberCapacity.status === "upgrade_90" ||
-                                  memberCapacity.status === "warning_80"
-                                ? "text-amber-700 font-semibold"
-                                : "text-[#5F5768]"
-                          }
-                        >
-                          {memberCapacity.usage_percent}%
-                        </span>
-                      )}
-                    </div>
-                  )}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-semibold text-[#18121F]">
+                  {nonArchivedMembers.length} total
+                </span>
+                <span>•</span>
+                <span className={expiredMembers.length > 0 ? "text-rose-600 font-medium" : ""}>
+                  {expiredMembers.length} expired
+                </span>
               </div>
             }
           />
@@ -630,17 +625,6 @@ export default function BusinessDashboardPage() {
                     membersWithBalance.length === 1 ? "member" : "members"
                   } with dues`
                 : "All dues cleared!"
-            }
-            action={
-              totalOutstandingBalance > 0 ? (
-                <Button
-                  size="sm"
-                  onClick={openCollectModal}
-                  className="w-full h-9 text-xs gap-1.5 bg-rose-600 hover:bg-rose-700 text-white shadow-xs"
-                >
-                  <CreditCard className="w-3.5 h-3.5" /> Collect
-                </Button>
-              ) : undefined
             }
           />
 
@@ -1331,20 +1315,27 @@ export default function BusinessDashboardPage() {
                   value={paymentForm.membershipId}
                   onChange={(e) => {
                     const m = membersWithBalance.find(
-                      (item) => item.current_membership?.id === e.target.value
+                      (item) => getTargetUnpaidMembership(item)?.id === e.target.value
                     );
+                    const targetMembership = m ? getTargetUnpaidMembership(m) : undefined;
                     setPaymentForm({
                       ...paymentForm,
                       membershipId: e.target.value,
-                      amount: m?.current_membership?.balance_amount || 0,
+                      amount:
+                        targetMembership?.balance_amount ||
+                        (m ? memberFinancialsMap.get(m.id)?.totalPending || 0 : 0),
                     });
                   }}
                 >
-                  {membersWithBalance.map((m) => (
-                    <option key={m.id} value={m.current_membership?.id || ""}>
-                      {m.full_name} — Due {formatCurrency(m.current_membership?.balance_amount || 0)}
-                    </option>
-                  ))}
+                  {membersWithBalance.map((m) => {
+                    const targetMembership = getTargetUnpaidMembership(m);
+                    return (
+                      <option key={m.id} value={targetMembership?.id || ""}>
+                        {m.full_name} — Due{" "}
+                        {formatCurrency(memberFinancialsMap.get(m.id)?.totalPending || 0)}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1368,13 +1359,15 @@ export default function BusinessDashboardPage() {
                     onChange={(e) =>
                       setPaymentForm({
                         ...paymentForm,
-                        paymentMode: e.target.value as typeof paymentForm.paymentMode,
+                        paymentMode: e.target.value as PaymentMode,
                       })
                     }
                   >
-                    <option value="upi">UPI / QR</option>
-                    <option value="cash">Cash</option>
-                    <option value="manual">Bank Transfer</option>
+                    {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                      <option key={mode.value} value={mode.value}>
+                        {mode.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

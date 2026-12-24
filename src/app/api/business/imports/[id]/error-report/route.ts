@@ -40,9 +40,11 @@ export async function GET(
       },
     });
   } catch (err: unknown) {
-    return noStoreJson(
-      { error: logAndBuildSafeError("business_import_error_report", err, "Failed to generate error report.") },
-      { status: 500 }
+    const safe = logAndBuildSafeError(
+      "business_import_error_report",
+      err,
+      "Failed to generate error report."
     );
+    return noStoreJson({ error: safe.publicMessage, errorId: safe.errorId }, { status: 500 });
   }
 }

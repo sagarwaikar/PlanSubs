@@ -25,7 +25,6 @@ export function AnimatedNumber({
 
   useEffect(() => {
     if (prefersReduced) {
-      setDisplay(safeTarget);
       previousRef.current = safeTarget;
       return;
     }
@@ -60,7 +59,7 @@ export function AnimatedNumber({
     };
   }, [safeTarget, durationMs, prefersReduced]);
 
-  const rounded = Math.round(display);
+  const rounded = Math.round(prefersReduced ? safeTarget : display);
   return (
     <span className={className}>
       {formatter ? formatter(rounded) : rounded.toLocaleString("en-IN")}

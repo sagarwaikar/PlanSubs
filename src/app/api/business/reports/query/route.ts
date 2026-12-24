@@ -34,6 +34,28 @@ export async function POST(request: NextRequest) {
   if (!parsed.ok) return noStoreJson({ error: parsed.error }, { status: parsed.status });
   const body = parsed.data;
   const reportKey = typeof body.reportKey === "string" ? body.reportKey : "member_directory";
+
+  const leadsReportKeys = new Set([
+    "leads_combined",
+    "leads_directory",
+    "lead_report",
+    "lead_status",
+    "followup_history",
+    "conversion_details",
+  ]);
+  const attendanceReportKeys = new Set([
+    "attendance_combined",
+    "daily_attendance",
+    "member_attendance",
+    "attendance_sources",
+    "attendance_report",
+  ]);
+  if (leadsReportKeys.has(reportKey) && auth.context?.business?.leads_management_enabled === false) {
+    return noStoreJson({ error: "Leads Management is disabled for this business." }, { status: 403 });
+  }
+  if (attendanceReportKeys.has(reportKey) && auth.context?.business?.attendance_enabled === false) {
+    return noStoreJson({ error: "Attendance tracking is disabled for this business." }, { status: 403 });
+  }
   const page = Math.max(1, Number(body.page) || 1);
   const pageSize = Math.min(PAGE_SIZE_MAX, Math.max(10, Number(body.pageSize) || 25));
   const search = typeof body.search === "string" ? body.search.trim().toLowerCase() : "";

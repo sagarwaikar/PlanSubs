@@ -48,8 +48,18 @@ export async function POST(request: NextRequest) {
   if (!mod) {
     return noStoreJson({ error: "Invalid export module." }, { status: 400 });
   }
-  if (mod === "leads" && auth.context?.business?.leads_management_enabled === false) {
+  const reportKey = typeof body.reportKey === "string" ? body.reportKey : undefined;
+  if (
+    (mod === "leads" || (mod === "business_reports" && reportKey === "leads_combined")) &&
+    auth.context?.business?.leads_management_enabled === false
+  ) {
     return noStoreJson({ error: "Leads Management is disabled for this business." }, { status: 403 });
+  }
+  if (
+    (mod === "attendance" || (mod === "business_reports" && reportKey === "attendance_combined")) &&
+    auth.context?.business?.attendance_enabled === false
+  ) {
+    return noStoreJson({ error: "Attendance tracking is disabled for this business." }, { status: 403 });
   }
 
   const format: ExportFormat = body.format === "csv" ? "csv" : "xlsx";
@@ -62,7 +72,7 @@ export async function POST(request: NextRequest) {
       module: mod,
       format,
       preset: typeof body.preset === "string" ? body.preset : undefined,
-      reportKey: typeof body.reportKey === "string" ? body.reportKey : undefined,
+      reportKey,
       dateFrom: typeof body.dateFrom === "string" && body.dateFrom ? body.dateFrom : undefined,
       dateTo: typeof body.dateTo === "string" && body.dateTo ? body.dateTo : undefined,
       statusFilter: typeof body.statusFilter === "string" ? body.statusFilter : undefined,
@@ -100,9 +110,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err: unknown) {
-    return noStoreJson(
-      { error: logAndBuildSafeError("business_export_generate", err, "Failed to generate export.") },
-      { status: 400 }
-    );
+    const safe = logAndBuildSafeError("business_export_generate", err, "Failed to generate export.");
+    return noStoreJson({ error: safe.publicMessage, errorId: safe.errorId }, { status: 400 });
   }
 }

@@ -19,11 +19,14 @@ const getCachedResolution = cache(async (username: string) => {
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string }>;
+  searchParams: Promise<{ preview?: string }>;
 }): Promise<Metadata> {
   await connection();
   const { username } = await params;
+  const { preview } = await searchParams;
   const clean = username.trim().toLowerCase();
   if (RESERVED_PUBLIC_USERNAMES.has(clean)) {
     return { title: "Page Not Found", robots: { index: false, follow: false } };
@@ -38,8 +41,20 @@ export async function generateMetadata({
   const isPublishedWebsite =
     data.is_active && data.public_website_enabled && data.public_website_published;
 
-  // Never expose unpublished or disabled business details in page metadata
+  // Never expose unpublished or disabled business details in page metadata to unauthenticated visitors
   if (!isPublishedWebsite) {
+    if (preview === "1") {
+      const authCtx = await getAuthContext({ includeCapacity: false }).catch(() => null);
+      const canPreview =
+        authCtx?.role === "super_admin" ||
+        (authCtx?.role === "business_admin" && authCtx.businessId === data.id);
+      if (canPreview) {
+        return {
+          title: `Preview: ${data.business_name}`,
+          robots: { index: false, follow: false },
+        };
+      }
+    }
     return {
       title: "Page Not Found",
       robots: { index: false, follow: false },

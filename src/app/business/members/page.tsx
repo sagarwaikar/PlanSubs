@@ -565,10 +565,16 @@ export default function MembersPage() {
           />
           <StatCard
             label="Active Members"
-            value={!memberDataReady ? "—" : <AnimatedNumber value={countActive} />}
+            value={
+              !memberDataReady ? "—" : <AnimatedNumber value={countActive + countExpiring} />
+            }
             icon={<UserCheck className="w-5 h-5" />}
             tone="emerald"
-            subtitle="Currently active plans"
+            subtitle={
+              countExpiring > 0
+                ? `Includes ${countExpiring} expiring soon`
+                : "Valid memberships right now"
+            }
           />
           <StatCard
             label="Expiring Soon"

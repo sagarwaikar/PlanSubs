@@ -26,7 +26,7 @@ MemSubs is a multi-tenant membership and renewal management SaaS for gyms, coach
 - **Language:** TypeScript `^5` (strict mode).
 - **Styling & UI:** Tailwind CSS v4, custom shadcn-style components in `src/components/ui/`, `lucide-react`, `motion/react`, `sonner`, and lazy-loaded `canvas-confetti`.
 - **Database & ORM:** MySQL + Prisma `^6.19.3` (`prisma/schema.prisma`, `src/lib/db.ts`).
-- **Backend Pattern:** App Router API route handlers in `src/app/api/**/route.ts` (`52` route files). Server Actions (`"use server"`) are **Not present**.
+- **Backend Pattern:** App Router API route handlers in `src/app/api/**/route.ts` (`60` route files). Server Actions (`"use server"`) are **Not present**.
 - **Testing:** Vitest `^4.1.12` (`tests/*.test.ts`).
 
 ---

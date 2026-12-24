@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect, useRef, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useDataStore } from "@/lib/use-store";
@@ -101,6 +101,11 @@ export default function LeadsPage() {
   const [savingConversion, setSavingConversion] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [publicLeads, setPublicLeads] = useState<Lead[]>([]);
+  const clientOrigin = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => ""
+  );
 
   useEffect(() => {
     if (!leadsEnabled) return;
@@ -585,8 +590,8 @@ export default function LeadsPage() {
                 style={{ color: "var(--brand-primary, #581C87)" }}
                 className="text-xs font-mono font-semibold truncate"
               >
-                {typeof window !== "undefined"
-                  ? `${window.location.origin}/${currentBusiness.public_username}`
+                {clientOrigin
+                  ? `${clientOrigin}/${currentBusiness.public_username}`
                   : `/${currentBusiness.public_username}`}
               </div>
               {publicSettingsMessage && (

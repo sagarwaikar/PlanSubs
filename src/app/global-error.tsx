@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 
 export default function GlobalError({
   error,
@@ -33,12 +34,12 @@ export default function GlobalError({
             >
               Try Again
             </button>
-            <a
+            <Link
               href="/login"
               className="inline-flex h-10 items-center rounded-xl border border-[#EAE5EF] bg-white px-5 text-sm font-semibold text-[#18121F] hover:bg-[#FAF7FC] transition"
             >
               Return to Sign In
-            </a>
+            </Link>
           </div>
         </main>
       </body>
