@@ -60,6 +60,7 @@ interface QuickAttendanceBarProps {
     error?: string;
   }>;
   onLogLocalActivity?: (member: Member, action: string, description: string) => void;
+  embedded?: boolean;
 }
 
 export function QuickAttendanceBar({
@@ -71,6 +72,7 @@ export function QuickAttendanceBar({
   onCheckIn,
   onCheckOut,
   onLogLocalActivity,
+  embedded = false,
 }: QuickAttendanceBarProps) {
   const effectiveToday = todayDate || getBusinessLocalDateString(new Date(), businessTimezone);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -202,55 +204,23 @@ export function QuickAttendanceBar({
     }
   }
 
-  return (
-    <Card className="border-[#EAE5EF] bg-white shadow-2xs">
-      {/* Compact Header Strip */}
-      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            style={{
-              backgroundColor: "var(--brand-soft, #F3EFF7)",
-              color: "var(--brand-primary, #581C87)",
-            }}
-            className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
-          >
-            <UserCheck className="w-4 h-4" />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-            <h2 className="text-sm font-semibold text-[#18121F]">Quick Attendance Check-In</h2>
-            <span className="text-xs text-[#716879]">
-              {formatAttendanceDateLabel(effectiveToday)}
-            </span>
-            <Badge
-              variant="secondary"
-              className="text-[10px] bg-[#F3EFF7] text-[#581C87] border border-[#E5DAF1]"
-            >
-              {todayRecords.length} today
-            </Badge>
-          </div>
-        </div>
+  const isBodyVisible = embedded || expanded;
 
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          onClick={() => setExpanded((prev) => !prev)}
-          className="h-8 px-2.5 text-xs gap-1 text-[#581C87] hover:bg-[#F3EFF7]"
+  const bodyAndModal = (
+    <>
+      {isBodyVisible && (
+        <div
+          className={
+            embedded
+              ? "pt-4 border-t border-[#EAE5EF] space-y-3"
+              : "px-4 pb-4 pt-1 border-t border-[#EAE5EF] space-y-3"
+          }
         >
-          {expanded ? (
-            <>
-              Collapse <ChevronUp className="w-3.5 h-3.5" />
-            </>
-          ) : (
-            <>
-              Quick Check-In <ChevronDown className="w-3.5 h-3.5" />
-            </>
+          {embedded && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#18121F]">Quick Check-In</span>
+            </div>
           )}
-        </Button>
-      </div>
-
-      {expanded && (
-        <div className="px-4 pb-4 pt-1 border-t border-[#EAE5EF] space-y-3">
           {feedback && (
             <div
               role="status"
@@ -281,7 +251,13 @@ export function QuickAttendanceBar({
           )}
 
           {/* Single Sleek Horizontal Command Row */}
-          <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-12 lg:items-center">
+          <div
+            className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12 lg:items-center ${
+              embedded
+                ? "rounded-xl border border-[#EAE5EF] bg-[#FAFAFC]/90 p-3"
+                : "pt-1"
+            }`}
+          >
             {/* 1. Member Combobox with Floating Popover Dropdown */}
             <div className="relative min-w-0 sm:col-span-2 lg:col-span-5" ref={dropdownRef}>
               {selectedMember ? (
@@ -326,7 +302,8 @@ export function QuickAttendanceBar({
                       setFeedback(null);
                     }}
                     placeholder="Select member by name, mobile, or ID..."
-                    className="pl-9 h-10 text-xs border-[#EAE5EF] bg-[#FAFAFC] focus:bg-white"
+                    aria-label="Search member for quick attendance check-in"
+                    className="pl-9 h-10 text-xs border-[#EAE5EF] bg-white focus:border-[#A855F7]"
                   />
                 </div>
               )}
@@ -405,7 +382,8 @@ export function QuickAttendanceBar({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Note (optional)..."
-                className="h-10 min-w-0 text-xs border-[#EAE5EF]"
+                aria-label="Optional attendance note"
+                className="h-10 min-w-0 text-xs border-[#EAE5EF] bg-white"
               />
             </div>
 
@@ -471,9 +449,10 @@ export function QuickAttendanceBar({
                             disabled={checkOutBusyId === rec.id}
                             onClick={() => handleCheckOut(rec)}
                             title="Record Check-Out"
-                            className="p-0.5 rounded-full text-[#716879] hover:text-[#581C87] hover:bg-[#F3EFF7] cursor-pointer"
+                            aria-label={`Record check-out for ${displayName}`}
+                            className="p-1 rounded-full text-[#716879] hover:text-[#581C87] hover:bg-[#F3EFF7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A855F7]/40 cursor-pointer transition-colors"
                           >
-                            <LogOut className="w-3 h-3" />
+                            <LogOut className="w-3 h-3" aria-hidden="true" />
                           </button>
                         )}
                     </div>
@@ -544,6 +523,61 @@ export function QuickAttendanceBar({
           </div>
         )}
       </Dialog>
+    </>
+  );
+
+  if (embedded) {
+    return bodyAndModal;
+  }
+
+  return (
+    <Card className="border-[#EAE5EF] bg-white shadow-2xs">
+      {/* Compact Header Strip */}
+      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            style={{
+              backgroundColor: "var(--brand-soft, #F3EFF7)",
+              color: "var(--brand-primary, #581C87)",
+            }}
+            className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
+          >
+            <UserCheck className="w-4 h-4" />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
+            <h2 className="text-sm font-semibold text-[#18121F]">Quick Attendance Check-In</h2>
+            <span className="text-xs text-[#716879]">
+              {formatAttendanceDateLabel(effectiveToday)}
+            </span>
+            <Badge
+              variant="secondary"
+              className="text-[10px] bg-[#F3EFF7] text-[#581C87] border border-[#E5DAF1]"
+            >
+              {todayRecords.length} today
+            </Badge>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="h-8 px-2.5 text-xs gap-1 text-[#581C87] hover:bg-[#F3EFF7]"
+        >
+          {expanded ? (
+            <>
+              Collapse <ChevronUp className="w-3.5 h-3.5" />
+            </>
+          ) : (
+            <>
+              Quick Check-In <ChevronDown className="w-3.5 h-3.5" />
+            </>
+          )}
+        </Button>
+      </div>
+
+      {bodyAndModal}
     </Card>
   );
 }

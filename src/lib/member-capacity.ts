@@ -19,7 +19,7 @@ export function normalizePlanMaxMembers(value: unknown): number | null {
 }
 
 /**
- * Counts members belonging to a business according to WAIKORA counting rules:
+ * Counts members belonging to a business according to MemSubs counting rules:
  * - Includes: active, upcoming, expiring_soon, grace_period, expired, inactive, paused
  * - Excludes: archived (lifecycle_status === "archived")
  * - Deduplicates by member id

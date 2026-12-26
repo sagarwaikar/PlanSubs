@@ -53,4 +53,4 @@ DROP POLICY IF EXISTS profiles_update_service_only ON public.profiles;
 CREATE POLICY profiles_update_service_only ON public.profiles
   FOR UPDATE TO service_role USING (true) WITH CHECK (true);
 
-COMMENT ON COLUMN public.profiles.username IS 'Unique WAIKORA login username; passwords are stored only by Supabase Auth.';
+COMMENT ON COLUMN public.profiles.username IS 'Unique MemSubs login username; passwords are stored only by Supabase Auth.';

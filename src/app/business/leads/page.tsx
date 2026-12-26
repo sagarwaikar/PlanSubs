@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useDataStore } from "@/lib/use-store";
 import { useBusinessScope } from "@/lib/business-scope";
 import { formatCurrency, formatDate, buildWhatsAppLink } from "@/lib/utils";
+import { getEnabledMemberPaymentModes } from "@/lib/payment-options";
 import {
   UserPlus,
   Search,
@@ -21,6 +23,7 @@ import {
   Check,
   Sparkles,
   TrendingUp,
+  MoreHorizontal,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,8 +45,22 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { DataImportWizard } from "@/components/imports/data-import-wizard";
-import { ExportDialog } from "@/components/exports/export-dialog";
+const DataImportWizard = dynamic(
+  () => import("@/components/imports/data-import-wizard").then((m) => m.DataImportWizard),
+  { ssr: false }
+);
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
+import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
+const ExportDialog = dynamic(
+  () => import("@/components/exports/export-dialog").then((m) => m.ExportDialog),
+  { ssr: false }
+);
 import type { Lead } from "@/types";
 
 type PublicEnquirySettings = {
@@ -55,7 +72,13 @@ type PublicEnquirySettings = {
 };
 
 export default function LeadsPage() {
+  const toast = useToast();
+  const [leadPage, setLeadPage] = useState(1);
+  const LEAD_PAGE_SIZE = 10;
   const scope = useBusinessScope();
+  const leadsEnabled = scope?.business.leads_management_enabled !== false;
+  const publicEnquiryAllowed =
+    leadsEnabled && scope?.business.public_enquiry_feature_enabled !== false;
   const {
     currentBusiness,
     businessLeads,
@@ -78,16 +101,25 @@ export default function LeadsPage() {
   const [savingConversion, setSavingConversion] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [publicLeads, setPublicLeads] = useState<Lead[]>([]);
+  const clientOrigin = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => ""
+  );
 
   useEffect(() => {
+    if (!leadsEnabled) return;
     let mounted = true;
-    Promise.all([
-      fetch("/api/business/public-enquiry", { cache: "no-store" }),
-      fetch("/api/business/public-enquiry/leads", { cache: "no-store" }),
-    ])
-      .then(async ([settingsResponse, leadsResponse]) => {
-        const settings = settingsResponse.ok ? await settingsResponse.json() : null;
-        const leads = leadsResponse.ok ? await leadsResponse.json() : null;
+    const requests: Promise<Response>[] = [
+      fetch("/api/business/public-enquiry/leads?all=1", { cache: "no-store" }),
+    ];
+    if (publicEnquiryAllowed) {
+      requests.push(fetch("/api/business/public-enquiry", { cache: "no-store" }));
+    }
+    Promise.all(requests)
+      .then(async ([leadsResponse, settingsResponse]) => {
+        const leads = leadsResponse?.ok ? await leadsResponse.json() : null;
+        const settings = settingsResponse?.ok ? await settingsResponse.json() : null;
         if (!mounted) return;
         if (settings) setPublicSettings(settings);
         if (Array.isArray(leads?.leads)) setPublicLeads(leads.leads);
@@ -98,7 +130,7 @@ export default function LeadsPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [leadsEnabled, publicEnquiryAllowed]);
 
   const allLeads = useMemo(
     () => [
@@ -112,6 +144,26 @@ export default function LeadsPage() {
   const [addLeadOpen, setAddLeadOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreActionsOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setMoreActionsOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreActionsOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [moreActionsOpen]);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [importBanner, setImportBanner] = useState<string | null>(null);
   const [editModalLead, setEditModalLead] = useState<Lead | null>(null);
@@ -200,7 +252,7 @@ export default function LeadsPage() {
   }
 
   async function changeLeadStatus(lead: Lead, status: Lead["status"]) {
-    if (lead.source !== "public_enquiry_form") {
+    if (lead.source !== "public_enquiry_form" && lead.source !== "public_website") {
       updateLeadStatus(lead.id, status);
       return;
     }
@@ -234,7 +286,7 @@ export default function LeadsPage() {
     e.preventDefault();
     if (!editModalLead) return;
 
-    if (editModalLead.source === "public_enquiry_form") {
+    if (editModalLead.source === "public_enquiry_form" || editModalLead.source === "public_website") {
       const response = await fetch(`/api/business/public-enquiry/leads/${editModalLead.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -268,10 +320,13 @@ export default function LeadsPage() {
   const handleCreateLead = (e: React.FormEvent) => {
     e.preventDefault();
     if (!leadForm.fullName || !leadForm.phone) {
-      alert("Name and Phone are required.");
+      toast.error("Missing details", "Name and Phone are required.");
       return;
     }
     addLead(leadForm);
+    sonnerToast.success("Lead added ✅", {
+      description: `${leadForm.fullName} added to your leads pipeline.`,
+    });
     setAddLeadOpen(false);
     setLeadForm({
       fullName: "",
@@ -320,6 +375,16 @@ export default function LeadsPage() {
       } else if (convertModalLead.source === "public_enquiry_form") {
         await changeLeadStatus(convertModalLead, "converted");
       }
+      if (convertForm.paidAmount > 0) {
+        celebratePayment();
+        sonnerToast.success("Payment saved ✅", {
+          description: `${convertModalLead.full_name} converted to member with ${formatCurrency(convertForm.paidAmount)}.`,
+        });
+      } else {
+        sonnerToast.success("Lead converted ✅", {
+          description: `${convertModalLead.full_name} added as a member.`,
+        });
+      }
       setConvertModalLead(null);
     } catch (error) {
       setConversionError(error instanceof Error ? error.message : "Could not convert lead to member.");
@@ -365,14 +430,14 @@ export default function LeadsPage() {
     }
   };
 
-  if (scope?.business.leads_management_enabled === false) {
+  if (!leadsEnabled) {
     return (
       <div className="min-h-[420px] flex items-center justify-center">
         <Card className="w-full max-w-md border-[#EAE5EF]">
           <CardContent className="p-8 text-center space-y-3">
             <UserPlus className="mx-auto h-8 w-8 text-[#A855F7]" />
             <h1 className="text-lg font-bold text-[#18121F]">Leads Management unavailable</h1>
-            <p className="text-sm text-[#716879]">
+            <p className="text-sm text-[#5F5768]">
               This feature is currently disabled by the platform administrator.
             </p>
           </CardContent>
@@ -382,45 +447,70 @@ export default function LeadsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 max-w-full space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-            Leads & Inquiries
-          </h1>
-          <p className="text-sm text-[#716879] mt-0.5">
-            Track enquiries from walk-ins and your public form, schedule follow-ups, and convert to members in one click.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setExportModalOpen(true)}
-            className="text-xs gap-1.5 h-9"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-            {selectedLeadIds.length > 0 ? ` (${selectedLeadIds.length})` : ""}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setImportModalOpen(true)}
-            className="text-xs gap-1.5 h-9"
-          >
-            <Upload className="w-3.5 h-3.5" /> Import
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setAddLeadOpen(true)}
-            className="text-xs gap-1.5 h-9"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Lead
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={<UserPlus className="w-5 h-5" />}
+        title="Leads & Inquiries"
+        description="Track enquiries from walk-ins and your public form, schedule follow-ups, and convert to members in one click."
+        actions={
+          <>
+            <div className="relative" ref={moreActionsRef}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setMoreActionsOpen((open) => !open)}
+                aria-expanded={moreActionsOpen}
+                aria-haspopup="menu"
+                className="text-xs gap-1.5 h-9 border-[#EAE5EF] text-[#18121F]"
+              >
+                <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" /> More
+                {selectedLeadIds.length > 0 ? ` (${selectedLeadIds.length})` : ""}
+              </Button>
+              {moreActionsOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-52 rounded-xl border border-[#EAE5EF] bg-white p-1 shadow-lg z-30"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      setExportModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC] transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                    Export (Excel / CSV)
+                    {selectedLeadIds.length > 0 ? ` (${selectedLeadIds.length})` : ""}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      setImportModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC] transition cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                    Import Leads
+                  </button>
+                </div>
+              )}
+            </div>
+            <Button
+              size="sm"
+              onClick={() => setAddLeadOpen(true)}
+              className="text-xs gap-1.5 h-9"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Lead
+            </Button>
+          </>
+        }
+      />
 
       {importBanner && (
         <div
@@ -439,51 +529,47 @@ export default function LeadsPage() {
       )}
 
       {/* 4-Card Lead Funnel Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
-              Total Inquiries
-            </span>
-            <div className="mt-1 text-2xl font-bold text-[#18121F]">{countAll}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
-              New (Action Needed)
-            </span>
-            <div className="mt-1 text-2xl font-bold text-blue-700">{countNew}</div>
-          </CardContent>
-        </Card>
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
-              Follow-Up & Trial
-            </span>
-            <div className="mt-1 text-2xl font-bold text-amber-700">
-              {countFollowUp + countTrial}
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
-                Converted
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            label="Total Inquiries"
+            value={<AnimatedNumber value={countAll} />}
+            icon={<UserPlus className="w-5 h-5" />}
+            tone="brand"
+            subtitle="All captured prospects"
+          />
+          <StatCard
+            label="New (Action Needed)"
+            value={<AnimatedNumber value={countNew} className="text-blue-700" />}
+            icon={<Sparkles className="w-5 h-5" />}
+            tone="blue"
+            subtitle="Awaiting first contact"
+          />
+          <StatCard
+            label="Follow-Up & Trial"
+            value={<AnimatedNumber value={countFollowUp + countTrial} className="text-amber-700" />}
+            icon={<Clock className="w-5 h-5" />}
+            tone="amber"
+            subtitle={`${countFollowUp} follow-up · ${countTrial} trial`}
+          />
+          <StatCard
+            label="Converted"
+            value={
+              <span className="inline-flex items-baseline gap-2">
+                <AnimatedNumber value={countConverted} className="text-emerald-700" />
+                <span className="text-xs font-semibold text-[#5F5768]">({conversionRate}%)</span>
               </span>
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-            </div>
-            <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-700">{countConverted}</span>
-              <span className="text-xs font-semibold text-[#716879]">({conversionRate}%)</span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+            }
+            icon={<TrendingUp className="w-5 h-5" />}
+            tone="emerald"
+            progressPercent={Number(conversionRate)}
+            subtitle="Lead-to-member conversion rate"
+          />
+        </div>
+      </MotionFadeIn>
 
-      {/* Public Enquiry Form Share Card */}
-      {publicSettings && (
+      {/* Public Website Share Card (shown only when Public Website is enabled & username assigned) */}
+      {currentBusiness?.public_website_enabled === true && currentBusiness?.public_username && (
         <div
           style={{
             backgroundColor: "var(--brand-soft, #FAF7FC)",
@@ -493,18 +579,20 @@ export default function LeadsPage() {
         >
           <div className="min-w-0 flex items-center gap-3">
             <Badge
-              variant={publicSettings.public_enquiry_enabled ? "success" : "secondary"}
+              variant={currentBusiness.public_website_published ? "success" : "secondary"}
               className="text-[10px] shrink-0 gap-1"
             >
               <Sparkles className="w-3 h-3" />
-              {publicSettings.public_enquiry_enabled ? "Public Form Live" : "Public Form Off"}
+              {currentBusiness.public_website_published ? "Public Website Live" : "Public Website Draft"}
             </Badge>
             <div className="min-w-0">
               <div
                 style={{ color: "var(--brand-primary, #581C87)" }}
                 className="text-xs font-mono font-semibold truncate"
               >
-                {publicSettings.enquiry_url}
+                {clientOrigin
+                  ? `${clientOrigin}/${currentBusiness.public_username}`
+                  : `/${currentBusiness.public_username}`}
               </div>
               {publicSettingsMessage && (
                 <span role="status" className="text-[11px] text-rose-700 font-medium">
@@ -515,31 +603,46 @@ export default function LeadsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void copyPublicLink()}
-              className="h-8 text-xs gap-1.5 bg-white"
-            >
-              {copiedLink ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-              {copiedLink ? "Copied!" : "Copy URL"}
-            </Button>
+            {currentBusiness.public_website_published && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const url =
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/${currentBusiness.public_username}`
+                      : `/${currentBusiness.public_username}`;
+                  navigator.clipboard?.writeText(url);
+                  setCopiedLink(true);
+                  window.setTimeout(() => setCopiedLink(false), 2000);
+                }}
+                className="h-8 text-xs gap-1.5 bg-white"
+              >
+                {copiedLink ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedLink ? "Copied!" : "Copy Website URL"}
+              </Button>
+            )}
             <a
-              href={`/e/${publicSettings.public_enquiry_slug}`}
+              href={
+                currentBusiness.public_website_published
+                  ? `/${currentBusiness.public_username}`
+                  : `/${currentBusiness.public_username}?preview=1`
+              }
               target="_blank"
               rel="noopener noreferrer"
             >
               <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 bg-white">
-                <ExternalLink className="h-3.5 w-3.5" /> Preview
+                <ExternalLink className="h-3.5 w-3.5" />
+                {currentBusiness.public_website_published ? "View Website" : "Preview"}
               </Button>
             </a>
-            <Link href="/business/settings">
+            <Link href="/business/settings?tab=website">
               <Button size="sm" variant="secondary" className="h-8 text-xs">
-                Configure
+                {currentBusiness.public_website_published ? "Configure Website" : "Publish Website"}
               </Button>
             </Link>
           </div>
@@ -547,9 +650,9 @@ export default function LeadsPage() {
       )}
 
       {/* Clean White Filter Toolbar */}
-      <div className="space-y-4">
-        <div className="rounded-xl border border-[#EAE5EF] bg-white p-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-auto space-y-0">
+      <div className="min-w-0 max-w-full space-y-4">
+        <div className="min-w-0 max-w-full rounded-xl border border-[#E6DDF0] bg-white p-3 shadow-[var(--memsubs-shadow-card)] flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 max-w-full xl:w-auto space-y-0">
             <TabsList className="p-1 gap-1">
               <TabsTrigger
                 value="all"
@@ -620,14 +723,14 @@ export default function LeadsPage() {
             </TabsList>
           </Tabs>
 
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-60 sm:flex-none">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#716879]" />
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <div className="relative flex-1 min-w-[180px] sm:w-56 sm:flex-none">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#5F5768]" />
               <Input
                 placeholder="Search leads..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 h-9 text-xs border-[#EAE5EF]"
+                className="pl-9 h-9 text-xs border-[#E5DAF1]"
               />
             </div>
 
@@ -635,9 +738,10 @@ export default function LeadsPage() {
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
               aria-label="Filter by lead source"
-              className="h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F] max-w-[155px]"
+              className="h-9 rounded-lg border border-[#E5DAF1] bg-white px-2.5 text-xs font-medium text-[#18121F] max-w-[155px] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
             >
               <option value="all">All Sources</option>
+              <option value="public_website">Public Website</option>
               <option value="public_enquiry_form">Public Form</option>
               <option value="excel_import">Excel / CSV Import</option>
               <option value="walk_in">Walk-in</option>
@@ -651,17 +755,26 @@ export default function LeadsPage() {
         </div>
 
         {/* Leads Mobile Cards */}
+        {(() => {
+          const totalLeadPages = Math.max(1, Math.ceil(filteredLeads.length / LEAD_PAGE_SIZE));
+          const safeLeadPage = Math.min(leadPage, totalLeadPages);
+          const paginatedLeads = filteredLeads.slice(
+            (safeLeadPage - 1) * LEAD_PAGE_SIZE,
+            safeLeadPage * LEAD_PAGE_SIZE
+          );
+          return (
+            <>
         <div className="grid gap-3 lg:hidden">
           {filteredLeads.length === 0 ? (
-            <div className="rounded-xl border border-[#EAE5EF] bg-white px-4 py-10 text-center text-[#716879]">
-              <UserPlus className="w-8 h-8 text-[#D8C9EC] mx-auto mb-2" />
-              <p className="text-sm font-medium text-[#18121F]">No leads in this view</p>
-              <p className="text-xs text-[#716879]">
-                Add a walk-in inquiry or share your Public Enquiry Form link.
-              </p>
-            </div>
+            <EmptyState
+              icon={<UserPlus className="h-5 w-5" />}
+              title="No leads in this view"
+              description="Add a walk-in inquiry or share your Public Enquiry Form link to start capturing prospects."
+              actionLabel="Add Lead"
+              onAction={() => setAddLeadOpen(true)}
+            />
           ) : (
-            filteredLeads.map((lead) => (
+            paginatedLeads.map((lead) => (
               <article
                 key={lead.id}
                 className="rounded-xl border border-[#EAE5EF] bg-white p-4 shadow-xs space-y-3"
@@ -677,7 +790,7 @@ export default function LeadsPage() {
                     />
                     <div className="min-w-0">
                       <div className="font-semibold text-sm text-[#18121F] truncate">{lead.full_name}</div>
-                      <div className="text-xs text-[#716879]">{lead.phone}</div>
+                      <div className="text-xs text-[#5F5768]">{lead.phone}</div>
                       {lead.email && (
                         <div className="text-[11px] text-[#9b93a3] truncate">{lead.email}</div>
                       )}
@@ -694,7 +807,7 @@ export default function LeadsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-[#F0ECF3] pt-3 text-xs">
                   <div>
-                    <span className="text-[#716879]">Interested in: </span>
+                    <span className="text-[#5F5768]">Interested in: </span>
                     <span className="font-medium text-[#18121F]">
                       {lead.interested_service ||
                         businessPlans.find((p) => p.id === lead.interested_plan_id)?.name ||
@@ -702,19 +815,19 @@ export default function LeadsPage() {
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#716879]">Source: </span>
+                    <span className="text-[#5F5768]">Source: </span>
                     <span className="capitalize font-medium text-[#18121F]">
                       {lead.source.replace(/_/g, " ")}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#716879]">Enquiry: </span>
+                    <span className="text-[#5F5768]">Enquiry: </span>
                     <span className="text-[#18121F]">
                       {formatDate(lead.latest_enquiry_at || lead.created_at)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#716879]">Follow-up: </span>
+                    <span className="text-[#5F5768]">Follow-up: </span>
                     <span className="text-[#18121F]">
                       {lead.next_followup_date ? formatDate(lead.next_followup_date) : "—"}
                     </span>
@@ -722,7 +835,7 @@ export default function LeadsPage() {
                 </div>
 
                 {lead.notes && (
-                  <p className="text-xs text-[#716879] line-clamp-2">{lead.notes}</p>
+                  <p className="text-xs text-[#5F5768] line-clamp-2">{lead.notes}</p>
                 )}
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-[#F0ECF3] pt-3">
@@ -794,10 +907,10 @@ export default function LeadsPage() {
         </div>
 
         {/* Leads Table (Desktop) */}
-        <div className="hidden lg:block">
-        <Table>
+        <Card className="hidden lg:block min-w-0 max-w-full overflow-hidden border-[#E6DDF0] bg-white">
+        <Table embedded>
           <TableHeader>
-            <TableRow>
+            <TableRow className="hover:bg-[#F6F3FA]">
               <TableHead className="w-9">
                 <input
                   type="checkbox"
@@ -820,18 +933,18 @@ export default function LeadsPage() {
           <TableBody>
             {filteredLeads.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="h-36 text-center text-[#716879]">
-                  <div className="flex flex-col items-center justify-center">
-                    <UserPlus className="w-8 h-8 text-[#D8C9EC] mb-2" />
-                    <p className="text-sm font-medium text-[#18121F]">No leads in this view</p>
-                    <p className="text-xs text-[#716879]">
-                      Add a walk-in inquiry or share your Public Enquiry Form link.
-                    </p>
-                  </div>
+                <TableCell colSpan={9} className="p-6">
+                  <EmptyState
+                    icon={<UserPlus className="h-5 w-5" />}
+                    title="No leads in this view"
+                    description="Add a walk-in inquiry or share your Public Enquiry Form link to start capturing prospects."
+                    actionLabel="Add Lead"
+                    onAction={() => setAddLeadOpen(true)}
+                  />
                 </TableCell>
               </TableRow>
             ) : (
-              filteredLeads.map((lead) => (
+              paginatedLeads.map((lead) => (
                 <TableRow key={lead.id}>
                   <TableCell className="w-9">
                     <input
@@ -844,7 +957,7 @@ export default function LeadsPage() {
                   </TableCell>
                   <TableCell>
                     <div className="font-semibold text-[#18121F]">{lead.full_name}</div>
-                    <div className="text-xs text-[#716879]">{lead.phone}</div>
+                    <div className="text-xs text-[#5F5768]">{lead.phone}</div>
                     {lead.email && (
                       <div className="max-w-[180px] truncate text-[11px] text-[#9b93a3]">
                         {lead.email}
@@ -872,7 +985,7 @@ export default function LeadsPage() {
                     {lead.status === "dropped" && <Badge variant="outline">Dropped</Badge>}
                   </TableCell>
 
-                  <TableCell className="whitespace-nowrap text-xs text-[#716879]">
+                  <TableCell className="whitespace-nowrap text-xs text-[#5F5768]">
                     {formatDate(lead.latest_enquiry_at || lead.created_at)}
                   </TableCell>
 
@@ -890,7 +1003,7 @@ export default function LeadsPage() {
                   <TableCell>
                     <span
                       title={lead.notes || "No notes"}
-                      className="text-xs text-[#716879] line-clamp-1 max-w-[180px]"
+                      className="text-xs text-[#5F5768] line-clamp-1 max-w-[180px]"
                     >
                       {lead.notes || "—"}
                     </span>
@@ -902,7 +1015,7 @@ export default function LeadsPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => openEditLead(lead)}
-                        className="h-8 w-8 p-0 text-[#716879] hover:text-[#18121F]"
+                        className="h-8 w-8 p-0 text-[#5F5768] hover:text-[#18121F]"
                         title="Edit Lead"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -922,7 +1035,7 @@ export default function LeadsPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-8 w-8 p-0 text-[#716879]"
+                          className="h-8 w-8 p-0 text-[#5F5768]"
                           title="Call Lead"
                         >
                           <Phone className="w-4 h-4" />
@@ -978,7 +1091,17 @@ export default function LeadsPage() {
             )}
           </TableBody>
         </Table>
-        </div>
+        </Card>
+        <PaginationBar
+          page={safeLeadPage}
+          pageSize={LEAD_PAGE_SIZE}
+          totalItems={filteredLeads.length}
+          onPageChange={setLeadPage}
+          itemLabel="leads"
+        />
+            </>
+          );
+        })()}
       </div>
 
       {/* MODAL 1: ADD LEAD */}
@@ -1168,7 +1291,7 @@ export default function LeadsPage() {
         {convertModalLead && (
           <form onSubmit={handleConvertSubmit} className="space-y-4">
             <div className="p-3 bg-[#FAFAFC] rounded-xl text-xs space-y-1 border border-[#EAE5EF]">
-              <div className="text-[#716879]">Prospect Details:</div>
+              <div className="text-[#5F5768]">Prospect Details:</div>
               <div className="font-semibold text-[#18121F]">
                 {convertModalLead.full_name} • {convertModalLead.phone}
               </div>
@@ -1249,7 +1372,13 @@ export default function LeadsPage() {
                 <label className="text-xs font-semibold text-[#18121F]">Payment Mode</label>
                 <select
                   className="w-full h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
-                  value={convertForm.paymentMode}
+                  value={
+                    getEnabledMemberPaymentModes(currentBusiness?.payment_options).some(
+                      (m) => m.value === convertForm.paymentMode
+                    )
+                      ? convertForm.paymentMode
+                      : getEnabledMemberPaymentModes(currentBusiness?.payment_options)[0].value
+                  }
                   onChange={(e) =>
                     setConvertForm({
                       ...convertForm,
@@ -1257,9 +1386,11 @@ export default function LeadsPage() {
                     })
                   }
                 >
-                  <option value="upi">UPI / QR Code</option>
-                  <option value="cash">Cash</option>
-                  <option value="manual">Bank Transfer / Card</option>
+                  {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

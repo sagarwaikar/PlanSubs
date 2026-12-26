@@ -1,4 +1,4 @@
-# WAIKORA — Production Test Report
+# MemSubs — Production Test Report
 
 **Execution Date:** 2026-12-06
 **Environment:** Local Next.js `16.4.6` (Node.js 20, Windows 11 dev environment, local fallback mode — no production credentials used)
@@ -27,9 +27,9 @@
   1. Valid HMAC-SHA256 signed session serialization & deserialization with `iat`/`exp` claims.
   2. Tampered role payload (`business_admin` -> `super_admin`) & forged/unsigned cookie rejection.
   3. Expired token rejection even when HMAC signature is valid.
-  4. Fail-closed production check: throws when `WAIKORA_SESSION_SECRET` is missing in `NODE_ENV=production` (never falls back to `SUPABASE_SERVICE_ROLE_KEY`).
-  5. `isDevAuthEnabled()` forced `false` in production whenever Supabase is configured, even if `WAIKORA_ENABLE_DEMO_AUTH=true`.
-  6. Hardcoded weak `admin123`/`admin` passwords rejected when custom `WAIKORA_DEV_ADMIN_PASSWORD` is configured.
+  4. Fail-closed production check: throws when `MEMSUBS_SESSION_SECRET` is missing in `NODE_ENV=production` (never falls back to `SUPABASE_SERVICE_ROLE_KEY`).
+  5. `isDevAuthEnabled()` forced `false` in production whenever Supabase is configured, even if `MEMSUBS_ENABLE_DEMO_AUTH=true`.
+  6. Hardcoded weak `admin123`/`admin` passwords rejected when custom `MEMSUBS_DEV_ADMIN_PASSWORD` is configured.
 - **`tests/security.test.ts` (9/9 passed):**
   1. Open redirect blocking (`//evil.com`, `/\evil.com`, `https://evil.com`, CRLF control chars).
   2. PostgREST `ILIKE` wildcard escaping (`%`, `_`, `\`).
@@ -54,7 +54,7 @@
 4. Cross-role isolation: Business Admin blocked (`403`) from `/api/admin/settings`.
 5. Unauthenticated `DELETE /api/business/attendance/att-1` returns `401` (auth checked before `405`).
 6. `POST /api/business/members` rejects future DOB (`400`, exact error message); `PATCH /api/business/members/mem-1` rejects non-HTTPS `photo_url` (`400`).
-7. Weak hardcoded `admin123` rejected (`401`) when custom `WAIKORA_DEV_ADMIN_PASSWORD` is configured; configured Super Admin login succeeds (`200`).
+7. Weak hardcoded `admin123` rejected (`401`) when custom `MEMSUBS_DEV_ADMIN_PASSWORD` is configured; configured Super Admin login succeeds (`200`).
 8. `POST /api/admin/payments` rejects `NaN` amount (`400`).
 9. Partial `PATCH /api/admin/settings` updates `default_trial_days` while preserving omitted `platform_name`.
 10. QR Check-in rejects weak last-4-digits-of-phone PIN (`401`), accepts valid Member ID `EF-101`, and returns `409` on duplicate same-day check-in **without** leaking `memberName` PII.

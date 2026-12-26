@@ -3,6 +3,15 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlGetBusinessPublicEnquiryConfig,
+  mysqlGetPublicBusinessBySlug,
+  mysqlListBusinessLeads,
+  mysqlSubmitPublicEnquiryServer,
+  mysqlUpdateBusinessLead,
+  mysqlUpdateBusinessPublicEnquiryConfig,
+} from "@/lib/mysql-leads-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { DEMO_BUSINESSES } from "@/lib/dev-auth";
 import { getLocalBusinessBranding } from "@/lib/business-branding-server";
@@ -43,7 +52,7 @@ export const RESERVED_PUBLIC_SLUGS = new Set([
   "super-admin",
   "support",
   "terms",
-  "waikora",
+  "memsubs",
   "www",
 ]);
 
@@ -71,6 +80,7 @@ export interface PublicBusinessProfile {
   phone: string | null; // null unless public_phone_enabled is true
   public_enquiry_enabled: boolean;
   leads_management_enabled: boolean;
+  public_enquiry_feature_enabled: boolean;
   public_enquiry_options: string[];
   is_active: boolean;
 }
@@ -197,7 +207,7 @@ interface LocalPublicEnquiryStore {
   rateLimits: Record<string, number[]>; // rateKey -> array of epoch ms timestamps
 }
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_FILE = path.join(LOCAL_DIR, "public-enquiries.json");
 
 function createSeedLocalBusinesses(): Record<string, LocalBusinessRecord> {
@@ -306,6 +316,9 @@ function ensureLocalBusiness(
 export async function getPublicBusinessBySlug(
   rawSlug: string
 ): Promise<PublicBusinessProfile | null> {
+  if (isMysqlConfigured()) {
+    return mysqlGetPublicBusinessBySlug(rawSlug);
+  }
   const slug = rawSlug.toLowerCase().trim();
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
 
@@ -314,7 +327,7 @@ export async function getPublicBusinessBySlug(
     const { data, error } = await admin
       .from("businesses")
       .select(
-        "id,name,category,business_description,logo_url,instagram_url,facebook_url,google_business_url,brand_theme,phone,public_phone_enabled,public_enquiry_enabled,public_enquiry_options,public_enquiry_slug,leads_management_enabled,account_status,account_lifecycle_status,status"
+        "id,name,category,business_description,logo_url,instagram_url,facebook_url,google_business_url,brand_theme,phone,public_phone_enabled,public_enquiry_enabled,public_enquiry_options,public_enquiry_slug,leads_management_enabled,public_enquiry_feature_enabled,account_status,account_lifecycle_status,status"
       )
       .eq("public_enquiry_slug", slug)
       .maybeSingle();
@@ -326,7 +339,8 @@ export async function getPublicBusinessBySlug(
       (data.account_status || data.status || "active") === "active";
     const enquiryEnabled = Boolean(data.public_enquiry_enabled);
     const leadsEnabled = data.leads_management_enabled !== false;
-    const isOpen = isActive && enquiryEnabled && leadsEnabled;
+    const publicEnquiryFeatureEnabled = data.public_enquiry_feature_enabled !== false;
+    const isOpen = isActive && enquiryEnabled && leadsEnabled && publicEnquiryFeatureEnabled;
 
     let finalOptions: string[] = [];
     if (isOpen) {
@@ -356,6 +370,7 @@ export async function getPublicBusinessBySlug(
       phone: isOpen && data.public_phone_enabled && data.phone ? data.phone : null,
       public_enquiry_enabled: enquiryEnabled,
       leads_management_enabled: leadsEnabled,
+      public_enquiry_feature_enabled: publicEnquiryFeatureEnabled,
       public_enquiry_options: finalOptions,
       is_active: isActive,
     };
@@ -371,22 +386,33 @@ export async function getPublicBusinessBySlug(
 
   const adminBiz = getLocalAdminBusinessById(biz.id);
   const leadsEnabled = adminBiz?.leads_management_enabled !== false;
+  const publicEnquiryFeatureEnabled = adminBiz?.public_enquiry_feature_enabled !== false;
+  const enquiryEnabled = Boolean(biz.public_enquiry_enabled);
+  const isActive =
+    biz.account_status === "active" && adminBiz?.account_lifecycle_status !== "archived";
+  const isOpen = isActive && enquiryEnabled && leadsEnabled && publicEnquiryFeatureEnabled;
   return {
     id: biz.id,
     slug: biz.public_enquiry_slug,
     name: localBranding?.name || biz.name,
     category: biz.category,
-    logo_url: localBranding?.logo_url ?? biz.logo_url ?? "",
-    instagram_url: localBranding?.instagram_url || "",
-    facebook_url: localBranding?.facebook_url || "",
-    google_business_url: localBranding?.google_business_url || "",
+    logo_url: isOpen ? localBranding?.logo_url ?? biz.logo_url ?? "" : "",
+    instagram_url: isOpen ? localBranding?.instagram_url || "" : "",
+    facebook_url: isOpen ? localBranding?.facebook_url || "" : "",
+    google_business_url: isOpen ? localBranding?.google_business_url || "" : "",
     brand_theme: sanitizeBrandTheme(localBranding?.brand_theme),
-    business_description: localBranding?.business_description ?? biz.business_description ?? "",
-    phone: biz.public_phone_enabled && (localBranding?.phone || biz.phone) ? (localBranding?.phone || biz.phone) : null,
-    public_enquiry_enabled: Boolean(biz.public_enquiry_enabled),
+    business_description: isOpen
+      ? localBranding?.business_description ?? biz.business_description ?? ""
+      : "",
+    phone:
+      isOpen && biz.public_phone_enabled && (localBranding?.phone || biz.phone)
+        ? localBranding?.phone || biz.phone
+        : null,
+    public_enquiry_enabled: enquiryEnabled,
     leads_management_enabled: leadsEnabled,
-    public_enquiry_options: biz.public_enquiry_options || [],
-    is_active: biz.account_status === "active" && adminBiz?.account_lifecycle_status !== "archived",
+    public_enquiry_feature_enabled: publicEnquiryFeatureEnabled,
+    public_enquiry_options: isOpen ? biz.public_enquiry_options || [] : [],
+    is_active: isActive,
   };
 }
 
@@ -395,8 +421,10 @@ export async function getPublicBusinessBySlug(
 // ---------------------------------------------------------------------------
 export async function submitPublicEnquiryServer(params: {
   slug: string;
+  username?: string;
   fullName: string;
   phone: string;
+  email?: string;
   interestedIn?: string;
   message?: string;
   clientIp: string;
@@ -404,14 +432,20 @@ export async function submitPublicEnquiryServer(params: {
   | { ok: true; leadId: string; wasDuplicate: boolean }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlSubmitPublicEnquiryServer(params);
+  }
+  const username = (params.username || "").toLowerCase().trim();
   const slug = params.slug.toLowerCase().trim();
+  const lookupKey = username || slug;
   const fullName = params.fullName.trim().replace(/\s+/g, " ");
   const phone = params.phone.trim();
+  const rawEmail = (params.email || "").trim().toLowerCase().slice(0, 160);
   const interestedIn = (params.interestedIn || "").trim().slice(0, 120);
   const message = (params.message || "").trim().slice(0, 1000);
   const phoneDigits = phone.replace(/\D/g, "");
 
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lookupKey)) {
     return { ok: false, statusCode: 404, error: "This enquiry form is unavailable." };
   }
   if (fullName.length < 2 || fullName.length > 100) {
@@ -425,12 +459,19 @@ export async function submitPublicEnquiryServer(params: {
   ) {
     return { ok: false, statusCode: 400, error: "Please enter a valid mobile number." };
   }
+  let validatedEmail: string | undefined;
+  if (rawEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return { ok: false, statusCode: 400, error: "Please enter a valid email address." };
+    }
+    validatedEmail = rawEmail;
+  }
 
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data: business, error: businessError } = await admin
       .from("businesses")
-      .select("id,account_status,account_lifecycle_status,status,public_enquiry_enabled,leads_management_enabled")
+      .select("id,account_status,account_lifecycle_status,status,public_enquiry_enabled,leads_management_enabled,public_enquiry_feature_enabled")
       .eq("public_enquiry_slug", slug)
       .maybeSingle();
 
@@ -446,6 +487,7 @@ export async function submitPublicEnquiryServer(params: {
       !business ||
       !business.public_enquiry_enabled ||
       business.leads_management_enabled === false ||
+      business.public_enquiry_feature_enabled === false ||
       business.account_lifecycle_status === "archived" ||
       (business.account_status || business.status || "active") !== "active"
     ) {
@@ -530,13 +572,44 @@ export async function submitPublicEnquiryServer(params: {
 
   // Local dev/demo mode
   const store = readLocalStore();
-  const business = Object.values(store.businesses).find((b) => b.public_enquiry_slug === slug);
+  let business = Object.values(store.businesses).find((b) => b.public_enquiry_slug === slug);
+  if (!business && username) {
+    const { listLocalAdminBusinesses } = await import("@/lib/admin-server");
+    const matchedAdmin = listLocalAdminBusinesses().find(
+      (b) => (b.public_username || "").trim().toLowerCase() === username
+    );
+    if (matchedAdmin) {
+      business = ensureLocalBusiness(store, matchedAdmin.id);
+    }
+  }
   const adminBiz = getLocalAdminBusinessById(business?.id || "");
+  let isWebsiteOpen = false;
+  if (username && business && adminBiz?.public_website_enabled === true) {
+    const { getBusinessPublicWebsiteSettings } = await import("@/lib/public-website-server");
+    const webSettings = await getBusinessPublicWebsiteSettings({ businessId: business.id });
+    isWebsiteOpen = Boolean(webSettings?.public_website_published);
+    const efCfg = webSettings?.config.enquiry_form || {};
+    if (efCfg.interested_in_enabled !== false && interestedIn && (efCfg.interested_in_options?.length ?? 0) > 0) {
+      const matchedOpt = efCfg.interested_in_options!.find(
+        (opt) => opt.toLowerCase() === interestedIn.toLowerCase()
+      );
+      if (!matchedOpt) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: "Please select a valid option from the Interested In dropdown.",
+        };
+      }
+    }
+  }
   if (
     !business ||
-    !business.public_enquiry_enabled ||
     business.account_status !== "active" ||
-    (adminBiz && adminBiz.leads_management_enabled === false)
+    adminBiz?.leads_management_enabled === false ||
+    (username
+      ? !isWebsiteOpen
+      : !isWebsiteOpen &&
+        (!business.public_enquiry_enabled || adminBiz?.public_enquiry_feature_enabled === false))
   ) {
     return {
       ok: false,
@@ -623,7 +696,8 @@ export async function submitPublicEnquiryServer(params: {
     business_id: business.id,
     full_name: fullName,
     phone,
-    source: "public_enquiry_form",
+    email: validatedEmail,
+    source: username ? "public_website" : "public_enquiry_form",
     status: "new",
     interested_service: interestedIn || undefined,
     latest_enquiry_at: nowIso,
@@ -662,6 +736,10 @@ export async function getBusinessPublicEnquiryConfig(params: {
   fallbackBusiness?: Business | null;
   origin?: string;
 }): Promise<BusinessPublicEnquiryConfig> {
+  if (isMysqlConfigured()) {
+    const config = await mysqlGetBusinessPublicEnquiryConfig(params);
+    if (config) return config;
+  }
   const { businessId, fallbackBusiness, origin } = params;
   const admin = createSupabaseAdminClient();
 
@@ -747,6 +825,21 @@ export async function updateBusinessPublicEnquiryConfig(params: {
     updates.public_enquiry_options !== undefined
       ? sanitizeEnquiryOptions(updates.public_enquiry_options)
       : undefined;
+
+  if (isMysqlConfigured()) {
+    return mysqlUpdateBusinessPublicEnquiryConfig({
+      businessId,
+      fallbackBusiness,
+      origin,
+      updates: {
+        public_enquiry_enabled: updates.public_enquiry_enabled,
+        public_phone_enabled: updates.public_phone_enabled,
+        validatedSlug,
+        business_description: cleanDescription,
+        public_enquiry_options: cleanOptions,
+      },
+    });
+  }
 
   const admin = createSupabaseAdminClient();
   if (admin) {
@@ -860,6 +953,9 @@ export function syncBusinessBrandingToLocalPublicEnquiry(
 // 4. BUSINESS LEADS INTEGRATION (Authenticated, strictly tenant-scoped)
 // ---------------------------------------------------------------------------
 export async function listBusinessPublicEnquiryLeads(businessId: string): Promise<Lead[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListBusinessLeads(businessId, { publicOnly: true });
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -893,6 +989,10 @@ export async function updateBusinessPublicEnquiryLead(params: {
     converted_member_id?: string | null;
   };
 }): Promise<Lead | null> {
+  if (isMysqlConfigured()) {
+    const res = await mysqlUpdateBusinessLead(params);
+    return res.ok ? res.lead : null;
+  }
   const { businessId, leadId, updates } = params;
   const admin = createSupabaseAdminClient();
 

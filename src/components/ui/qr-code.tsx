@@ -22,7 +22,7 @@ export function QRCodeCanvas({
   amount,
   upiId,
   showDownload = false,
-  downloadFileName = "waikora-qr.png",
+  downloadFileName = "memsubs-qr.png",
   compact = false,
 }: QRCodeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

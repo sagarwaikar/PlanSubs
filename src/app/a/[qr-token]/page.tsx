@@ -25,7 +25,7 @@ async function QrCheckInContent({
       className="min-h-screen bg-[#FAFAFC] flex flex-col items-center justify-center px-4 py-8 font-sans"
     >
       <div className="w-full max-w-md space-y-5">
-        <div className="rounded-2xl border border-[#EAE5EF] bg-white shadow-sm overflow-hidden">
+        <div className="rounded-2xl border border-[#E6DDF0] bg-white shadow-[var(--memsubs-shadow-card)] overflow-hidden">
           <div
             className="h-1.5 w-full"
             style={{
@@ -45,7 +45,7 @@ async function QrCheckInContent({
                   <h1 className="text-xl font-bold tracking-tight text-[#18121F]">
                     {lookup.business.name}
                   </h1>
-                  <p className="text-xs text-[#716879] mt-0.5 inline-flex items-center gap-1">
+                  <p className="text-xs text-[#5F5768] mt-0.5 inline-flex items-center gap-1">
                     <QrCode
                       className="w-3.5 h-3.5"
                       style={{ color: "var(--brand-primary, #581C87)" }}
@@ -86,8 +86,8 @@ async function QrCheckInContent({
           </div>
         </div>
 
-        <footer className="text-center text-[11px] text-[#716879]">
-          Powered by <span className="font-semibold text-[#581C87]">WAIKORA</span>
+        <footer className="text-center text-[11px] text-[#5F5768]">
+          Powered by <span className="font-semibold text-[#581C87]">MemSubs</span>
         </footer>
       </div>
     </div>

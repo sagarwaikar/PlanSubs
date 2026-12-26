@@ -1,6 +1,11 @@
 import { NextRequest } from "next/server";
 import crypto from "node:crypto";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlCreateBusinessMember,
+  mysqlGetBusinessMembersSnapshot,
+} from "@/lib/mysql-business-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { validateDateOfBirth } from "@/lib/member-validation";
 import {
@@ -37,7 +42,7 @@ function addIsoDays(date: string, days: number) {
   return addCalendarDaysToIsoDate(date, days);
 }
 
-export async function GET() {
+export async function GET(request?: NextRequest) {
   const auth = await requireApiRole("business_admin");
   if (auth.response) return auth.response;
   const businessId = auth.context?.businessId;
@@ -45,10 +50,92 @@ export async function GET() {
     return noStoreJson({ error: "Business workspace not found." }, { status: 403 });
   }
 
+  const sp = request?.nextUrl?.searchParams;
+  const rawPage = sp?.get("page");
+  const rawLimit = sp?.get("limit");
+
+  if (isMysqlConfigured() && (rawPage !== null || rawLimit !== null)) {
+    const prisma = getPrismaClient();
+    if (!prisma) {
+      return noStoreJson({ error: "Could not load member records." }, { status: 500 });
+    }
+    const page = Math.max(1, Number.parseInt(rawPage || "1", 10) || 1);
+    const limit = Math.min(200, Math.max(1, Number.parseInt(rawLimit || "50", 10) || 50));
+    const search = (sp?.get("search") || "").trim().slice(0, 120);
+    const status = (sp?.get("status") || "").trim();
+    const includeArchived = sp?.get("includeArchived") === "1";
+
+    const where = {
+      businessId,
+      ...(!includeArchived ? { lifecycleStatus: { not: "archived" } } : {}),
+      ...(status && status !== "all" ? { status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { fullName: { contains: search } },
+              { phone: { contains: search } },
+              { memberCode: { contains: search } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, rows] = await Promise.all([
+      prisma.member.count({ where }),
+      prisma.member.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          businessId: true,
+          memberCode: true,
+          fullName: true,
+          phone: true,
+          email: true,
+          status: true,
+          lifecycleStatus: true,
+          joinDate: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    return noStoreJson({
+      members: rows.map((r) => ({
+        id: r.id,
+        business_id: r.businessId,
+        member_code: r.memberCode,
+        full_name: r.fullName,
+        phone: r.phone,
+        email: r.email || undefined,
+        status: r.status,
+        lifecycle_status: r.lifecycleStatus,
+        join_date: r.joinDate.toISOString().slice(0, 10),
+        created_at: r.createdAt.toISOString(),
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
+  }
+
   const capacityHint = {
     subscription_plan: auth.context?.business?.current_plan_name ?? null,
     member_limit_override: auth.context?.business?.member_limit_override ?? null,
   };
+
+  if (isMysqlConfigured()) {
+    const snapshot = await mysqlGetBusinessMembersSnapshot(businessId, auth.context?.business);
+    if (!snapshot) {
+      return noStoreJson({ error: "Could not load member records." }, { status: 500 });
+    }
+    return noStoreJson(snapshot);
+  }
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
@@ -353,6 +440,63 @@ export async function POST(request: NextRequest) {
     subscription_plan: auth.context?.business?.current_plan_name ?? null,
     member_limit_override: auth.context?.business?.member_limit_override ?? null,
   };
+
+  if (isMysqlConfigured()) {
+    const planId =
+      typeof body.planId === "string"
+        ? body.planId
+        : typeof body.plan_id === "string"
+          ? body.plan_id
+          : "";
+    if (!planId) return noStoreJson({ error: "Select a membership plan." }, { status: 400 });
+
+    const created = await mysqlCreateBusinessMember({
+      businessId,
+      actorName: auth.context?.fullName || auth.context?.email || "Business Admin",
+      business: auth.context?.business,
+      fullName,
+      phone,
+      email: rawEmail || null,
+      gender:
+        body.gender === "male" || body.gender === "female" || body.gender === "other"
+          ? body.gender
+          : null,
+      dateOfBirth: dobCheck.value || null,
+      bloodGroup,
+      address,
+      city,
+      emergencyContactName,
+      emergencyContactPhone,
+      notes,
+      planId,
+      discount: discountInput,
+      paidInput,
+      paymentMode,
+      timezone,
+    });
+
+    if (!created.ok) {
+      return noStoreJson(
+        {
+          error: created.error,
+          ...("code" in created && created.code ? { code: created.code } : {}),
+          ...("capacity" in created && created.capacity ? { capacity: created.capacity } : {}),
+        },
+        { status: created.statusCode }
+      );
+    }
+
+    return noStoreJson(
+      {
+        ok: true,
+        mode: "database",
+        memberId: created.memberId,
+        membershipId: created.membershipId,
+        capacity: created.capacity,
+      },
+      { status: 201 }
+    );
+  }
 
   return withBusinessCapacityLock(businessId, async () => {
     const capacityBefore = await getSingleBusinessCapacitySummary(businessId, capacityHint);

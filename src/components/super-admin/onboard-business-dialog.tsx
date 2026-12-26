@@ -153,7 +153,7 @@ export function OnboardBusinessDialog({
         return;
       }
 
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       resetForm();
       onOpenChange(false);
       onSuccess?.();

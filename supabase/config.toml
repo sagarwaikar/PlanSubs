@@ -1,4 +1,4 @@
-project_id = "waikora"
+project_id = "memsubs"
 
 [auth]
 enabled = true

@@ -17,7 +17,7 @@ interface LocalBusinessFeaturesData {
   attendanceEnabled?: Record<string, boolean>;
 }
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_FILE = path.join(LOCAL_DIR, "business-features.json");
 
 const DETERMINISTIC_SEED_TOKENS: Record<string, string> = {

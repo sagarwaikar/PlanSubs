@@ -1,5 +1,5 @@
 export const QR_ATTENDANCE_ALLOWED_RADIUS_METRES = 100;
-export const QR_ATTENDANCE_MAX_ACCURACY_METRES = 30;
+export const QR_ATTENDANCE_MAX_ACCURACY_METRES = 100;
 
 export interface GpsReading {
   latitude: number;
@@ -49,7 +49,7 @@ export function verifyQrAttendanceGps(params: {
     params.businessLongitude! < -180 ||
     params.businessLongitude! > 180
   ) {
-    return { ok: false, error: "Gym location has not been configured." };
+    return { ok: false, error: "Business location has not been configured." };
   }
   if (!isValidGpsReading(params.reading)) {
     return { ok: false, error: "Unable to retrieve your location. Please try again." };
@@ -66,7 +66,7 @@ export function verifyQrAttendanceGps(params: {
     { latitude: params.businessLatitude!, longitude: params.businessLongitude! }
   );
   if (distanceMetres > QR_ATTENDANCE_ALLOWED_RADIUS_METRES) {
-    return { ok: false, error: "You are outside the gym attendance area." };
+    return { ok: false, error: "You are outside the business attendance area." };
   }
   return { ok: true, distanceMetres };
 }

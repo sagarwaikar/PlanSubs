@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
+import type { Prisma } from "@prisma/client";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { allowLocalFallback } from "@/lib/security";
 import { sanitizePublicEmail } from "@/lib/auth-username";
@@ -39,7 +41,7 @@ import type {
 
 export const MAX_EXPORT_ROWS = 10000;
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_EXPORT_LOGS_FILE = path.join(LOCAL_DIR, "export-logs.json");
 const FORBIDDEN_COLUMN_REGEX = /(password|secret|token|pin\b|hash|service_role)/i;
 
@@ -70,6 +72,28 @@ export async function recordExportLog(
   const id = crypto.randomUUID();
   const created_at = new Date().toISOString();
   const fullRecord: ExportLogRecord = { ...entry, id, created_at };
+
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (prisma) {
+      await prisma.exportLog.create({
+        data: {
+          id,
+          scope: entry.scope,
+          businessId: entry.scope === "business" ? entry.business_id : null,
+          module: entry.module,
+          reportName: entry.report_name,
+          fileName: entry.file_name,
+          fileFormat: entry.file_format,
+          recordCount: entry.record_count,
+          filtersApplied: (entry.filters_applied ?? {}) as Prisma.InputJsonValue,
+          exportedByUserId: entry.exported_by_user_id || null,
+          exportedByName: entry.exported_by_name,
+        },
+      });
+    }
+    return fullRecord;
+  }
 
   const admin = createSupabaseAdminClient();
   if (admin) {
@@ -103,6 +127,39 @@ export async function listExportLogs(params: {
   limit?: number;
 }): Promise<ExportLogRecord[]> {
   const limit = Math.min(Math.max(params.limit || 50, 1), 200);
+
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (!prisma) return [];
+    const rows = await prisma.exportLog.findMany({
+      where: {
+        scope: params.scope,
+        ...(params.scope === "business" && params.businessId
+          ? { businessId: params.businessId }
+          : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      scope: r.scope as ExportScope,
+      business_id: r.businessId,
+      module: r.module as ExportLogRecord["module"],
+      report_name: r.reportName,
+      file_name: r.fileName,
+      file_format: r.fileFormat as ExportFormat,
+      record_count: r.recordCount,
+      filters_applied:
+        r.filtersApplied && typeof r.filtersApplied === "object" && !Array.isArray(r.filtersApplied)
+          ? (r.filtersApplied as ExportLogRecord["filters_applied"])
+          : {},
+      exported_by_user_id: r.exportedByUserId,
+      exported_by_name: r.exportedByName,
+      created_at: r.createdAt.toISOString(),
+    }));
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin
@@ -149,7 +206,7 @@ function sanitizeSafeCell(val: unknown): string | number {
   if (typeof val === "number" && Number.isFinite(val)) return val;
   const raw = val === null || val === undefined ? "" : String(val);
   // Extra defense-in-depth: never emit internal auth mapping domain
-  if (raw.toLowerCase().includes("@auth.waikora.local")) return "";
+  if (raw.toLowerCase().includes("@auth.memsubs.local")) return "";
   return sanitizeSpreadsheetCell(raw);
 }
 
@@ -168,7 +225,7 @@ export async function buildSpreadsheetBuffer(params: {
 }): Promise<{ buffer: Buffer; fileName: string; contentType: string }> {
   const safeBase =
     params.fileNameBase.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80) ||
-    "WAIKORA_Export";
+    "MEMSUBS_Export";
   const dateTag = new Date().toISOString().slice(0, 10);
 
   for (const sheet of params.sheets) {
@@ -196,7 +253,7 @@ export async function buildSpreadsheetBuffer(params: {
   }
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "WAIKORA";
+  workbook.creator = "MemSubs";
   workbook.created = new Date();
 
   for (const sheetDef of params.sheets) {
@@ -314,6 +371,150 @@ export async function loadBusinessDataForExport(
   businessId: string,
   localData?: BusinessLocalExportSnapshot
 ): Promise<BusinessReportData> {
+  if (isMysqlConfigured()) {
+    const prisma = getPrismaClient();
+    if (prisma) {
+      const [biz, plans, memberRows, membershipRows, paymentRows, leadRows] = await Promise.all([
+        prisma.business.findUnique({
+          where: { id: businessId },
+          select: { name: true, timezone: true, gracePeriodEnabled: true, gracePeriodEnabledAt: true },
+        }),
+        prisma.membershipPlan.findMany({
+          where: { businessId },
+          select: { id: true, name: true },
+        }),
+        prisma.member.findMany({
+          where: { businessId },
+          orderBy: { createdAt: "desc" },
+          take: MAX_EXPORT_ROWS,
+        }),
+        prisma.membership.findMany({
+          where: { businessId },
+          orderBy: { createdAt: "desc" },
+          take: MAX_EXPORT_ROWS,
+        }),
+        prisma.memberPayment.findMany({
+          where: { businessId },
+          orderBy: { paidAt: "desc" },
+          take: MAX_EXPORT_ROWS,
+        }),
+        prisma.lead.findMany({
+          where: { businessId },
+          orderBy: { createdAt: "desc" },
+          take: MAX_EXPORT_ROWS,
+        }),
+      ]);
+
+      const planNameById = new Map<string, string>(plans.map((p) => [p.id, p.name]));
+      const toDateStr = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : "");
+
+      const memberships: Membership[] = membershipRows.map((ms) => ({
+        id: ms.id,
+        business_id: businessId,
+        member_id: ms.memberId,
+        plan_id: ms.planId,
+        plan_name: planNameById.get(ms.planId) || "Membership Plan",
+        start_date: toDateStr(ms.startDate),
+        end_date: toDateStr(ms.endDate),
+        grace_until_date: toDateStr(ms.graceUntilDate),
+        plan_fee: Number(ms.planFee || 0),
+        discount: Number(ms.discount || 0),
+        final_amount: Number(ms.finalAmount || 0),
+        paid_amount: Number(ms.paidAmount || 0),
+        balance_amount: Number(ms.balanceAmount || 0),
+        status: (ms.status === "cancelled" ? "expired" : ms.status) as Membership["status"],
+        action_type: (ms.actionType as Membership["action_type"]) || undefined,
+        data_source: ms.dataSource === "import" ? "import" : "manual",
+        notes: ms.notes || undefined,
+        created_at: ms.createdAt.toISOString(),
+      }));
+
+      const latestMsByMember = new Map<string, Membership>();
+      for (const ms of memberships) {
+        if (!latestMsByMember.has(ms.member_id)) latestMsByMember.set(ms.member_id, ms);
+      }
+
+      const timezone = biz?.timezone || DEFAULT_BUSINESS_TIMEZONE;
+      const today = getBusinessLocalDateString(new Date(), timezone);
+      const members: Member[] = memberRows.map((m) => {
+        const currentMembership = latestMsByMember.get(m.id);
+        return {
+          id: m.id,
+          business_id: businessId,
+          member_code: m.memberCode,
+          full_name: m.fullName,
+          phone: m.phone,
+          email: m.email ? sanitizePublicEmail(m.email) : undefined,
+          gender: (m.gender as Member["gender"]) || undefined,
+          date_of_birth: m.dateOfBirth ? toDateStr(m.dateOfBirth) : undefined,
+          blood_group: (m.bloodGroup as Member["blood_group"]) || undefined,
+          address: m.address || undefined,
+          city: m.city || undefined,
+          emergency_contact_name: m.emergencyContactName || undefined,
+          emergency_contact_phone: m.emergencyContactPhone || undefined,
+          join_date: toDateStr(m.joinDate),
+          status: resolveCurrentMembershipStatus({
+            memberStatus: m.status as Member["status"],
+            membership: currentMembership,
+            today,
+            gracePeriodEnabled: biz?.gracePeriodEnabled === true,
+            gracePeriodEnabledAt: biz?.gracePeriodEnabledAt
+              ? biz.gracePeriodEnabledAt.toISOString()
+              : null,
+          }),
+          lifecycle_status: (m.lifecycleStatus as Member["lifecycle_status"]) || "active",
+          notes: m.notes || undefined,
+          created_at: m.createdAt.toISOString(),
+          current_membership: currentMembership,
+        };
+      });
+
+      const memberNameById = new Map(members.map((m) => [m.id, m.full_name]));
+      const msById = new Map(memberships.map((ms) => [ms.id, ms]));
+
+      const payments: MemberPayment[] = paymentRows.map((p) => ({
+        id: p.id,
+        business_id: businessId,
+        membership_id: p.membershipId,
+        member_id: p.memberId,
+        member_name: memberNameById.get(p.memberId) || "",
+        plan_name: msById.get(p.membershipId)?.plan_name || "",
+        amount: Number(p.amount || 0),
+        payment_mode: (p.paymentMode as MemberPayment["payment_mode"]) || "cash",
+        transaction_ref: p.transactionRef || undefined,
+        status: (p.status as MemberPayment["status"]) || "paid",
+        data_source: p.dataSource === "import" ? "import" : "manual",
+        notes: p.notes || undefined,
+        paid_at: p.paidAt.toISOString(),
+      }));
+
+      const leads: Lead[] = leadRows.map((l) => ({
+        id: l.id,
+        business_id: businessId,
+        full_name: l.fullName,
+        phone: l.phone,
+        email: l.email ? sanitizePublicEmail(l.email) : undefined,
+        source: (l.source as Lead["source"]) || "walk_in",
+        status: (l.status as Lead["status"]) || "new",
+        interested_plan_id: l.interestedPlanId || undefined,
+        interested_service: l.interestedService || undefined,
+        latest_enquiry_at: l.latestEnquiryAt ? l.latestEnquiryAt.toISOString() : undefined,
+        next_followup_date: l.nextFollowupDate ? toDateStr(l.nextFollowupDate) : undefined,
+        notes: l.notes || undefined,
+        created_at: l.createdAt.toISOString(),
+      }));
+
+      return {
+        businessName: biz?.name || "Business",
+        timezone,
+        members,
+        memberships,
+        payments,
+        leads,
+      };
+    }
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     const [
@@ -539,7 +740,7 @@ export async function queryConsolidatedBusinessReport(
             "Paid Amount": membership.paid_amount,
             Balance: membership.balance_amount,
             Status: membership.status,
-            Source: membership.data_source === "import" ? "Imported Historical" : "WAIKORA",
+            Source: membership.data_source === "import" ? "Imported Historical" : "MemSubs",
             Notes: membership.notes || "",
           };
         });
@@ -577,7 +778,7 @@ export async function queryConsolidatedBusinessReport(
           "Final Amount": member.current_membership?.final_amount ?? 0,
           "Paid Amount": member.current_membership?.paid_amount ?? 0,
           "Pending Balance": member.current_membership?.balance_amount ?? 0,
-          "Membership Source": member.current_membership?.data_source === "import" ? "Imported Historical" : "WAIKORA",
+          "Membership Source": member.current_membership?.data_source === "import" ? "Imported Historical" : "MemSubs",
           Notes: member.notes || "",
         }));
     }
@@ -606,7 +807,7 @@ export async function queryConsolidatedBusinessReport(
             "Paid Amount": membership.paid_amount,
             Balance: membership.balance_amount,
             Status: membership.status,
-            Source: membership.data_source === "import" ? "Imported Historical" : "WAIKORA",
+            Source: membership.data_source === "import" ? "Imported Historical" : "MemSubs",
           };
         });
     } else {
@@ -676,13 +877,13 @@ export async function queryConsolidatedBusinessReport(
           "Payment Method": payment.payment_mode,
           Reference: payment.transaction_ref || "",
           Status: payment.status,
-          Origin: payment.data_source === "import" ? "Imported Historical" : "WAIKORA Live",
+          Origin: payment.data_source === "import" ? "Imported Historical" : "MemSubs Live",
           Notes: payment.notes || "",
         }));
       summary = {
         count: rows.length,
         amount: rows.reduce((total, row) => total + Number(row.Amount || 0), 0),
-        liveAmount: rows.filter((row) => row.Origin === "WAIKORA Live")
+        liveAmount: rows.filter((row) => row.Origin === "MemSubs Live")
           .reduce((total, row) => total + Number(row.Amount || 0), 0),
         importedAmount: rows.filter((row) => row.Origin === "Imported Historical")
           .reduce((total, row) => total + Number(row.Amount || 0), 0),
@@ -744,7 +945,7 @@ export async function queryConsolidatedBusinessReport(
       summary = {
         count: rows.length,
         amount: rows.reduce((total, row) => total + Number(row.Amount || 0), 0),
-        liveAmount: rows.filter((row) => row.Origin === "WAIKORA Live")
+        liveAmount: rows.filter((row) => row.Origin === "MemSubs Live")
           .reduce((total, row) => total + Number(row.Amount || 0), 0),
         importedAmount: rows.filter((row) => row.Origin === "Imported Historical")
           .reduce((total, row) => total + Number(row.Amount || 0), 0),
@@ -1039,7 +1240,7 @@ export async function generateBusinessExport(req: BusinessExportRequest) {
             "Paid Amount": m.current_membership?.paid_amount ?? 0,
             "Pending Balance": m.current_membership?.balance_amount ?? 0,
             "Membership Source":
-              m.current_membership?.data_source === "import" ? "Imported Historical" : "WAIKORA",
+              m.current_membership?.data_source === "import" ? "Imported Historical" : "MemSubs",
             Notes: m.notes || "",
           }
     );
@@ -1143,7 +1344,7 @@ export async function generateBusinessExport(req: BusinessExportRequest) {
         "Paid Amount": ms.paid_amount,
         "Pending Balance": ms.balance_amount,
         Status: ms.status,
-        "Data Source": ms.data_source === "import" ? "Imported Historical" : "WAIKORA",
+        "Data Source": ms.data_source === "import" ? "Imported Historical" : "MemSubs",
         Notes: ms.notes || "",
       };
     });
@@ -1224,7 +1425,7 @@ export async function generateBusinessExport(req: BusinessExportRequest) {
       "Payment Method": p.payment_mode.toUpperCase(),
       "Transaction Ref": p.transaction_ref || "",
       Status: p.status,
-      "Record Origin": p.data_source === "import" ? "Imported Historical" : "WAIKORA Live",
+      "Record Origin": p.data_source === "import" ? "Imported Historical" : "MemSubs Live",
       Notes: p.notes || "",
     }));
     sheets = [{ name: "Member Payments", headers, rows }];
@@ -1462,12 +1663,12 @@ export async function generateBusinessExport(req: BusinessExportRequest) {
           headers: ["Category", "Transactions", "Total Amount"],
           rows: [
             ...Array.from(byMode.entries()).map(([mode, v]) => ({
-              Category: `WAIKORA Live — ${mode}`,
+              Category: `MemSubs Live — ${mode}`,
               Transactions: v.count,
               "Total Amount": v.total,
             })),
             {
-              Category: "TOTAL WAIKORA LIVE COLLECTIONS",
+              Category: "TOTAL MemSubs LIVE COLLECTIONS",
               Transactions: livePayments.length,
               "Total Amount": livePayments.reduce((s, p) => s + p.amount, 0),
             },
@@ -1493,7 +1694,7 @@ export async function generateBusinessExport(req: BusinessExportRequest) {
             Method: p.payment_mode.toUpperCase(),
             Reference: p.transaction_ref || "",
             Status: p.status,
-            Origin: p.data_source === "import" ? "Imported Historical" : "WAIKORA Live",
+            Origin: p.data_source === "import" ? "Imported Historical" : "MemSubs Live",
           })),
         },
       ];
@@ -1669,7 +1870,7 @@ export async function generatePlatformExport(req: PlatformExportRequest) {
     }
 
     reportName = "Businesses Export";
-    fileNameBase = "WAIKORA_Platform_Businesses";
+    fileNameBase = "MEMSUBS_Platform_Businesses";
     recordCount = list.length;
 
     const headers = [
@@ -1726,7 +1927,7 @@ export async function generatePlatformExport(req: PlatformExportRequest) {
     list = list.filter((p) => inDateRange(p.paid_at, req.dateFrom, req.dateTo));
 
     reportName = "SaaS Payments Export";
-    fileNameBase = "WAIKORA_SaaS_Payments";
+    fileNameBase = "MEMSUBS_SaaS_Payments";
     recordCount = list.length;
 
     const headers = [
@@ -1782,7 +1983,7 @@ export async function generatePlatformExport(req: PlatformExportRequest) {
           : mode === "expired"
             ? "Expired SaaS Subscriptions"
             : "Current SaaS Subscriptions";
-      fileNameBase = `WAIKORA_${reportName.replace(/\s+/g, "_")}`;
+      fileNameBase = `MEMSUBS_${reportName.replace(/\s+/g, "_")}`;
       recordCount = bizList.length;
 
       const headers = [
@@ -1811,7 +2012,7 @@ export async function generatePlatformExport(req: PlatformExportRequest) {
         inDateRange(s.start_date, req.dateFrom, req.dateTo)
       );
       reportName = "SaaS Subscription History";
-      fileNameBase = "WAIKORA_Subscription_History";
+      fileNameBase = "MEMSUBS_Subscription_History";
       recordCount = scopedSubs.length;
 
       const headers = [
@@ -1843,7 +2044,7 @@ export async function generatePlatformExport(req: PlatformExportRequest) {
     const key = req.reportKey || "business_growth";
     if (key === "business_growth") {
       reportName = "Platform Business Growth Report";
-      fileNameBase = "WAIKORA_Business_Growth_Report";
+      fileNameBase = "MEMSUBS_Business_Growth_Report";
       const byMonth = new Map<string, number>();
       for (const b of businesses) {
         const ym = (b.created_at || todayIso).slice(0, 7);
@@ -1873,7 +2074,7 @@ export async function generatePlatformExport(req: PlatformExportRequest) {
       ];
     } else if (key === "subscription_status") {
       reportName = "Business Subscription Status Report";
-      fileNameBase = "WAIKORA_Subscription_Status_Report";
+      fileNameBase = "MEMSUBS_Subscription_Status_Report";
       const active = businesses.filter(
         (b) => b.account_status === "active" && (!b.subscription_end_date || b.subscription_end_date >= todayIso)
       ).length;
@@ -1898,7 +2099,7 @@ export async function generatePlatformExport(req: PlatformExportRequest) {
       ];
     } else if (key === "saas_collections") {
       reportName = "SaaS Collections Report";
-      fileNameBase = "WAIKORA_SaaS_Collections_Report";
+      fileNameBase = "MEMSUBS_SaaS_Collections_Report";
       const scoped = payments.filter((p) => inDateRange(p.paid_at, req.dateFrom, req.dateTo));
       const completed = scoped.filter((p) => p.status === "completed");
       const pending = scoped.filter((p) => p.status === "pending");
@@ -1930,7 +2131,7 @@ export async function generatePlatformExport(req: PlatformExportRequest) {
       ];
     } else if (key === "mrr_breakdown") {
       reportName = "Monthly Recurring Revenue (MRR) Report";
-      fileNameBase = "WAIKORA_MRR_Report";
+      fileNameBase = "MEMSUBS_MRR_Report";
       const planPriceByName = new Map(plans.map((p) => [p.name.toLowerCase(), p]));
       const activeBusinesses = businesses.filter(
         (b) => b.account_status === "active" && (!b.subscription_end_date || b.subscription_end_date >= todayIso)

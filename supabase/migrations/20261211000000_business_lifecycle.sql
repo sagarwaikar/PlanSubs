@@ -1,4 +1,4 @@
--- WAIKORA Business Lifecycle Management
+-- MemSubs Business Lifecycle Management
 -- Additive migration: preserves existing account and subscription semantics.
 
 ALTER TABLE public.businesses

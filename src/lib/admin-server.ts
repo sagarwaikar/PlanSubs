@@ -4,6 +4,26 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { allowLocalFallback, escapeIlikePattern, validateSafeImageUrl } from "@/lib/security";
+import { isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlArchiveAdminBusiness,
+  mysqlCreateAdminBusiness,
+  mysqlGetAdminBusinessDetails,
+  mysqlGetAdminPlatformSettings,
+  mysqlListAdminActivityLogs,
+  mysqlListAdminBusinesses,
+  mysqlListAdminPayments,
+  mysqlListAdminSaasPlans,
+  mysqlListAdminSubscriptions,
+  mysqlProcessAdminRenewal,
+  mysqlRecordAdminPayment,
+  mysqlResetAdminBusinessPassword,
+  mysqlRestoreAdminBusiness,
+  mysqlSaveAdminSaasPlan,
+  mysqlUpdateAdminBusiness,
+  mysqlUpdateAdminPaymentStatus,
+  mysqlUpdateAdminPlatformSettings,
+} from "@/lib/mysql-admin-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { DEMO_BUSINESSES } from "@/lib/dev-auth";
 import {
@@ -72,6 +92,12 @@ export interface AdminBusinessRecord {
   grace_period_enabled_at: string | null;
   grace_period_days: number;
   leads_management_enabled: boolean;
+  public_enquiry_feature_enabled?: boolean;
+  public_website_enabled?: boolean;
+  public_username?: string | null;
+  public_website_published?: boolean;
+  public_page_mode?: "enquiry_only" | "full_website";
+  public_enquiry_slug?: string | null;
   attendance_qr_token: string;
   attendance_latitude?: number | null;
   attendance_longitude?: number | null;
@@ -114,22 +140,22 @@ interface LocalAdminStore {
   platformSettings: PlatformSettings;
 }
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_ADMIN_FILE = path.join(LOCAL_DIR, "admin-store.json");
 const LOCAL_ATTENDANCE_FILE = path.join(LOCAL_DIR, "attendance.json");
 
 const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
-  platform_name: "WAIKORA",
-  support_email: "support@waikora.com",
+  platform_name: "MemSubs",
+  support_email: "support@memsubs.plansubs.com",
   support_phone: "+91 98000 00000",
   default_currency: "INR",
   default_timezone: "Asia/Kolkata",
   default_trial_days: 14,
   renewal_reminder_days: 15,
   renewal_alert_template:
-    "Dear {business_name} Owner, your WAIKORA SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!",
+    "Dear {business_name} Owner, your MemSubs SaaS subscription ({plan_name}) is valid until {expiry_date}. Please renew to maintain uninterrupted access. Thank you!",
   super_admin_name: "Platform Super Admin",
-  super_admin_email: "admin@waikora.com",
+  super_admin_email: "admin@memsubs.plansubs.com",
   enforce_strong_passwords: true,
   session_timeout_days: 30,
 };
@@ -205,7 +231,7 @@ function verifyLocalPasswordHash(password: string, storedHash: string): boolean 
   // Legacy local dev fallback hash migration (constant-time)
   const legacy = crypto
     .createHash("sha256")
-    .update(`waikora-local-pw:${password}`)
+    .update(`memsubs-local-pw:${password}`)
     .digest("hex");
   const a = Buffer.from(legacy, "utf8");
   const b = Buffer.from(storedHash, "utf8");
@@ -292,6 +318,7 @@ function createSeedLocalAdminStore(): LocalAdminStore {
       membership_pause_enabled: false,
       grace_period_enabled: false,
       leads_management_enabled: true,
+      public_enquiry_feature_enabled: true,
       grace_period_enabled_at: null,
       grace_period_days: 3,
       attendance_qr_token: features.attendanceQrToken,
@@ -435,6 +462,8 @@ function readLocalAdminStore(): LocalAdminStore {
                 membership_pause_enabled: business.membership_pause_enabled === true,
                 grace_period_enabled: business.grace_period_enabled === true,
                 leads_management_enabled: business.leads_management_enabled !== false,
+                public_enquiry_feature_enabled:
+                  business.public_enquiry_feature_enabled !== false,
                 grace_period_enabled_at: business.grace_period_enabled_at ?? null,
                 grace_period_days: business.grace_period_days ?? 3,
               }))
@@ -540,12 +569,20 @@ export function getLocalAdminBusinessById(businessId: string): AdminBusinessReco
   return store.businesses.find((b) => b.id === businessId) || null;
 }
 
+export function listLocalAdminBusinesses(): AdminBusinessRecord[] {
+  const store = readLocalAdminStore();
+  return store.businesses;
+}
+
 // ---------------------------------------------------------------------------
 // 1. LIST & GET BUSINESSES
 // ---------------------------------------------------------------------------
 export async function listAdminBusinesses(
   filterBusinessId?: string
 ): Promise<AdminBusinessRecord[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminBusinesses(filterBusinessId);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin.from("businesses").select("*");
@@ -642,6 +679,7 @@ export async function listAdminBusinesses(
           membership_pause_enabled: b.membership_pause_enabled === true,
           grace_period_enabled: b.grace_period_enabled === true,
           leads_management_enabled: b.leads_management_enabled !== false,
+          public_enquiry_feature_enabled: b.public_enquiry_feature_enabled !== false,
           grace_period_enabled_at:
             typeof b.grace_period_enabled_at === "string" ? b.grace_period_enabled_at : null,
           grace_period_days: Number(b.grace_period_days || 3),
@@ -709,6 +747,7 @@ export async function listAdminBusinesses(
       membership_pause_enabled: b.membership_pause_enabled === true,
       grace_period_enabled: b.grace_period_enabled === true,
       leads_management_enabled: b.leads_management_enabled !== false,
+      public_enquiry_feature_enabled: b.public_enquiry_feature_enabled !== false,
       grace_period_enabled_at: b.grace_period_enabled_at ?? null,
       grace_period_days: b.grace_period_days || 3,
       attendance_qr_token: features.attendanceQrToken,
@@ -731,6 +770,9 @@ export async function listAdminBusinesses(
 }
 
 export async function getAdminBusinessDetails(businessId: string) {
+  if (isMysqlConfigured()) {
+    return mysqlGetAdminBusinessDetails(businessId);
+  }
   const businesses = await listAdminBusinesses(businessId);
   const business = businesses[0] || null;
   if (!business) return null;
@@ -793,6 +835,9 @@ export async function createAdminBusiness(params: {
   | { ok: true; business: AdminBusinessRecord }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlCreateAdminBusiness(params);
+  }
   const name = params.name.trim();
   const ownerName = params.ownerName.trim();
   const mobileValidation = validateIndianMobile10(params.phone || "");
@@ -1149,12 +1194,18 @@ export async function updateAdminBusiness(params: {
     membershipPauseEnabled?: boolean;
     gracePeriodEnabled?: boolean;
     leadsManagementEnabled?: boolean;
+    publicEnquiryFeatureEnabled?: boolean;
+    publicWebsiteEnabled?: boolean;
+    publicUsername?: string | null;
     regenerateQrToken?: boolean;
   };
 }): Promise<
   | { ok: true; business: AdminBusinessRecord }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlUpdateAdminBusiness(params);
+  }
   const { businessId, actorName, updates } = params;
   const dbUpdate: Record<string, string | number | boolean | null> = {};
   const changedLabels: string[] = [];
@@ -1272,6 +1323,19 @@ export async function updateAdminBusiness(params: {
   if (typeof updates.leadsManagementEnabled === "boolean") {
     dbUpdate.leads_management_enabled = updates.leadsManagementEnabled;
     changedLabels.push(`Leads Management (${updates.leadsManagementEnabled ? "enabled" : "disabled"})`);
+  }
+  if (typeof updates.publicEnquiryFeatureEnabled === "boolean") {
+    dbUpdate.public_enquiry_feature_enabled = updates.publicEnquiryFeatureEnabled;
+    changedLabels.push(
+      `Public Enquiry Form (${updates.publicEnquiryFeatureEnabled ? "enabled" : "disabled"})`
+    );
+  }
+  if (updates.publicUsername !== undefined) {
+    dbUpdate.public_username =
+      updates.publicUsername === null ? null : updates.publicUsername.trim().toLowerCase();
+  }
+  if (typeof updates.publicWebsiteEnabled === "boolean") {
+    dbUpdate.public_website_enabled = updates.publicWebsiteEnabled;
   }
   if (updates.regenerateQrToken) {
     dbUpdate.attendance_qr_token = `qr_${crypto.randomBytes(16).toString("hex")}`;
@@ -1428,6 +1492,46 @@ export async function updateAdminBusiness(params: {
   if (typeof updates.leadsManagementEnabled === "boolean") {
     biz.leads_management_enabled = updates.leadsManagementEnabled;
   }
+  if (typeof updates.publicEnquiryFeatureEnabled === "boolean") {
+    biz.public_enquiry_feature_enabled = updates.publicEnquiryFeatureEnabled;
+  }
+  if (updates.publicUsername !== undefined) {
+    if (updates.publicUsername === null || updates.publicUsername.trim() === "") {
+      biz.public_username = null;
+      changedLabels.push("cleared public username");
+    } else {
+      const { validatePublicUsername } = await import("@/lib/public-website");
+      const check = validatePublicUsername(updates.publicUsername);
+      if (!check.valid) {
+        return { ok: false, statusCode: 400, error: check.error || "Invalid username." };
+      }
+      const conflict = store.businesses.find(
+        (other) =>
+          other.id !== businessId &&
+          (other.public_username || "").trim().toLowerCase() === check.username
+      );
+      if (conflict) {
+        return {
+          ok: false,
+          statusCode: 409,
+          error: `Username "${check.username}" is already assigned to ${conflict.name}.`,
+        };
+      }
+      biz.public_username = check.username;
+      changedLabels.push(`public username (${check.username})`);
+    }
+  }
+  if (typeof updates.publicWebsiteEnabled === "boolean") {
+    if (updates.publicWebsiteEnabled && !biz.public_username) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: "Assign a unique public username before enabling the Public Website feature.",
+      };
+    }
+    biz.public_website_enabled = updates.publicWebsiteEnabled;
+    changedLabels.push(`Public Website (${updates.publicWebsiteEnabled ? "enabled" : "disabled"})`);
+  }
   biz.attendance_qr_token = nextFeatures.attendanceQrToken;
 
   pushLocalLog(store, {
@@ -1457,6 +1561,9 @@ export async function archiveAdminBusiness(params: {
   actorUserId?: string | null;
   reason: string;
 }): Promise<{ ok: true; business: AdminBusinessRecord } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlArchiveAdminBusiness(params);
+  }
   const reason = params.reason.trim().slice(0, 1000);
   if (!reason) return { ok: false, statusCode: 400, error: "A deletion reason is required." };
 
@@ -1545,6 +1652,9 @@ export async function restoreAdminBusiness(params: {
   actorName: string;
   actorUserId?: string | null;
 }): Promise<{ ok: true; business: AdminBusinessRecord } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlRestoreAdminBusiness(params);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data: business, error: readError } = await admin
@@ -1621,6 +1731,9 @@ export async function resetAdminBusinessPassword(params: {
   password: string;
   actorName: string;
 }): Promise<{ ok: true; message: string } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlResetAdminBusinessPassword(params);
+  }
   const { businessId, password, actorName } = params;
   if (password.length < 8) {
     return { ok: false, statusCode: 400, error: "New password must be at least 8 characters." };
@@ -1700,6 +1813,9 @@ export async function resetAdminBusinessPassword(params: {
 // 5. SAAS PAYMENTS (Strictly isolated from member_payments)
 // ---------------------------------------------------------------------------
 export async function listAdminPayments(businessId?: string): Promise<SaaSPayment[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminPayments(businessId);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin
@@ -1748,6 +1864,9 @@ export async function recordAdminPayment(params: {
   extendDays?: number;
   actorName: string;
 }): Promise<{ ok: true; payment: SaaSPayment } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlRecordAdminPayment(params);
+  }
   if (!params.businessId || params.amount <= 0) {
     return { ok: false, statusCode: 400, error: "Select a valid business and positive amount." };
   }
@@ -1921,6 +2040,9 @@ export async function updateAdminPaymentStatus(params: {
   status: SaaSPayment["status"];
   actorName: string;
 }): Promise<{ ok: true; payment: SaaSPayment } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlUpdateAdminPaymentStatus(params);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -2005,6 +2127,9 @@ export async function updateAdminPaymentStatus(params: {
 // 6. SAAS SUBSCRIPTIONS & NON-DESTRUCTIVE RENEWALS
 // ---------------------------------------------------------------------------
 export async function listAdminSubscriptions(businessId?: string): Promise<SaaSSubscription[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminSubscriptions(businessId);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin
@@ -2061,6 +2186,9 @@ export async function processAdminRenewal(params: {
   | { ok: true; subscription: SaaSSubscription; payment: SaaSPayment | null }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlProcessAdminRenewal(params);
+  }
   if (
     !params.businessId ||
     !/^\d{4}-\d{2}-\d{2}$/.test(params.startDate) ||
@@ -2319,6 +2447,9 @@ export async function processAdminRenewal(params: {
 // 7. SAAS PLANS & PLATFORM SETTINGS
 // ---------------------------------------------------------------------------
 export async function listAdminSaasPlans(): Promise<SaaSPlan[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminSaasPlans();
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -2360,6 +2491,9 @@ export async function saveAdminSaasPlan(params: {
   features: string[];
   actorName: string;
 }): Promise<{ ok: true; plan: SaaSPlan } | { ok: false; statusCode: number; error: string }> {
+  if (isMysqlConfigured()) {
+    return mysqlSaveAdminSaasPlan(params);
+  }
   if (!params.name.trim() || params.price <= 0 || params.features.length === 0) {
     return {
       ok: false,
@@ -2464,6 +2598,9 @@ export async function saveAdminSaasPlan(params: {
 }
 
 export async function getAdminPlatformSettings(): Promise<PlatformSettings> {
+  if (isMysqlConfigured()) {
+    return mysqlGetAdminPlatformSettings();
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -2487,6 +2624,9 @@ export async function updateAdminPlatformSettings(
   updates: Partial<PlatformSettings>,
   actorName: string
 ): Promise<PlatformSettings> {
+  if (isMysqlConfigured()) {
+    return mysqlUpdateAdminPlatformSettings(updates, actorName);
+  }
   const current = await getAdminPlatformSettings();
   const next: PlatformSettings = {
     ...current,
@@ -2526,7 +2666,7 @@ export async function updateAdminPlatformSettings(
     entity_type: "saas",
     entity_id: "platform-settings",
     action: "Platform Settings Updated",
-    description: "Updated WAIKORA platform configuration",
+    description: "Updated MemSubs platform configuration",
   });
   writeLocalAdminStore(store);
   return next;
@@ -2536,6 +2676,9 @@ export async function listAdminActivityLogs(
   businessId?: string,
   limit = 50
 ): Promise<ActivityLog[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListAdminActivityLogs(businessId, limit);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin

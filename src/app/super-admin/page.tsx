@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -24,8 +25,17 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { MiniBarChart, DonutChart } from "@/components/ui/analytics-charts";
-import { ReportsCenterDialog } from "@/components/exports/reports-center-dialog";
-import type { ActivityLog, SaaSPayment, SaaSPlan } from "@/types";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
+const ReportsCenterDialog = dynamic(
+  () => import("@/components/exports/reports-center-dialog").then((m) => m.ReportsCenterDialog),
+  { ssr: false }
+);
+import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
+import type { ActivityLog, SaaSPayment } from "@/types";
 
 interface OverviewResponse {
   metrics: {
@@ -67,9 +77,9 @@ interface SimpleBusinessOption {
 
 export default function SuperAdminDashboardPage() {
   const router = useRouter();
+  const { toast } = useToast();
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [businesses, setBusinesses] = useState<SimpleBusinessOption[]>([]);
-  const [plans, setPlans] = useState<SaaSPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,10 +109,9 @@ export default function SuperAdminDashboardPage() {
   const loadDashboard = useCallback(async () => {
     setError(null);
     try {
-      const [overviewRes, bizRes, planRes] = await Promise.all([
+      const [overviewRes, bizRes] = await Promise.all([
         fetch("/api/admin/overview", { cache: "no-store" }),
         fetch("/api/admin/businesses", { cache: "no-store" }),
-        fetch("/api/admin/saas-plans", { cache: "no-store" }),
       ]);
 
       if (!overviewRes.ok) {
@@ -122,13 +131,6 @@ export default function SuperAdminDashboardPage() {
             ...prev,
             businessId: prev.businessId || list[0].id,
           }));
-        }
-      }
-
-      if (planRes.ok) {
-        const planData = await planRes.json();
-        if (Array.isArray(planData?.plans)) {
-          setPlans(planData.plans);
         }
       }
     } catch (err) {
@@ -174,8 +176,12 @@ export default function SuperAdminDashboardPage() {
         return;
       }
 
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setRecordPaymentOpen(false);
+      celebratePayment();
+      sonnerToast.success("Payment saved ✅", {
+        description: `${formatCurrency(Number(saasPayForm.amount))} SaaS payment logged successfully.`,
+      });
       setSaasPayForm((prev) => ({
         ...prev,
         referenceNo: "",
@@ -207,55 +213,54 @@ export default function SuperAdminDashboardPage() {
   }
 
   const metrics = overview?.metrics;
+  const activeBusinessShare =
+    metrics && metrics.totalBusinesses > 0
+      ? Math.round((metrics.activeBusinesses / metrics.totalBusinesses) * 100)
+      : 0;
 
   return (
     <div className="space-y-6">
       {/* Header & Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-              Super Admin Dashboard
-            </h1>
-            <Badge className="text-[11px] bg-[#581C87] text-white border-0">
-              Platform Overview
-            </Badge>
-          </div>
-          <p className="text-sm text-[#716879] mt-0.5">
-            Live SaaS subscription revenue, registered business health, and renewal alerts.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setReportsOpen(true)}
-            className="w-full sm:w-auto text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-[#581C87]" /> Platform Reports
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setPaymentError(null);
-              setRecordPaymentOpen(true);
-            }}
-            className="w-full sm:w-auto text-xs gap-1.5 border-[#EAE5EF] text-[#581C87] hover:bg-[#F3EFF7]"
-          >
-            <Receipt className="w-3.5 h-3.5" /> Record SaaS Payment
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={() => router.push("/super-admin/businesses/new")}
-            className="w-full sm:w-auto text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Business
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={<TrendingUp className="w-5 h-5" />}
+        title="Super Admin Dashboard"
+        description="Live SaaS subscription revenue, registered business health, and renewal alerts."
+        badge={
+          <Badge className="text-[11px] bg-[#581C87] text-white border-0">
+            Platform Overview
+          </Badge>
+        }
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setReportsOpen(true)}
+              className="w-full sm:w-auto text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-[#581C87]" /> Platform Reports
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setPaymentError(null);
+                setRecordPaymentOpen(true);
+              }}
+              className="w-full sm:w-auto text-xs gap-1.5 border-[#EAE5EF] text-[#581C87] hover:bg-[#F3EFF7]"
+            >
+              <Receipt className="w-3.5 h-3.5" /> Record SaaS Payment
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => router.push("/super-admin/businesses/new")}
+              className="w-full sm:w-auto text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Business
+            </Button>
+          </>
+        }
+      />
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -264,102 +269,75 @@ export default function SuperAdminDashboardPage() {
       )}
 
       {/* 4 Core KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-[#EAE5EF] bg-white hover:border-[#D8C9E8] transition">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#716879] uppercase tracking-wider">
-                Total Businesses
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-[#F3EFF7] text-[#581C87] flex items-center justify-center">
-                <Building2 className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2 text-2xl font-bold text-[#18121F]">
-              {metrics?.totalBusinesses ?? 0}
-            </div>
-            <div className="mt-1 text-xs text-[#716879]">
-              <span className="text-emerald-600 font-semibold">
-                {metrics?.activeBusinesses ?? 0} active
-              </span>{" "}
-              • {metrics?.trialBusinesses ?? 0} trial • {metrics?.suspendedBusinesses ?? 0} suspended
-            </div>
-          </CardContent>
-        </Card>
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <StatCard
+            label="Total Businesses"
+            value={<AnimatedNumber value={metrics?.totalBusinesses ?? 0} />}
+            icon={<Building2 className="w-5 h-5" />}
+            tone="brand"
+            progressPercent={activeBusinessShare}
+            subtitle={
+              <>
+                <span className="text-emerald-700 font-semibold">
+                  {metrics?.activeBusinesses ?? 0} active
+                </span>{" "}
+                • {metrics?.trialBusinesses ?? 0} trial • {metrics?.suspendedBusinesses ?? 0} suspended
+              </>
+            }
+          />
 
-        <Card className="border-[#EAE5EF] bg-white hover:border-[#D8C9E8] transition">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#716879] uppercase tracking-wider">
-                Estimated MRR
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2 text-2xl font-bold text-[#18121F]">
-              {formatCurrency(metrics?.estimatedMRR ?? 0)}
-            </div>
-            <div className="mt-1 text-xs text-[#716879]">
-              Active SaaS plans normalized monthly
-            </div>
-          </CardContent>
-        </Card>
+          <StatCard
+            label="Estimated MRR"
+            value={<AnimatedNumber value={metrics?.estimatedMRR ?? 0} formatter={formatCurrency} />}
+            icon={<TrendingUp className="w-5 h-5" />}
+            tone="emerald"
+            subtitle="Active SaaS plans normalized monthly"
+          />
 
-        <Card className="border-[#EAE5EF] bg-white hover:border-[#D8C9E8] transition">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#716879] uppercase tracking-wider">
-                Total SaaS Fees Collected
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-[#F3EFF7] text-[#9333EA] flex items-center justify-center">
-                <ArrowUpRight className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2 text-2xl font-bold text-[#581C87]">
-              {formatCurrency(metrics?.totalFeesCollected ?? 0)}
-            </div>
-            <div className="mt-1 text-xs text-[#716879]">
-              {metrics?.completedInvoicesCount ?? 0} paid invoices
-              {(metrics?.pendingPaymentsCount ?? 0) > 0 && (
-                <span className="text-amber-700 font-medium">
-                  {" "}
-                  • {metrics?.pendingPaymentsCount} pending
-                </span>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+          <StatCard
+            label="SaaS Fees Collected"
+            value={
+              <AnimatedNumber
+                value={metrics?.totalFeesCollected ?? 0}
+                formatter={formatCurrency}
+                className="text-[#581C87]"
+              />
+            }
+            icon={<ArrowUpRight className="w-5 h-5" />}
+            tone="brand"
+            subtitle={
+              <>
+                {metrics?.completedInvoicesCount ?? 0} paid invoices
+                {(metrics?.pendingPaymentsCount ?? 0) > 0 && (
+                  <span className="text-amber-700 font-semibold">
+                    {" "}
+                    • {metrics?.pendingPaymentsCount} pending
+                  </span>
+                )}
+              </>
+            }
+          />
 
-        <Card className="border-amber-200 bg-amber-50/30 hover:border-amber-300 transition">
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-amber-900 uppercase tracking-wider">
-                Upcoming Renewals
-              </span>
-              <div className="h-8 w-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center">
-                <CalendarClock className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2 text-2xl font-bold text-amber-950">
-              {metrics?.upcomingRenewalsCount ?? 0}
-            </div>
-            <div className="mt-1 text-xs text-amber-800">
-              Due within {metrics?.reminderWindowDays ?? 15} days or expired
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          <StatCard
+            label="Upcoming Renewals"
+            value={<AnimatedNumber value={metrics?.upcomingRenewalsCount ?? 0} />}
+            icon={<CalendarClock className="w-5 h-5" />}
+            tone={(metrics?.upcomingRenewalsCount ?? 0) > 0 ? "blue" : "emerald"}
+            subtitle={`Due within ${metrics?.reminderWindowDays ?? 15} days or expired`}
+          />
+        </div>
+      </MotionFadeIn>
 
       {/* Charts Row: SaaS Revenue Chart + Business Subscription Status Overview */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <Card className="lg:col-span-2 border-[#EAE5EF] bg-white">
           <CardHeader className="p-5 pb-2 flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 SaaS Revenue Chart
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Recent completed platform subscription collections from server records.
               </CardDescription>
             </div>
@@ -374,7 +352,7 @@ export default function SuperAdminDashboardPage() {
             {overview && overview.revenueChart.length > 0 ? (
               <MiniBarChart data={overview.revenueChart} color="#581C87" />
             ) : (
-              <div className="py-12 text-center text-xs text-[#716879]">
+              <div className="py-12 text-center text-xs text-[#5F5768]">
                 No completed SaaS payments recorded yet.
               </div>
             )}
@@ -386,14 +364,14 @@ export default function SuperAdminDashboardPage() {
             <CardTitle className="text-sm font-semibold text-[#18121F]">
               Business Subscription Status Overview
             </CardTitle>
-            <CardDescription className="text-xs text-[#716879]">
+            <CardDescription className="text-xs text-[#5F5768]">
               Active, trial, expired, and suspended tenant accounts.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-5 pt-3 space-y-4">
             <DonutChart values={overview?.subscriptionOverview || []} />
             <div className="pt-3 border-t border-[#EAE5EF] flex items-center justify-between text-xs">
-              <span className="text-[#716879] flex items-center gap-1.5">
+              <span className="text-[#5F5768] flex items-center gap-1.5">
                 <QrCode className="w-3.5 h-3.5 text-[#9333EA]" />
                 Attendance Adoption
               </span>
@@ -416,7 +394,7 @@ export default function SuperAdminDashboardPage() {
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 Upcoming Renewals Summary
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Businesses nearing subscription expiry or already overdue.
               </CardDescription>
             </div>
@@ -429,32 +407,43 @@ export default function SuperAdminDashboardPage() {
           </CardHeader>
           <CardContent className="p-5 pt-0">
             {overview && overview.upcomingRenewals.length > 0 ? (
-              <div className="divide-y divide-[#EAE5EF]">
+              <div className="divide-y divide-[#F1ECF5]">
                 {overview.upcomingRenewals.map((item) => {
                   const isOverdue = item.daysRemaining < 0;
+                  const initials = item.name
+                    .split(" ")
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join("")
+                    .toUpperCase();
                   return (
                     <Link
                       key={item.id}
                       href={`/super-admin/businesses/${item.id}`}
-                      className="flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-lg hover:bg-[#FAFAFC] transition"
+                      className="flex items-center justify-between gap-3 py-3.5 px-2.5 -mx-2.5 rounded-xl hover:bg-[#FAFAFC] transition"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-sm text-[#18121F] truncate">
-                            {item.name}
-                          </span>
-                          <Badge
-                            variant={isOverdue ? "destructive" : "warning"}
-                            className="text-[10px]"
-                          >
-                            {isOverdue
-                              ? `Expired ${Math.abs(item.daysRemaining)}d ago`
-                              : `Expires in ${item.daysRemaining}d`}
-                          </Badge>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F3EFF7] text-xs font-bold text-[#581C87] ring-1 ring-[#E5DAF1]">
+                          {initials || "B"}
                         </div>
-                        <div className="text-xs text-[#716879] mt-0.5">
-                          Plan: <strong className="text-[#18121F]">{item.plan}</strong> • Valid till{" "}
-                          {formatDate(item.expiryDate)}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm text-[#18121F] truncate">
+                              {item.name}
+                            </span>
+                            <Badge
+                              variant={isOverdue ? "destructive" : "warning"}
+                              className="text-[10px]"
+                            >
+                              {isOverdue
+                                ? `Expired ${Math.abs(item.daysRemaining)}d ago`
+                                : `Expires in ${item.daysRemaining}d`}
+                            </Badge>
+                          </div>
+                          <div className="text-xs text-[#5F5768] mt-0.5">
+                            Plan: <strong className="text-[#18121F]">{item.plan}</strong> • Valid till{" "}
+                            {formatDate(item.expiryDate)}
+                          </div>
                         </div>
                       </div>
                       <span className="text-xs font-semibold text-[#581C87] shrink-0">
@@ -470,7 +459,7 @@ export default function SuperAdminDashboardPage() {
                 <div className="text-sm font-medium text-[#18121F]">
                   All active subscriptions are healthy
                 </div>
-                <p className="text-xs text-[#716879]">
+                <p className="text-xs text-[#5F5768]">
                   No businesses are expiring in the next {metrics?.reminderWindowDays ?? 15} days.
                 </p>
               </div>
@@ -485,7 +474,7 @@ export default function SuperAdminDashboardPage() {
                 <Activity className="w-4 h-4 text-[#9333EA]" />
                 Recent Activity
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Latest 5 platform actions
               </CardDescription>
             </div>
@@ -508,18 +497,18 @@ export default function SuperAdminDashboardPage() {
                       <span className="font-semibold text-[#18121F] truncate">
                         {log.action}
                       </span>
-                      <span className="text-[10px] text-[#716879] whitespace-nowrap inline-flex items-center gap-1">
+                      <span className="text-[10px] text-[#5F5768] whitespace-nowrap inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         {formatDate(log.created_at)}
                       </span>
                     </div>
-                    <p className="text-[#716879] leading-relaxed">{log.description}</p>
-                    <div className="text-[10px] text-[#9b93a3]">By {log.user_name}</div>
+                    <p className="text-[#5F5768] leading-relaxed">{log.description}</p>
+                    <div className="text-[10px] text-[var(--memsubs-muted)]">By {log.user_name}</div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="py-10 text-center text-xs text-[#716879]">
+              <div className="py-10 text-center text-xs text-[#5F5768]">
                 No recent platform activity recorded yet.
               </div>
             )}
@@ -531,7 +520,7 @@ export default function SuperAdminDashboardPage() {
       <Dialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen}>
         <DialogHeader>
           <DialogTitle className="text-[#18121F]">Record SaaS Payment</DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Log a platform subscription payment received from a tenant business.
           </DialogDescription>
         </DialogHeader>

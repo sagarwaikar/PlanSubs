@@ -1,5 +1,10 @@
 import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlResumeMembershipPause,
+  mysqlStartMembershipPause,
+} from "@/lib/mysql-business-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   DEFAULT_BUSINESS_TIMEZONE,
@@ -77,6 +82,20 @@ export async function POST(
   const actorName = ctx.fullName || ctx.email || "Business Admin";
 
   if (operation === "resume") {
+    if (isMysqlConfigured()) {
+      const resumed = await mysqlResumeMembershipPause({
+        businessId,
+        memberId,
+        membershipId,
+        resumeDate: today,
+        actorUserId: ctx.userId || null,
+        actorName,
+      });
+      if (!resumed.ok) {
+        return noStoreJson({ error: resumed.error }, { status: resumed.statusCode });
+      }
+      return noStoreJson({ ok: true, mode: "database", pause: resumed.pause });
+    }
     if (!admin) {
       const resumed = endLocalMembershipPause({
         business_id: businessId,
@@ -146,6 +165,23 @@ export async function POST(
       { error: settings.reason_required ? "Enter a reason to pause this membership." : "Reason must be 1,000 characters or fewer." },
       { status: 400 }
     );
+  }
+
+  if (isMysqlConfigured()) {
+    const started = await mysqlStartMembershipPause({
+      businessId,
+      memberId,
+      membershipId,
+      pauseStartDate: today,
+      expectedResumeDate,
+      reason: reason || null,
+      actorUserId: ctx.userId || null,
+      actorName,
+    });
+    if (!started.ok) {
+      return noStoreJson({ error: started.error }, { status: started.statusCode });
+    }
+    return noStoreJson({ ok: true, mode: "database", pause: started.pause });
   }
 
   if (!admin) {

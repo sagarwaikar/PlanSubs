@@ -30,9 +30,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const slug = typeof body.slug === "string" ? body.slug : "";
+  const username = typeof body.username === "string" ? body.username : "";
+  const slug = typeof body.slug === "string" ? body.slug : username;
   const fullName = typeof body.fullName === "string" ? body.fullName : "";
   const phone = typeof body.phone === "string" ? body.phone : "";
+  const email = typeof body.email === "string" ? body.email : "";
   const interestedIn =
     typeof body.interestedIn === "string"
       ? body.interestedIn
@@ -45,8 +47,10 @@ export async function POST(request: NextRequest) {
 
   const result = await submitPublicEnquiryServer({
     slug,
+    username: username || undefined,
     fullName,
     phone,
+    email: email || undefined,
     interestedIn,
     message,
     clientIp,

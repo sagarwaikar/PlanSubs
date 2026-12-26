@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { mysqlUpdateBusinessMember } from "@/lib/mysql-business-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { validateDateOfBirth } from "@/lib/member-validation";
 import { DEFAULT_BUSINESS_TIMEZONE } from "@/lib/attendance-utils";
@@ -76,6 +78,23 @@ export async function PATCH(
       return noStoreJson({ error: photoCheck.error, field: "photo_url" }, { status: 400 });
     }
     sanitizedPhoto = photoCheck.value;
+  }
+
+  if (isMysqlConfigured()) {
+    const result = await mysqlUpdateBusinessMember({
+      businessId,
+      memberId: id.trim(),
+      actorName: auth.context?.fullName || auth.context?.email || "Business Admin",
+      body,
+      hasDobField,
+      rawDob,
+      hasPhotoField,
+      sanitizedPhoto,
+    });
+    if (!result.ok) {
+      return noStoreJson({ error: result.error }, { status: result.statusCode });
+    }
+    return noStoreJson({ ok: true, mode: "database", member: result.member });
   }
 
   const admin = createSupabaseAdminClient();

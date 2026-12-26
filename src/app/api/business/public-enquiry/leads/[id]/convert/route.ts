@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import crypto from "node:crypto";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { mysqlConvertLeadToMember } from "@/lib/mysql-leads-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_BUSINESS_TIMEZONE, getBusinessLocalDateString } from "@/lib/attendance-utils";
 import {
@@ -59,6 +61,37 @@ export async function POST(
     subscription_plan: auth.context?.business?.current_plan_name ?? null,
     member_limit_override: auth.context?.business?.member_limit_override ?? null,
   };
+
+  if (isMysqlConfigured()) {
+    const converted = await mysqlConvertLeadToMember({
+      businessId,
+      leadId,
+      actorName: auth.context?.fullName || auth.context?.email || "Business Admin",
+      business: auth.context?.business,
+      body,
+    });
+    if (!converted.ok) {
+      return noStoreJson(
+        {
+          error: converted.error,
+          ...("code" in converted && converted.code ? { code: converted.code } : {}),
+          ...("capacity" in converted && converted.capacity ? { capacity: converted.capacity } : {}),
+        },
+        { status: converted.statusCode }
+      );
+    }
+    return noStoreJson(
+      {
+        ok: true,
+        mode: "database",
+        memberId: converted.memberId,
+        ...("alreadyConverted" in converted && converted.alreadyConverted
+          ? { alreadyConverted: true }
+          : {}),
+      },
+      { status: converted.statusCode }
+    );
+  }
 
   return withBusinessCapacityLock(businessId, async () => {
   const capacityBefore = await getSingleBusinessCapacitySummary(businessId, capacityHint);

@@ -23,17 +23,22 @@ export function isSupabaseAdminConfigured(): boolean {
   );
 }
 
+export function isMysqlDatabaseConfigured(): boolean {
+  const raw = process.env.DATABASE_URL?.trim();
+  return Boolean(raw && /^mysqls?:\/\//i.test(raw));
+}
+
 /**
- * Local filesystem JSON fallback (.waikora-local-data) is ONLY permitted when
- * Supabase is NOT configured AND we are outside production (or explicitly opted in
- * for dev/demo evaluation). Never fall back silently when Supabase IS configured.
+ * Local filesystem JSON fallback (.memsubs-local-data) is ONLY permitted when
+ * neither MySQL nor Supabase is configured AND we are outside production (or explicitly opted in
+ * for dev/demo evaluation). Never fall back silently when MySQL or Supabase IS configured.
  */
 export function allowLocalFallback(): boolean {
-  if (isSupabaseConfigured() || isSupabaseAdminConfigured()) {
+  if (isMysqlDatabaseConfigured() || isSupabaseConfigured() || isSupabaseAdminConfigured()) {
     return false;
   }
-  if (process.env.WAIKORA_ENABLE_DEMO_AUTH === "true") return true;
-  if (process.env.WAIKORA_ENABLE_DEMO_AUTH === "false") return false;
+  if (process.env.MEMSUBS_ENABLE_DEMO_AUTH === "true") return true;
+  if (process.env.MEMSUBS_ENABLE_DEMO_AUTH === "false") return false;
   return process.env.NODE_ENV !== "production";
 }
 
@@ -177,14 +182,33 @@ export function verifySameOriginRequest(
   const origin = request.headers.get("origin");
   const referer = request.headers.get("referer");
 
-  if (!host) {
-    return { ok: true };
+  const allowedHosts = new Set<string>();
+  if (host) allowedHosts.add(host);
+  for (const envUrl of [process.env.APP_ORIGIN, process.env.NEXT_PUBLIC_APP_URL]) {
+    if (!envUrl) continue;
+    try {
+      allowedHosts.add(new URL(envUrl.trim()).host.toLowerCase());
+    } catch {
+      // Ignore malformed env URL
+    }
+  }
+
+  if (allowedHosts.size === 0) {
+    return options?.requireOriginInProd && process.env.NODE_ENV === "production"
+      ? {
+          ok: false,
+          response: NextResponse.json(
+            { error: "Missing required Origin header." },
+            { status: 403 }
+          ),
+        }
+      : { ok: true };
   }
 
   if (origin) {
     try {
       const originHost = new URL(origin).host.toLowerCase();
-      if (originHost !== host) {
+      if (!allowedHosts.has(originHost)) {
         return {
           ok: false,
           response: NextResponse.json(
@@ -205,7 +229,7 @@ export function verifySameOriginRequest(
   if (referer) {
     try {
       const refererHost = new URL(referer).host.toLowerCase();
-      if (refererHost !== host) {
+      if (!allowedHosts.has(refererHost)) {
         return {
           ok: false,
           response: NextResponse.json(
@@ -269,9 +293,9 @@ export function extractTrustedClientIp(request: NextRequest): string {
  */
 export function hashRateLimitKey(rawKey: string): string {
   const salt =
-    process.env.WAIKORA_RATE_LIMIT_SALT?.trim() ||
-    process.env.WAIKORA_SESSION_SECRET?.trim() ||
-    "waikora-dev-rate-limit-salt";
+    process.env.MEMSUBS_RATE_LIMIT_SALT?.trim() ||
+    process.env.MEMSUBS_SESSION_SECRET?.trim() ||
+    "memsubs-dev-rate-limit-salt";
   return crypto.createHmac("sha256", salt).update(rawKey).digest("hex").slice(0, 32);
 }
 

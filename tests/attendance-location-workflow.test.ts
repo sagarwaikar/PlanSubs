@@ -16,7 +16,7 @@ import {
 import { updateLocalBusinessAttendanceFeatures } from "@/lib/business-features-server";
 import { submitQrAttendanceCheckIn } from "@/lib/attendance-server";
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const FILES_TO_BACKUP = [
   "business-branding.json",
   "business-features.json",
@@ -38,6 +38,10 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
     for (const f of FILES_TO_BACKUP) {
       const full = path.join(LOCAL_DIR, f);
       backups.set(f, fs.existsSync(full) ? fs.readFileSync(full, "utf-8") : null);
+    }
+    const attFile = path.join(LOCAL_DIR, "attendance.json");
+    if (fs.existsSync(attFile)) {
+      fs.unlinkSync(attFile);
     }
   });
 
@@ -87,7 +91,44 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
     expect(loaded?.attendance_location_address).toBe("MG Road, Bengaluru");
   });
 
-  it("enforces GPS configuration, 30m accuracy, 100m radius, PIN, tenant isolation, and duplicate protection on QR check-in", async () => {
+  it("preserves saved attendance GPS coordinates when unrelated profile fields are updated and vice versa", () => {
+    saveLocalBusinessBranding("biz-1", {
+      address: "2nd Floor, Karve Nagar Main Road, Pune 411052",
+      attendance_latitude: 18.4896,
+      attendance_longitude: 73.8165,
+      attendance_location_accuracy_m: 10,
+      attendance_location_address: "Karve Nagar, Pune",
+    });
+
+    // Simulate PATCH /api/business/profile updating only address (passing undefined for omitted location keys)
+    saveLocalBusinessBranding("biz-1", {
+      address: "3rd Floor, Karve Nagar Main Road, Pune 411052",
+      attendance_latitude: undefined,
+      attendance_longitude: undefined,
+      attendance_location_accuracy_m: undefined,
+      attendance_location_address: undefined,
+    });
+
+    const afterProfileSave = getLocalBusinessBranding("biz-1");
+    expect(afterProfileSave?.address).toBe("3rd Floor, Karve Nagar Main Road, Pune 411052");
+    expect(afterProfileSave?.attendance_latitude).toBe(18.4896);
+    expect(afterProfileSave?.attendance_longitude).toBe(73.8165);
+    expect(afterProfileSave?.attendance_location_address).toBe("Karve Nagar, Pune");
+
+    // Simulate PATCH /api/business/profile updating only location (passing undefined for omitted address)
+    saveLocalBusinessBranding("biz-1", {
+      address: undefined,
+      attendance_latitude: 18.4899,
+      attendance_longitude: 73.8169,
+    });
+
+    const afterLocationSave = getLocalBusinessBranding("biz-1");
+    expect(afterLocationSave?.address).toBe("3rd Floor, Karve Nagar Main Road, Pune 411052");
+    expect(afterLocationSave?.attendance_latitude).toBe(18.4899);
+    expect(afterLocationSave?.attendance_longitude).toBe(73.8169);
+  });
+
+  it("enforces GPS configuration, 100m accuracy, 100m radius, PIN, tenant isolation, and duplicate protection on QR check-in", async () => {
     const features = updateLocalBusinessAttendanceFeatures("biz-1", {
       attendanceEnabled: true,
       qrAttendanceEnabled: true,
@@ -96,8 +137,8 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
 
     // Missing business location blocks check-in
     saveLocalBusinessBranding("biz-1", {
-      attendance_latitude: undefined,
-      attendance_longitude: undefined,
+      attendance_latitude: null,
+      attendance_longitude: null,
     });
     const noLocation = await submitQrAttendanceCheckIn({
       qrToken,
@@ -110,7 +151,7 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
     });
     expect(noLocation.ok).toBe(false);
     if (!noLocation.ok) {
-      expect(noLocation.error).toContain("Gym location has not been configured");
+      expect(noLocation.error).toContain("Business location has not been configured");
     }
 
     // Configure business location
@@ -133,7 +174,7 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
     expect(badQr.ok).toBe(false);
     if (!badQr.ok) expect(badQr.statusCode).toBe(404);
 
-    // Reject accuracy > 30 m
+    // Reject accuracy > 100 m
     const poorAccuracy = await submitQrAttendanceCheckIn({
       qrToken,
       phone: "9876500001",
@@ -141,7 +182,7 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
       ipAddress: "127.0.0.12",
       latitude: 12.9716,
       longitude: 77.5946,
-      accuracy: 45,
+      accuracy: 150,
     });
     expect(poorAccuracy.ok).toBe(false);
     if (!poorAccuracy.ok) expect(poorAccuracy.error).toContain("accuracy is insufficient");
@@ -157,7 +198,7 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
       accuracy: 10,
     });
     expect(outsideRadius.ok).toBe(false);
-    if (!outsideRadius.ok) expect(outsideRadius.error).toContain("outside the gym attendance area");
+    if (!outsideRadius.ok) expect(outsideRadius.error).toContain("outside the business attendance area");
 
     // Reject incorrect PIN
     const wrongPin = await submitQrAttendanceCheckIn({
@@ -185,7 +226,7 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
     expect(wrongBiz.ok).toBe(false);
     if (!wrongBiz.ok) expect(wrongBiz.statusCode).toBe(401);
 
-    // Succeed inside 100 m with <= 30 m accuracy and valid PIN
+    // Succeed inside 100 m with <= 100 m indoor accuracy and valid PIN
     const success = await submitQrAttendanceCheckIn({
       qrToken,
       phone: "9876500001",
@@ -193,7 +234,7 @@ describe("Workstream B — Attendance Location Configuration & Strict GPS Check-
       ipAddress: "127.0.0.16",
       latitude: 12.9717,
       longitude: 77.5947,
-      accuracy: 15,
+      accuracy: 65,
     });
     expect(success.ok).toBe(true);
 

@@ -1,25 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { validateSafeRedirectPath } from "@/lib/security";
 
+/**
+ * Legacy OAuth/recovery callback redirect handler.
+ * MemSubs uses application-managed MySQL authentication and token-based password reset
+ * at `/reset-password?token=...`.
+ */
 export async function GET(request: NextRequest) {
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) return NextResponse.redirect(new URL("/login?error=setup_required", request.url));
-
-  const code = request.nextUrl.searchParams.get("code");
-  const tokenHash = request.nextUrl.searchParams.get("token_hash");
-  const type = request.nextUrl.searchParams.get("type");
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) return NextResponse.redirect(new URL("/login?error=link_expired", request.url));
-  } else if (tokenHash && (type === "invite" || type === "recovery" || type === "email")) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-    if (error) return NextResponse.redirect(new URL("/login?error=link_expired", request.url));
-  } else {
-    return NextResponse.redirect(new URL("/login?error=link_expired", request.url));
+  const token = request.nextUrl.searchParams.get("token");
+  if (token) {
+    const resetUrl = new URL("/reset-password", request.url);
+    resetUrl.searchParams.set("token", token);
+    return NextResponse.redirect(resetUrl);
   }
 
   const next = request.nextUrl.searchParams.get("next");
-  const safeNext = validateSafeRedirectPath(next, request.url, "/reset-password");
+  const safeNext = validateSafeRedirectPath(next, request.url, "/login");
   return NextResponse.redirect(new URL(safeNext, request.url));
 }

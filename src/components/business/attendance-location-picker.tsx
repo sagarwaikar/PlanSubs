@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import type { LatLngExpression } from "leaflet";
@@ -156,7 +157,7 @@ export function AttendanceLocationPicker({
               void searchAddress();
             }
           }}
-          placeholder="Search gym address, landmark, or area"
+          placeholder="Search business address, landmark, or area"
           aria-label="Search business address or place"
         />
         <Button

@@ -1,5 +1,5 @@
 -- ============================================================================
--- WAIKORA Production Security & Integrity Hardening Migration (Phase 4)
+-- MemSubs Production Security & Integrity Hardening Migration (Phase 4)
 -- Non-destructive, additive, repeatable migration.
 -- Never drops production tables or deletes existing user data.
 -- ============================================================================

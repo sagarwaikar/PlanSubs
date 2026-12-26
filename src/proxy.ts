@@ -1,4 +1,3 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   AUTH_SESSION_COOKIE,
@@ -6,106 +5,76 @@ import {
   DEMO_BUSINESSES,
   isDevAuthEnabled,
 } from "@/lib/dev-auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { APP_SESSION_COOKIE, getMysqlAuthContext } from "@/lib/mysql-auth-server";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const loginUrl = new URL("/login", request.url);
 
-  // 1. Always verify real Supabase SSR session FIRST when configured (live suspension/expiry checks)
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (url && anonKey) {
-    let response = NextResponse.next({ request });
-    const supabase = createServerClient(url, anonKey, {
-      cookieOptions: {
-        maxAge:
-          request.cookies.get("waikora-remember")?.value === "1"
-            ? 30 * 24 * 60 * 60
-            : undefined,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-      },
-      cookies: {
-        getAll: () => request.cookies.getAll(),
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options)
-          );
-        },
-      },
-    });
-
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role,business_id")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        const isAdminPath = pathname.startsWith("/super-admin");
-        if (profile?.role === "super_admin") {
-          if (!isAdminPath) {
-            return NextResponse.redirect(new URL("/super-admin", request.url));
+  // 0. Application-Managed MySQL Session verification (authoritative when DATABASE_URL is configured)
+  if (isMysqlConfigured()) {
+    const rawSessionToken = request.cookies.get(APP_SESSION_COOKIE)?.value;
+    if (rawSessionToken) {
+      try {
+        const ctx = await getMysqlAuthContext({
+          includeCapacity: false,
+          rawTokenOverride: rawSessionToken,
+        });
+        if (ctx) {
+          const isAdminPath = pathname.startsWith("/super-admin");
+          if (ctx.role === "super_admin") {
+            if (!isAdminPath) {
+              return NextResponse.redirect(new URL("/super-admin", request.url));
+            }
+            return NextResponse.next();
           }
-          return response;
+
+          if (ctx.role === "business_admin") {
+            if (isAdminPath) {
+              return NextResponse.redirect(new URL("/business", request.url));
+            }
+            if (!ctx.businessId) {
+              return NextResponse.redirect(new URL("/login?error=account_unavailable", request.url));
+            }
+
+            const today = new Date().toISOString().slice(0, 10);
+            const expired = Boolean(ctx.subscriptionEndDate && ctx.subscriptionEndDate < today);
+            const notStarted = Boolean(ctx.subscriptionStartDate && ctx.subscriptionStartDate > today);
+            const archived = ctx.accountLifecycleStatus === "archived";
+            const suspended = ctx.accountStatus === "suspended";
+            const blocked =
+              archived ||
+              suspended ||
+              ctx.subscriptionStatus === "expired" ||
+              expired ||
+              notStarted;
+
+            if (blocked && pathname !== "/account-status") {
+              const reason = archived
+                ? "archived"
+                : suspended
+                  ? "suspended"
+                  : notStarted
+                    ? "not_started"
+                    : "expired";
+              return NextResponse.redirect(
+                new URL(`/account-status?reason=${reason}`, request.url)
+              );
+            }
+            return NextResponse.next();
+          }
         }
-
-        if (profile?.role === "business_admin") {
-          if (isAdminPath) {
-            return NextResponse.redirect(new URL("/business", request.url));
-          }
-
-          if (!profile.business_id) {
-            return NextResponse.redirect(new URL("/login?error=account_unavailable", request.url));
-          }
-
-          const { data: business } = await supabase
-            .from("businesses")
-            .select(
-              "account_status,subscription_status,subscription_start_date,subscription_end_date"
-            )
-            .eq("id", profile.business_id)
-            .maybeSingle();
-
-          const today = new Date().toISOString().slice(0, 10);
-          const expired =
-            business?.subscription_end_date && business.subscription_end_date < today;
-          const notStarted =
-            business?.subscription_start_date && business.subscription_start_date > today;
-          const blocked =
-            !business ||
-            business.account_status === "suspended" ||
-            business.subscription_status === "expired" ||
-            expired ||
-            notStarted;
-
-          if (blocked && pathname !== "/account-status") {
-            const reason =
-              business?.account_status === "suspended"
-                ? "suspended"
-                : notStarted
-                  ? "not_started"
-                  : "expired";
-            return NextResponse.redirect(
-              new URL(`/account-status?reason=${reason}`, request.url)
-            );
-          }
-          return response;
-        }
+      } catch {
+        // Fall through to login redirect on DB error (fail closed)
       }
-    } catch {
-      // Supabase error, fall through to dev check (only outside production) or redirect
     }
+
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
   }
 
-  // 2. Local/Dev HMAC-signed session cookie fallback (strictly disabled in production with Supabase)
+  // 1. Local/Dev HMAC-signed session cookie fallback (strictly disabled in production when MySQL is configured)
   if (isDevAuthEnabled()) {
     const sessionToken = request.cookies.get(AUTH_SESSION_COOKIE)?.value;
     if (sessionToken) {

@@ -1,19 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_SESSION_COOKIE, DEV_AUTH_COOKIE } from "@/lib/dev-auth";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { isMysqlConfigured } from "@/lib/db";
+import { APP_SESSION_COOKIE, revokeMysqlSessionByToken } from "@/lib/mysql-auth-server";
 import { verifySameOriginRequest } from "@/lib/security";
 
 export async function POST(request: NextRequest) {
   const originCheck = verifySameOriginRequest(request);
   if (!originCheck.ok) return originCheck.response;
 
-  const supabase = await createServerSupabaseClient();
-  if (supabase) {
-    try {
-      await supabase.auth.signOut();
-    } catch {
-      // Ignore upstream sign-out errors and still clear cookies
-    }
+  if (isMysqlConfigured()) {
+    await revokeMysqlSessionByToken(request.cookies.get(APP_SESSION_COOKIE)?.value);
   }
 
   const isProd = process.env.NODE_ENV === "production";
@@ -21,6 +17,13 @@ export async function POST(request: NextRequest) {
     { ok: true },
     { headers: { "Cache-Control": "private, no-store, max-age=0" } }
   );
+  response.cookies.set(APP_SESSION_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProd,
+    path: "/",
+    maxAge: 0,
+  });
   response.cookies.set(AUTH_SESSION_COOKIE, "", {
     httpOnly: true,
     sameSite: "lax",
@@ -35,7 +38,7 @@ export async function POST(request: NextRequest) {
     path: "/",
     maxAge: 0,
   });
-  response.cookies.set("waikora-remember", "", {
+  response.cookies.set("memsubs-remember", "", {
     sameSite: "lax",
     secure: isProd,
     path: "/",

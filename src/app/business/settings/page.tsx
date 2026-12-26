@@ -1,11 +1,19 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import Papa from "papaparse";
 import { useDataStore } from "@/lib/use-store";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import {
+  durationToDays,
+  formatCurrency,
+  formatDate,
+  formatPlanDuration,
+  getCurrencySymbol,
+  getMembershipPlanUsage,
+  inferDurationUnitAndValue,
+  type PlanDurationUnit,
+} from "@/lib/utils";
 import {
   QrCode,
   Save,
@@ -16,13 +24,21 @@ import {
   Archive,
   RotateCcw,
   Download,
+  Globe,
   Lock,
   Palette,
   MapPin,
+  Sliders,
+  Users,
+  Award,
 } from "lucide-react";
 import type { Business, BusinessCategory, MembershipPlan } from "@/types";
-import { PublicEnquirySettingsCard } from "@/components/settings/public-enquiry-settings-card";
 import { BusinessBrandingPanel } from "@/components/settings/business-branding-panel";
+import { BusinessFeatureManagementPanel } from "@/components/settings/feature-management-ui";
+import { PublicWebsiteSettingsPanel } from "@/components/settings/public-website-settings-panel";
+import { PageHeader } from "@/components/ui/page-header";
+import { MotionFadeIn } from "@/components/ui/motion-primitives";
+import { toast as sonnerToast } from "sonner";
 import { QrAttendancePosterCard } from "@/components/business/qr-attendance-poster-card";
 import { ImportHistoryPanel } from "@/components/imports/import-history-panel";
 import { ExportHistoryPanel } from "@/components/exports/export-history-panel";
@@ -46,9 +62,12 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table";
-import { createClient } from "@/lib/supabase/client";
 import { COMMON_TIMEZONES, DEFAULT_BUSINESS_TIMEZONE } from "@/lib/attendance-utils";
-import { QR_ATTENDANCE_ALLOWED_RADIUS_METRES } from "@/lib/attendance-gps";
+import {
+  QR_ATTENDANCE_ALLOWED_RADIUS_METRES,
+  QR_ATTENDANCE_MAX_ACCURACY_METRES,
+} from "@/lib/attendance-gps";
+import { getEnabledPaymentMethods, isDirectUpiEnabled } from "@/lib/payment-options";
 import { processSafeLogoUpload } from "@/lib/brand-themes";
 import type { AttendanceLocationValue } from "@/components/business/attendance-location-picker";
 import {
@@ -64,6 +83,8 @@ import type { MembershipPauseSettings } from "@/types";
 const VALID_SETTINGS_TABS = [
   "profile",
   "branding",
+  "features",
+  "website",
   "plans",
   "membership-pause",
   "grace-period",
@@ -84,8 +105,6 @@ export default function BusinessSettingsPage() {
   const {
     currentBusiness,
     businessMembers,
-    businessPayments,
-    businessLeads,
     businessPlans,
     businessTemplates,
     businessLogs,
@@ -96,15 +115,18 @@ export default function BusinessSettingsPage() {
   } = useDataStore();
 
   const validUrlTab =
-    initialTabParam &&
-    (VALID_SETTINGS_TABS as readonly string[]).includes(initialTabParam) &&
-    (initialTabParam !== "grace-period" || currentBusiness?.grace_period_enabled === true)
-      ? initialTabParam
+    initialTabParam && (VALID_SETTINGS_TABS as readonly string[]).includes(initialTabParam)
+      ? initialTabParam === "membership-pause" || initialTabParam === "grace-period"
+        ? "features"
+        : initialTabParam
       : null;
   const [manualTabSelection, setManualTabSelection] = useState<{
     urlParam: string | null;
     tab: string;
   } | null>(null);
+  const leadsEnabled = currentBusiness?.leads_management_enabled !== false;
+  const publicEnquiryAllowed =
+    leadsEnabled && currentBusiness?.public_enquiry_feature_enabled !== false;
   const activeTab =
     (manualTabSelection && manualTabSelection.urlParam === initialTabParam
       ? manualTabSelection.tab
@@ -112,6 +134,10 @@ export default function BusinessSettingsPage() {
     validUrlTab ??
     "profile";
   const [regeneratedQrToken, setRegeneratedQrToken] = useState<string | null>(null);
+  const planUsage = useMemo(
+    () => getMembershipPlanUsage(businessPlans, businessMembers),
+    [businessPlans, businessMembers]
+  );
 
   // Business Profile Form
   const [profileForm, setProfileForm] = useState({
@@ -191,6 +217,7 @@ export default function BusinessSettingsPage() {
   const [graceSettingsSaving, setGraceSettingsSaving] = useState(false);
   const [graceSettingsSaved, setGraceSettingsSaved] = useState(false);
   const [graceSettingsError, setGraceSettingsError] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
@@ -286,6 +313,8 @@ export default function BusinessSettingsPage() {
   // Add / Edit Plan Modal
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [planDurationValue, setPlanDurationValue] = useState<number>(1);
+  const [planDurationUnit, setPlanDurationUnit] = useState<PlanDurationUnit>("months");
   const [planForm, setPlanForm] = useState({
     name: "",
     duration_days: 30,
@@ -378,6 +407,13 @@ export default function BusinessSettingsPage() {
         const acc = Number.isFinite(position.coords.accuracy)
           ? Number(position.coords.accuracy.toFixed(2))
           : null;
+        if (acc !== null && acc > QR_ATTENDANCE_MAX_ACCURACY_METRES) {
+          setLocationBusy(false);
+          setLocationError(
+            `This device returned low location accuracy (${Math.round(acc)} m; must be within ${QR_ATTENDANCE_MAX_ACCURACY_METRES} m). Laptops and desktops often use approximate IP location — please use Search Map, drag the pin onto your building, or enter Latitude & Longitude manually.`
+          );
+          return;
+        }
         setDraftLatInput(String(lat));
         setDraftLngInput(String(lng));
         setProfileForm((current) => ({
@@ -385,7 +421,7 @@ export default function BusinessSettingsPage() {
           attendance_latitude: lat,
           attendance_longitude: lng,
           attendance_location_accuracy_m: acc,
-          attendance_location_address: current.attendance_location_address || "",
+          attendance_location_address: "",
         }));
         setLocationBusy(false);
       },
@@ -411,8 +447,7 @@ export default function BusinessSettingsPage() {
       attendance_latitude: location.latitude,
       attendance_longitude: location.longitude,
       attendance_location_accuracy_m: location.accuracy ?? null,
-      attendance_location_address:
-        location.address !== undefined ? location.address : current.attendance_location_address,
+      attendance_location_address: location.address ?? "",
     }));
   };
 
@@ -604,6 +639,10 @@ export default function BusinessSettingsPage() {
   async function changePassword(event: React.FormEvent) {
     event.preventDefault();
     setAccountMessage("");
+    if (!currentPassword) {
+      setAccountMessage("Enter your current password.");
+      return;
+    }
     if (password.length < 8) {
       setAccountMessage("Use a strong password of at least 8 characters.");
       return;
@@ -612,27 +651,40 @@ export default function BusinessSettingsPage() {
       setAccountMessage("Passwords do not match.");
       return;
     }
-    const supabase = createClient();
-    if (!supabase) {
-      setAccountMessage(
-        "Password change requires Supabase Auth. In local demo mode, Super Admin can reset business passwords."
-      );
-      return;
-    }
     setPasswordBusy(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setPasswordBusy(false);
-    if (error) {
-      setAccountMessage(error.message);
-      return;
+    try {
+      const response = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword: password,
+          confirmPassword: passwordConfirm,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!response.ok) {
+        setAccountMessage(payload.error || "Could not update password.");
+        return;
+      }
+      setCurrentPassword("");
+      setPassword("");
+      setPasswordConfirm("");
+      setAccountMessage(payload.message || "Password updated successfully.");
+    } catch {
+      setAccountMessage("Network error while updating password.");
+    } finally {
+      setPasswordBusy(false);
     }
-    setPassword("");
-    setPasswordConfirm("");
-    setAccountMessage("Password updated successfully.");
   }
 
   const openCreatePlan = () => {
     setEditingPlanId(null);
+    setPlanDurationValue(1);
+    setPlanDurationUnit("months");
     setPlanForm({
       name: "",
       duration_days: 30,
@@ -646,6 +698,9 @@ export default function BusinessSettingsPage() {
 
   const openEditPlan = (plan: MembershipPlan) => {
     setEditingPlanId(plan.id);
+    const inferred = inferDurationUnitAndValue(plan.duration_days);
+    setPlanDurationValue(inferred.value);
+    setPlanDurationUnit(inferred.unit);
     setPlanForm({
       name: plan.name,
       duration_days: plan.duration_days,
@@ -657,16 +712,46 @@ export default function BusinessSettingsPage() {
     setPlanModalOpen(true);
   };
 
+  const handleDurationChange = (nextValue: number, nextUnit: PlanDurationUnit) => {
+    setPlanDurationValue(nextValue);
+    setPlanDurationUnit(nextUnit);
+    const computedDays = durationToDays(nextValue, nextUnit);
+    setPlanForm((prev) => ({ ...prev, duration_days: computedDays }));
+  };
+
   const handleSavePlan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!planForm.name.trim() || planForm.price <= 0) {
-      alert("Please provide a valid plan name and price.");
+      sonnerToast.error("Please provide a valid plan name and price.");
       return;
     }
+    if (
+      !Number.isFinite(planForm.duration_days) ||
+      planForm.duration_days < 1 ||
+      planForm.duration_days > 3650
+    ) {
+      sonnerToast.error("Plan duration must be between 1 and 3,650 days.");
+      return;
+    }
+    const normalizedDescription = planForm.description.replace(/\r\n/g, "\n");
+    if (normalizedDescription.length > 1000) {
+      sonnerToast.error("Description must be 1,000 characters or fewer.");
+      return;
+    }
+    const payload = {
+      ...planForm,
+      name: planForm.name.trim(),
+      description:
+        normalizedDescription.trim().length > 0
+          ? normalizedDescription.replace(/^\n+|\n+$/g, "")
+          : "",
+    };
     if (editingPlanId) {
-      updateMembershipPlan(editingPlanId, planForm);
+      updateMembershipPlan(editingPlanId, payload);
+      sonnerToast.success("Plan updated ✅", { description: `${payload.name} saved.` });
     } else {
-      addMembershipPlan(planForm);
+      addMembershipPlan(payload);
+      sonnerToast.success("Plan added ✅", { description: `${payload.name} created.` });
     }
     setPlanModalOpen(false);
   };
@@ -675,37 +760,21 @@ export default function BusinessSettingsPage() {
     if (!activeTemplate) return;
     updateTemplate(activeTemplate.id, templateContent);
     setTemplateSaved(true);
+    sonnerToast.success("Template saved ✅");
     window.setTimeout(() => setTemplateSaved(false), 2500);
-  };
-
-  const downloadCsv = (rows: Record<string, unknown>[], filename: string) => {
-    const safeRows = rows.map((row) => {
-      const sanitized: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(row)) {
-        const str = v === null || v === undefined ? "" : String(v);
-        sanitized[k] = /^[\s]*[=+\-@|\t\r\n]/.test(str) && str.trim().length > 0 ? `'${str}` : v;
-      }
-      return sanitized;
-    });
-    const csv = "\uFEFF" + Papa.unparse(safeRows);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">Business Settings</h1>
-        <p className="text-sm text-[#716879] mt-0.5">
-          Manage your business profile, brand colour theme, UPI payments, plans, templates, and activity logs.
-        </p>
-      </div>
+      <MotionFadeIn>
+        <PageHeader
+          icon={<Sliders className="w-5 h-5" />}
+          title="Business Settings"
+          description="Manage your business profile, brand colour theme, payment options, attendance, plans, templates, and activity logs."
+        />
+      </MotionFadeIn>
 
+      <MotionFadeIn delay={0.05}>
       <Tabs
         value={activeTab}
         onValueChange={(nextTab) =>
@@ -717,12 +786,16 @@ export default function BusinessSettingsPage() {
           <TabsTrigger value="branding">
             <Palette className="w-3.5 h-3.5" /> Business Branding
           </TabsTrigger>
-          <TabsTrigger value="plans">Membership Plans</TabsTrigger>
-          <TabsTrigger value="membership-pause">Membership Pause</TabsTrigger>
-          {currentBusiness?.grace_period_enabled === true && (
-            <TabsTrigger value="grace-period">Grace Period</TabsTrigger>
+          <TabsTrigger value="features">
+            <Sliders className="w-3.5 h-3.5" /> Features
+          </TabsTrigger>
+          {currentBusiness?.public_website_enabled === true && (
+            <TabsTrigger value="website">
+              <Globe className="w-3.5 h-3.5" /> Public Website
+            </TabsTrigger>
           )}
-          <TabsTrigger value="templates">Templates & Public Form</TabsTrigger>
+          <TabsTrigger value="plans">Membership Plans</TabsTrigger>
+          <TabsTrigger value="templates">Templates</TabsTrigger>
           <TabsTrigger value="account">Account & Logs</TabsTrigger>
         </TabsList>
 
@@ -731,12 +804,14 @@ export default function BusinessSettingsPage() {
         {/* ============================================================== */}
         <TabsContent value="profile" className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-            <Card className="lg:col-span-2 border-[#EAE5EF] bg-white">
+            <Card className={`${isDirectUpiEnabled(currentBusiness?.payment_options) ? "lg:col-span-2" : "lg:col-span-3"} border-[#EAE5EF] bg-white`}>
               <CardHeader className="p-5 pb-3">
                 <CardTitle className="text-base font-bold text-[#18121F]">
-                  Business Details & Direct UPI Configuration
+                  {isDirectUpiEnabled(currentBusiness?.payment_options)
+                    ? "Business Details & Direct UPI Configuration"
+                    : "Business Details & Payment Options"}
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Used on member receipts, WhatsApp reminders, and your static Business UPI QR.
                 </CardDescription>
               </CardHeader>
@@ -817,26 +892,183 @@ export default function BusinessSettingsPage() {
                     />
                   </div>
 
-                  <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-3">
-                    <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#18121F]">Social Media Links</h3>
-                      <p className="mt-1 text-[11px] text-[#716879]">These links appear on your public enquiry page. Leave a field empty to hide that icon.</p>
+                  {/* Super Admin Managed Payment Options Summary + Conditional Direct UPI Config */}
+                  <div className="pt-3 border-t border-[#EAE5EF] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-2.5 text-xs">
+                      <span className="font-semibold text-[#18121F]">
+                        Enabled Payment Options (Super Admin Managed)
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {getEnabledPaymentMethods(currentBusiness?.payment_options).map((opt) => (
+                          <Badge key={opt.value} variant="secondary" className="text-[10px]">
+                            {opt.label}
+                          </Badge>
+                        ))}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="space-y-1"><label className="text-xs font-semibold text-[#18121F]">Instagram Profile URL</label><Input type="url" placeholder="https://instagram.com/…" value={profileForm.instagram_url} onChange={(e) => setProfileForm({ ...profileForm, instagram_url: e.target.value })} /></div>
-                      <div className="space-y-1"><label className="text-xs font-semibold text-[#18121F]">Facebook Page URL</label><Input type="url" placeholder="https://facebook.com/…" value={profileForm.facebook_url} onChange={(e) => setProfileForm({ ...profileForm, facebook_url: e.target.value })} /></div>
-                      <div className="space-y-1"><label className="text-xs font-semibold text-[#18121F]">Google Business Profile URL</label><Input type="url" placeholder="https://maps.google.com/…" value={profileForm.google_business_url} onChange={(e) => setProfileForm({ ...profileForm, google_business_url: e.target.value })} /></div>
-                    </div>
+
+                    {isDirectUpiEnabled(currentBusiness?.payment_options) && (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <QrCode
+                            className="w-4 h-4"
+                            style={{ color: "var(--brand-primary, #581C87)" }}
+                          />
+                          <h4 className="text-xs font-bold text-[#18121F] uppercase tracking-wider">
+                            Direct UPI Collection (Zero Gateway Fee)
+                          </h4>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-xs font-semibold text-[#18121F]">
+                              UPI VPA / ID *
+                            </label>
+                            <Input
+                              required
+                              placeholder="e.g. mybusiness@icici"
+                              value={profileForm.upi_id}
+                              onChange={(e) =>
+                                setProfileForm({ ...profileForm, upi_id: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-xs font-semibold text-[#18121F]">
+                              Merchant Display Name *
+                            </label>
+                            <Input
+                              required
+                              placeholder="e.g. Elite Fitness Club"
+                              value={profileForm.upi_name}
+                              onChange={(e) =>
+                                setProfileForm({ ...profileForm, upi_name: e.target.value })
+                              }
+                            />
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-dashed border-[#D9C9E8] bg-[#FAF7FC] p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-semibold text-[#18121F]">Business UPI QR (optional)</p>
+                              <p className="text-[11px] text-[#5F5768]">Upload a static merchant QR for collection screens. Replace or remove it anytime.</p>
+                            </div>
+                            <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D9C9E8] bg-white px-3 py-2 text-xs font-semibold text-[#581C87] hover:bg-[#F3EFF7]">
+                              {profileForm.upi_qr_url ? "Replace QR" : "Upload QR"}
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                className="sr-only"
+                                onChange={async (event) => {
+                                  const file = event.target.files?.[0];
+                                  event.currentTarget.value = "";
+                                  if (!file) return;
+                                  setProfileError("");
+                                  const processed = await processSafeLogoUpload(file, "UPI QR");
+                                  if (!processed.ok) {
+                                    setProfileError(processed.error);
+                                    return;
+                                  }
+                                  setQrImageError("");
+                                  setProfileForm((prev) => ({ ...prev, upi_qr_url: processed.dataUrl }));
+                                }}
+                              />
+                            </label>
+                          </div>
+                          {profileForm.upi_qr_url && <div className="mt-3 flex flex-wrap items-start gap-3"><img src={profileForm.upi_qr_url} alt="Business UPI QR preview" onError={() => setQrImageError("The saved QR image could not be loaded.")} className="h-24 w-24 rounded-lg border border-[#EAE5EF] bg-white object-contain p-1" /><div className="space-y-1"><Button type="button" size="sm" variant="ghost" className="text-xs text-rose-600" onClick={() => { setQrImageError(""); setProfileForm((prev) => ({ ...prev, upi_qr_url: "" })); }}>Remove QR</Button>{qrImageError && <p role="alert" className="text-[11px] text-rose-700">{qrImageError}</p>}</div></div>}
+                        </div>
+                      </>
+                    )}
                   </div>
 
+                  {profileError && (
+                    <p role="alert" className="text-xs text-rose-700 font-medium">{profileError}</p>
+                  )}
+
+                  <div className="flex items-center gap-3 pt-1">
+                    <Button type="submit" size="sm" className="gap-1.5">
+                      <Save className="w-3.5 h-3.5" />{" "}
+                      {isDirectUpiEnabled(currentBusiness?.payment_options)
+                        ? "Save Profile & UPI"
+                        : "Save Profile"}
+                    </Button>
+                    {profileSaved && (
+                      <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Saved!
+                      </span>
+                    )}
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            {/* Live UPI QR Preview (only when Direct UPI is enabled by Super Admin) */}
+            {isDirectUpiEnabled(currentBusiness?.payment_options) && (
+              <Card className="border-[#EAE5EF] bg-white">
+                <CardHeader className="p-4 pb-1 text-center">
+                  <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#5F5768]">
+                    Static Business UPI QR
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 flex flex-col items-center">
+                  {profileForm.upi_qr_url ? (
+                    <img
+                      src={profileForm.upi_qr_url}
+                      alt="Saved static business UPI QR"
+                      onError={() => setQrImageError("The saved QR image could not be loaded.")}
+                      className="h-44 w-44 max-w-full rounded-xl border border-[#EAE5EF] bg-white object-contain p-2"
+                    />
+                  ) : (
+                    <p className="py-8 text-center text-xs text-[#5F5768]">Upload a static merchant QR to preview it here.</p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {/* Unified Attendance Module (Access Status + Conditional QR Location & Desk Poster) */}
+          {currentBusiness?.attendance_enabled !== false && (
+          <Card className="border-[#EAE5EF] bg-white">
+            <CardHeader className="p-5 pb-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="text-base font-bold text-[#18121F] flex items-center gap-2">
+                    <Clock
+                      className="w-4 h-4"
+                      style={{ color: "var(--brand-primary, #581C87)" }}
+                    />
+                    Attendance Module
+                  </CardTitle>
+                  <CardDescription className="text-xs text-[#5F5768] mt-0.5">
+                    Attendance permissions, QR check-in location, and desk poster in one place.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="success" className="text-[10px]">Enabled</Badge>
+                  <Badge variant="secondary" className="text-[10px]">
+                    Manual:{" "}
+                    {currentBusiness?.manual_attendance_enabled !== false ? "On" : "Off"}
+                  </Badge>
+                  <Badge
+                    variant={currentBusiness?.qr_attendance_enabled ? "success" : "secondary"}
+                    className="text-[10px]"
+                  >
+                    QR: {currentBusiness?.qr_attendance_enabled ? "On" : "Off"}
+                  </Badge>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="p-5 pt-1 space-y-5">
+              {currentBusiness?.qr_attendance_enabled ? (
+                <>
+                  {/* QR Attendance Location (shown only when QR Attendance is open) */}
                   <div className="rounded-xl border border-[#D9C9E8] bg-[#FAF7FC] p-4 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#18121F]">
                           <MapPin className="h-4 w-4 text-[#581C87]" /> QR Attendance Location
                         </div>
-                        <p className="mt-1 text-[11px] text-[#716879]">
-                          Configure the gym entrance via Map or Manual Coordinates (or optional device GPS). QR check-in requires verified GPS within {QR_ATTENDANCE_ALLOWED_RADIUS_METRES} metres.
+                        <p className="mt-1 text-[11px] text-[#5F5768]">
+                          Configure your centre entrance via Map or Manual Coordinates (or optional device GPS). QR check-in requires verified GPS within {QR_ATTENDANCE_ALLOWED_RADIUS_METRES} metres.
                         </p>
                       </div>
                       <Badge
@@ -942,6 +1174,7 @@ export default function BusinessSettingsPage() {
                                     attendance_latitude:
                                       raw.trim() !== "" && Number.isFinite(num) ? num : null,
                                     attendance_location_accuracy_m: null,
+                                    attendance_location_address: "",
                                   }));
                                 }}
                               />
@@ -968,6 +1201,7 @@ export default function BusinessSettingsPage() {
                                     attendance_longitude:
                                       raw.trim() !== "" && Number.isFinite(num) ? num : null,
                                     attendance_location_accuracy_m: null,
+                                    attendance_location_address: "",
                                   }));
                                 }}
                               />
@@ -991,7 +1225,7 @@ export default function BusinessSettingsPage() {
                                 {` · Radius ${QR_ATTENDANCE_ALLOWED_RADIUS_METRES} m`}
                               </div>
                               {profileForm.attendance_location_address && (
-                                <div className="text-[#716879] truncate">
+                                <div className="text-[#5F5768] truncate">
                                   {profileForm.attendance_location_address}
                                 </div>
                               )}
@@ -1037,13 +1271,13 @@ export default function BusinessSettingsPage() {
                                 }));
                                 setLocationEditing(false);
                               }}
-                              className="text-xs text-[#716879]"
+                              className="text-xs text-[#5F5768]"
                             >
                               Cancel
                             </Button>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#716879]">
+                        <p className="text-[11px] text-[#5F5768]">
                           Review the selected coordinates before saving. GPS accuracy is recorded when the optional device-location helper is used.
                         </p>
                       </div>
@@ -1055,368 +1289,62 @@ export default function BusinessSettingsPage() {
                     )}
                   </div>
 
-                  {/* Direct UPI Config */}
-                  <div className="pt-3 border-t border-[#EAE5EF] space-y-3">
-                    <div className="flex items-center gap-2">
-                      <QrCode
-                        className="w-4 h-4"
-                        style={{ color: "var(--brand-primary, #581C87)" }}
-                      />
-                      <h4 className="text-xs font-bold text-[#18121F] uppercase tracking-wider">
-                        Direct UPI Collection (Zero Gateway Fee)
-                      </h4>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-[#18121F]">
-                          UPI VPA / ID *
-                        </label>
-                        <Input
-                          required
-                          placeholder="e.g. mygym@icici"
-                          value={profileForm.upi_id}
-                          onChange={(e) =>
-                            setProfileForm({ ...profileForm, upi_id: e.target.value })
-                          }
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-[#18121F]">
-                          Merchant Display Name *
-                        </label>
-                        <Input
-                          required
-                          placeholder="e.g. Elite Fitness Club"
-                          value={profileForm.upi_name}
-                          onChange={(e) =>
-                            setProfileForm({ ...profileForm, upi_name: e.target.value })
-                          }
-                        />
-                      </div>
-                    </div>
-                    <div className="rounded-xl border border-dashed border-[#D9C9E8] bg-[#FAF7FC] p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p className="text-xs font-semibold text-[#18121F]">Business UPI QR (optional)</p>
-                          <p className="text-[11px] text-[#716879]">Upload a static merchant QR for collection screens. Replace or remove it anytime.</p>
-                        </div>
-                        <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D9C9E8] bg-white px-3 py-2 text-xs font-semibold text-[#581C87] hover:bg-[#F3EFF7]">
-                          {profileForm.upi_qr_url ? "Replace QR" : "Upload QR"}
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            className="sr-only"
-                            onChange={async (event) => {
-                              const file = event.target.files?.[0];
-                              event.currentTarget.value = "";
-                              if (!file) return;
-                              setProfileError("");
-                              const processed = await processSafeLogoUpload(file, "UPI QR");
-                              if (!processed.ok) {
-                                setProfileError(processed.error);
-                                return;
-                              }
-                              setQrImageError("");
-                              setProfileForm((prev) => ({ ...prev, upi_qr_url: processed.dataUrl }));
-                            }}
-                          />
-                        </label>
-                      </div>
-                      {profileForm.upi_qr_url && <div className="mt-3 flex flex-wrap items-start gap-3"><img src={profileForm.upi_qr_url} alt="Business UPI QR preview" onError={() => setQrImageError("The saved QR image could not be loaded.")} className="h-24 w-24 rounded-lg border border-[#EAE5EF] bg-white object-contain p-1" /><div className="space-y-1"><Button type="button" size="sm" variant="ghost" className="text-xs text-rose-600" onClick={() => { setQrImageError(""); setProfileForm((prev) => ({ ...prev, upi_qr_url: "" })); }}>Remove QR</Button>{qrImageError && <p role="alert" className="text-[11px] text-rose-700">{qrImageError}</p>}</div></div>}
-                    </div>
-                  </div>
-
-                  {/* Read-Only Attendance Access Status */}
-                  <div className="pt-3 border-t border-[#EAE5EF]">
-                    <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="font-semibold text-[#18121F] flex items-center gap-1.5">
-                          <Clock
-                            className="w-3.5 h-3.5"
-                            style={{ color: "var(--brand-primary, #581C87)" }}
-                          />
-                          Attendance Access (Super Admin Managed)
-                        </div>
-                        <span className="text-[11px] text-[#716879]">
-                          Contact WAIKORA support to adjust Manual or QR Attendance permissions.
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Badge
-                          variant={
-                            currentBusiness?.attendance_enabled !== false ? "success" : "secondary"
-                          }
-                          className="text-[10px]"
-                        >
-                          {currentBusiness?.attendance_enabled !== false ? "Enabled" : "Disabled"}
-                        </Badge>
-                        {currentBusiness?.attendance_enabled !== false && (
-                          <>
-                            <Badge variant="secondary" className="text-[10px]">
-                              Manual:{" "}
-                              {currentBusiness?.manual_attendance_enabled !== false ? "On" : "Off"}
-                            </Badge>
-                            <Badge variant="secondary" className="text-[10px]">
-                              QR: {currentBusiness?.qr_attendance_enabled ? "On" : "Off"}
-                            </Badge>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {profileError && (
-                    <p role="alert" className="text-xs text-rose-700 font-medium">{profileError}</p>
+                  {/* QR Attendance Desk Poster */}
+                  {(regeneratedQrToken || currentBusiness?.attendance_qr_token) && (
+                    <QrAttendancePosterCard
+                      businessName={currentBusiness.name}
+                      qrToken={regeneratedQrToken || currentBusiness.attendance_qr_token || ""}
+                      onRegenerate={async () => {
+                        try {
+                          await handleRegenerateAttendanceQr();
+                        } catch (error) {
+                          setProfileError(
+                            error instanceof Error
+                              ? error.message
+                              : "Could not regenerate the attendance QR."
+                          );
+                        }
+                      }}
+                    />
                   )}
-
-                  <div className="flex items-center gap-3 pt-1">
-                    <Button type="submit" size="sm" className="gap-1.5">
-                      <Save className="w-3.5 h-3.5" /> Save Profile & UPI
-                    </Button>
-                    {profileSaved && (
-                      <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Saved!
-                      </span>
-                    )}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-
-            {/* Live UPI QR Preview */}
-            <Card className="border-[#EAE5EF] bg-white">
-              <CardHeader className="p-4 pb-1 text-center">
-                <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#716879]">
-                  Static Business UPI QR
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-4 flex flex-col items-center">
-                {profileForm.upi_qr_url ? (
-                  <img
-                    src={profileForm.upi_qr_url}
-                    alt="Saved static business UPI QR"
-                    onError={() => setQrImageError("The saved QR image could not be loaded.")}
-                    className="h-44 w-44 max-w-full rounded-xl border border-[#EAE5EF] bg-white object-contain p-2"
-                  />
-                ) : (
-                  <p className="py-8 text-center text-xs text-[#716879]">Upload a static merchant QR to preview it here.</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* QR Attendance Desk Poster (only when Super Admin enables QR Attendance) */}
-          {currentBusiness?.attendance_enabled !== false &&
-            currentBusiness?.qr_attendance_enabled &&
-            (regeneratedQrToken || currentBusiness?.attendance_qr_token) ? (
-              <QrAttendancePosterCard
-                businessName={currentBusiness.name}
-                qrToken={regeneratedQrToken || currentBusiness.attendance_qr_token || ""}
-                onRegenerate={async () => {
-                  try {
-                    await handleRegenerateAttendanceQr();
-                  } catch (error) {
-                    setProfileError(error instanceof Error ? error.message : "Could not regenerate the attendance QR.");
-                  }
-                }}
-              />
-            ) : (
-              <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs text-[#716879]">
-                QR Attendance Desk Poster and <span className="font-semibold text-[#18121F]">Show Desk QR</span> are currently hidden because{" "}
-                {currentBusiness?.attendance_enabled === false
-                  ? "Attendance is disabled"
-                  : "QR Check-In is turned off"}{" "}
-                by your Super Admin.
-              </div>
-            )}
-        </TabsContent>
-
-        <TabsContent value="membership-pause" className="space-y-4">
-          <Card className="border-[#EAE5EF] bg-white">
-            <CardHeader className="p-5 pb-3">
-              <CardTitle className="text-base font-bold text-[#18121F]">
-                Membership Pause
-              </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
-                Pause an active membership temporarily. The expiry date is extended by the actual paused days when staff resume it.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-5 pt-2">
-              {currentBusiness?.membership_pause_enabled !== true ? (
-                <div className="rounded-xl bg-[#FAFAFC] p-4 text-sm text-[#716879]">
-                  Membership Pause is not available for this business. Contact your platform administrator.
-                </div>
+                </>
               ) : (
-                <form onSubmit={handleSavePauseSettings} className="space-y-5">
-                  <label className="flex items-start gap-3 rounded-xl bg-[#FAFAFC] p-4 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={pauseSettings.enabled}
-                      onChange={(event) =>
-                        setPauseSettings((current) => ({
-                          ...current,
-                          enabled: event.target.checked,
-                        }))
-                      }
-                      className="mt-0.5 h-4 w-4 accent-[#581C87]"
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold text-[#18121F]">
-                        Enable membership pauses for this business
-                      </span>
-                      <span className="mt-0.5 block text-xs text-[#716879]">
-                        Staff can pause and resume memberships from a member profile.
-                      </span>
-                    </span>
-                  </label>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-[#18121F]">
-                        Maximum days per pause
-                      </label>
-                      <Input
-                        type="number"
-                        min={1}
-                        required
-                        value={pauseSettings.max_days_per_pause}
-                        onChange={(event) =>
-                          setPauseSettings((current) => ({
-                            ...current,
-                            max_days_per_pause: Number(event.target.value),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-[#18121F]">
-                        Maximum total paused days
-                      </label>
-                      <Input
-                        type="number"
-                        min={pauseSettings.max_days_per_pause}
-                        required
-                        value={pauseSettings.max_total_days_per_membership}
-                        onChange={(event) =>
-                          setPauseSettings((current) => ({
-                            ...current,
-                            max_total_days_per_membership: Number(event.target.value),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-[#18121F]">
-                        Maximum pauses per membership
-                      </label>
-                      <Input
-                        type="number"
-                        min={1}
-                        required
-                        value={pauseSettings.max_pauses_per_membership}
-                        onChange={(event) =>
-                          setPauseSettings((current) => ({
-                            ...current,
-                            max_pauses_per_membership: Number(event.target.value),
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-
-                  <label className="flex items-center gap-3 text-xs font-medium text-[#342A3E]">
-                    <input
-                      type="checkbox"
-                      checked={pauseSettings.reason_required}
-                      onChange={(event) =>
-                        setPauseSettings((current) => ({
-                          ...current,
-                          reason_required: event.target.checked,
-                        }))
-                      }
-                      className="h-4 w-4 accent-[#581C87]"
-                    />
-                    Require staff to enter a reason
-                  </label>
-
-                  <p className="text-[11px] text-[#716879]">
-                    Staff can pause a membership within the limits configured here. Resume dates must be valid calendar dates.
-                    Member self-service and approval requests are not included.
-                  </p>
-                  {pauseSettingsError && (
-                    <p role="alert" className="text-xs text-rose-700">
-                      {pauseSettingsError}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-3">
-                    <Button type="submit" size="sm" disabled={pauseSettingsSaving}>
-                      {pauseSettingsSaving ? "Saving…" : "Save Pause Settings"}
-                    </Button>
-                    {pauseSettingsSaved && (
-                      <span role="status" className="text-xs font-semibold text-emerald-700">
-                        Settings saved
-                      </span>
-                    )}
-                  </div>
-                </form>
+                <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs text-[#5F5768]">
+                  QR Attendance Location and Desk QR Poster are hidden because QR Check-In is turned off{" "}
+                  by your Super Admin. Contact MemSubs support to adjust Attendance permissions.
+                </div>
               )}
             </CardContent>
           </Card>
+          )}
         </TabsContent>
 
-        {currentBusiness?.grace_period_enabled === true && (
-          <TabsContent value="grace-period" className="space-y-4">
-            <Card className="border-[#EAE5EF] bg-white">
-              <CardHeader className="p-5 pb-3">
-                <CardTitle className="text-base font-bold text-[#18121F]">
-                  Grace Period
-                </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
-                  Set the renewal window for membership cycles created after this feature was enabled. The original expiry date is never changed.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="p-5 pt-2">
-                <form onSubmit={handleSaveGraceSettings} className="max-w-md space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#18121F]" htmlFor="grace-period-days">
-                      Grace Period duration (calendar days)
-                    </label>
-                    <Input
-                      id="grace-period-days"
-                      type="number"
-                      min={1}
-                      max={90}
-                      step={1}
-                      required
-                      value={gracePeriodDays}
-                      onChange={(event) => setGracePeriodDays(Number(event.target.value))}
-                    />
-                    <p className="text-[11px] text-[#716879]">
-                      Choose a value from 1 to 90 days. This applies only to new membership cycles.
-                    </p>
-                  </div>
-                  {graceSettingsError && (
-                    <p role="alert" className="text-xs font-medium text-rose-700">
-                      {graceSettingsError}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-3">
-                    <Button type="submit" size="sm" disabled={graceSettingsSaving}>
-                      <Save className="w-3.5 h-3.5" />
-                      {graceSettingsSaving ? "Saving..." : "Save Grace Period"}
-                    </Button>
-                    {graceSettingsSaved && (
-                      <span role="status" className="text-xs font-semibold text-emerald-700">
-                        <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />
-                        Saved
-                      </span>
-                    )}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        )}
+        {/* ============================================================== */}
+        {/* CENTRALIZED BUSINESS FEATURE MANAGEMENT TAB */}
+        {/* ============================================================== */}
+        <TabsContent value="features" className="space-y-6">
+          <BusinessFeatureManagementPanel
+            currentBusiness={currentBusiness}
+            pauseSettings={pauseSettings}
+            setPauseSettings={setPauseSettings}
+            handleSavePauseSettings={handleSavePauseSettings}
+            pauseSettingsSaving={pauseSettingsSaving}
+            pauseSettingsSaved={pauseSettingsSaved}
+            pauseSettingsError={pauseSettingsError}
+            gracePeriodDays={gracePeriodDays}
+            setGracePeriodDays={setGracePeriodDays}
+            handleSaveGraceSettings={handleSaveGraceSettings}
+            graceSettingsSaving={graceSettingsSaving}
+            graceSettingsSaved={graceSettingsSaved}
+            graceSettingsError={graceSettingsError}
+            onOpenLocationSettings={() =>
+              setManualTabSelection({ urlParam: initialTabParam, tab: "profile" })
+            }
+            onOpenPublicFormSettings={() =>
+              setManualTabSelection({ urlParam: initialTabParam, tab: "website" })
+            }
+          />
+        </TabsContent>
 
         {/* ============================================================== */}
         {/* TAB 2: BUSINESS BRANDING STUDIO */}
@@ -1436,88 +1364,187 @@ export default function BusinessSettingsPage() {
         </TabsContent>
 
         {/* ============================================================== */}
+        {/* PUBLIC WEBSITE TAB (VISIBLE ONLY WHEN ENABLED BY SUPER ADMIN) */}
+        {/* ============================================================== */}
+        {currentBusiness?.public_website_enabled === true && (
+          <TabsContent value="website" className="space-y-6">
+            <PublicWebsiteSettingsPanel />
+          </TabsContent>
+        )}
+
+        {/* ============================================================== */}
         {/* TAB 3: MEMBERSHIP PLANS (WITH EDIT & ARCHIVE) */}
         {/* ============================================================== */}
-        <TabsContent value="plans" className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-[#18121F]">Membership Plans</h3>
-              <p className="text-xs text-[#716879]">
+        <TabsContent value="plans" className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#EAE5EF] bg-white px-5 py-4 shadow-2xs">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-bold text-[#18121F]">Membership Plans</h3>
+                <Badge
+                  variant="secondary"
+                  className="text-[11px] bg-[#F3EFF7] text-[#581C87] border border-[#E5DAF1] tabular-nums"
+                >
+                  {businessPlans.filter((p) => p.is_active).length} active
+                </Badge>
+                <span className="text-[11px] text-[#5F5768] tabular-nums">
+                  •{" "}
+                  {Object.values(planUsage.countsByPlanId).reduce((sum, n) => sum + n, 0)}{" "}
+                  enrolled members
+                </span>
+              </div>
+              <p className="text-xs text-[#5F5768]">
                 Create, edit, or archive plans. Archived plans stay intact in existing member history.
               </p>
             </div>
-            <Button size="sm" onClick={openCreatePlan} className="text-xs gap-1.5 self-start">
-              <Plus className="w-3.5 h-3.5" /> Add New Plan
+            <Button
+              size="sm"
+              onClick={openCreatePlan}
+              className="h-9 px-3.5 text-xs font-semibold gap-1.5 self-start sm:self-center shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add New Plan
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {businessPlans.map((plan) => (
-              <Card
-                key={plan.id}
-                className={`border-[#EAE5EF] bg-white flex flex-col justify-between ${
-                  !plan.is_active ? "opacity-75" : ""
-                }`}
-              >
-                <CardHeader className="p-5 pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <CardTitle className="text-sm font-bold text-[#18121F]">{plan.name}</CardTitle>
-                    <Badge
-                      variant={plan.is_active ? "success" : "secondary"}
-                      className="text-[10px] shrink-0"
-                    >
-                      {plan.is_active ? "Active" : "Archived"}
-                    </Badge>
-                  </div>
-                  <CardDescription className="text-xs text-[#716879]">
-                    {plan.description || "Standard membership pass"}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-5 pt-2 space-y-3 text-xs">
-                  <div
-                    style={{ color: "var(--brand-primary, #581C87)" }}
-                    className="text-2xl font-bold"
-                  >
-                    {formatCurrency(plan.price)}
-                  </div>
-                  <div className="space-y-1 pt-2 border-t border-[#EAE5EF]">
-                    <div className="flex items-center justify-between text-[#716879]">
-                      <span>Duration</span>
-                      <strong className="text-[#18121F]">{plan.duration_days} Days</strong>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {businessPlans.map((plan) => {
+              const activeMemberCount = planUsage.countsByPlanId[plan.id] ?? 0;
+              const isMostPopular = plan.id === planUsage.mostPopularPlanId;
+              const isUnusedActiveOffer = plan.is_active && activeMemberCount === 0;
+              return (
+                <Card
+                  key={plan.id}
+                  className={`relative overflow-hidden bg-white flex flex-col justify-between transition-all duration-150 ${
+                    isMostPopular
+                      ? "border-[var(--brand-soft-border,#D8C4EC)] shadow-sm ring-1 ring-[var(--brand-primary,#581C87)]/10"
+                      : "border-[#EAE5EF] shadow-2xs hover:border-[#D8C4EC]"
+                  } ${!plan.is_active ? "opacity-75 bg-[#FAFAFC]" : ""}`}
+                >
+                  {isMostPopular && (
+                    <div
+                      className="h-1 w-full"
+                      style={{
+                        background:
+                          "linear-gradient(90deg, var(--brand-primary, #581C87), var(--brand-secondary, #9333EA))",
+                      }}
+                    />
+                  )}
+                  <CardHeader className="p-5 pb-3">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <CardTitle className="text-[15px] font-bold text-[#18121F] leading-snug">
+                        {plan.name}
+                      </CardTitle>
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                        {isMostPopular && (
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] font-semibold bg-[#F3EFF7] text-[#581C87] border border-[#E5DAF1] gap-1"
+                          >
+                            <Award className="w-3 h-3" aria-hidden="true" />
+                            Most Popular
+                          </Badge>
+                        )}
+                        <Badge
+                          variant={plan.is_active ? "success" : "secondary"}
+                          className="text-[10px] shrink-0"
+                        >
+                          {plan.is_active ? "Active" : "Archived"}
+                        </Badge>
+                      </div>
                     </div>
-                  </div>
-                  <div className="pt-2 flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openEditPlan(plan)}
-                      className="flex-1 h-8 text-xs gap-1"
-                    >
-                      <Edit3 className="w-3 h-3" /> Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        updateMembershipPlan(plan.id, { is_active: !plan.is_active })
-                      }
-                      className="h-8 px-2.5 text-xs gap-1 text-[#716879]"
-                      title={plan.is_active ? "Archive plan" : "Reactivate plan"}
-                    >
-                      {plan.is_active ? (
-                        <>
-                          <Archive className="w-3 h-3" /> Archive
-                        </>
-                      ) : (
-                        <>
-                          <RotateCcw className="w-3 h-3" /> Restore
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                    <CardDescription className="text-xs text-[#5F5768] whitespace-pre-line break-words leading-relaxed mt-1.5 line-clamp-3">
+                      {plan.description || "Standard membership plan"}
+                    </CardDescription>
+                  </CardHeader>
+
+                  <CardContent className="p-5 pt-1 space-y-4 text-xs">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <div
+                        style={{ color: "var(--brand-primary, #581C87)" }}
+                        className="text-[28px] font-extrabold tracking-tight tabular-nums leading-none"
+                      >
+                        {formatCurrency(plan.price, currentBusiness?.currency || "INR")}
+                      </div>
+                      <span className="text-[11px] font-medium text-[#716879]">
+                        per cycle
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[#5F5768]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#716879]" aria-hidden="true" />
+                          Duration
+                        </span>
+                        <strong className="text-[#18121F] font-semibold tabular-nums">
+                          {formatPlanDuration(plan.duration_days)}
+                        </strong>
+                      </div>
+                      <div className="h-px bg-[#EAE5EF]" />
+                      <div className="flex items-center justify-between gap-2 text-[#5F5768]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5 text-[#716879]" aria-hidden="true" />
+                          Active Members
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <strong
+                            className={`tabular-nums ${
+                              activeMemberCount > 0
+                                ? "text-[#18121F] font-semibold"
+                                : "text-[#716879] font-medium"
+                            }`}
+                          >
+                            {activeMemberCount === 0
+                              ? "0"
+                              : `${activeMemberCount} ${
+                                  activeMemberCount === 1 ? "member" : "members"
+                                }`}
+                          </strong>
+                          {isUnusedActiveOffer && (
+                            <span className="rounded-full bg-[#F3EFF7] px-2 py-0.5 text-[10px] font-medium text-[#5F5768]">
+                              Unused
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-1 flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditPlan(plan)}
+                        className="flex-1 h-9 text-xs font-medium gap-1.5 border-[#EAE5EF] hover:border-[#D8C4EC] hover:bg-[#FAF7FC]"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" aria-hidden="true" /> Edit Plan
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          updateMembershipPlan(plan.id, { is_active: !plan.is_active })
+                        }
+                        className={`h-9 px-3 text-xs font-medium gap-1.5 ${
+                          plan.is_active
+                            ? "text-[#5F5768] hover:text-[#18121F] hover:bg-[#F3EFF7]"
+                            : "text-[#581C87] hover:bg-[#F3EFF7]"
+                        }`}
+                        title={plan.is_active ? "Archive plan" : "Restore plan"}
+                      >
+                        {plan.is_active ? (
+                          <>
+                            <Archive className="w-3.5 h-3.5" aria-hidden="true" /> Archive
+                          </>
+                        ) : (
+                          <>
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Restore
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </TabsContent>
 
@@ -1531,7 +1558,7 @@ export default function BusinessSettingsPage() {
                 <CardTitle className="text-base font-bold text-[#18121F]">
                   WhatsApp Reminder Templates
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Customize pre-filled messages opened when clicking 1-click WhatsApp actions.
                 </CardDescription>
               </CardHeader>
@@ -1559,7 +1586,7 @@ export default function BusinessSettingsPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-[#18121F]">Message Content</label>
-                    <span className="text-[11px] text-[#716879]">Tokens auto-filled</span>
+                    <span className="text-[11px] text-[#5F5768]">Tokens auto-filled</span>
                   </div>
                   <textarea
                     rows={5}
@@ -1610,7 +1637,7 @@ export default function BusinessSettingsPage() {
 
             <Card className="border-[#EAE5EF] bg-white">
               <CardHeader className="p-4 pb-2">
-                <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#716879]">
+                <CardTitle className="text-xs font-bold uppercase tracking-wider text-[#5F5768]">
                   WhatsApp Preview
                 </CardTitle>
               </CardHeader>
@@ -1620,24 +1647,74 @@ export default function BusinessSettingsPage() {
                     <p className="whitespace-pre-wrap">
                       {templateContent
                         .replace("{member_name}", "Rahul")
-                        .replace("{plan_name}", "Monthly Gym Access")
+                        .replace("{plan_name}", "Monthly Membership")
                         .replace("{business_name}", currentBusiness?.name || "Elite Fitness")
                         .replace("{expiry_date}", "15 Nov 2026")
                         .replace("{pending_amount}", "₹1,800")
                         .replace("{upi_id}", currentBusiness?.upi_id || "elite@oksbi")}
                     </p>
-                    <span className="text-[9px] text-[#716879] block text-right">10:30 AM ✓✓</span>
+                    <span className="text-[9px] text-[#5F5768] block text-right">10:30 AM ✓✓</span>
                   </div>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          <PublicEnquirySettingsCard
-            onDescriptionSync={(nextDescription) =>
-              setProfileForm((prev) => ({ ...prev, business_description: nextDescription }))
-            }
-          />
+          <Card className="border-[#EAE5EF] bg-white">
+            <CardHeader className="p-5 pb-3">
+              <CardTitle className="text-base font-bold text-[#18121F]">
+                Sample Import Templates (Excel)
+              </CardTitle>
+              <CardDescription className="text-xs text-[#5F5768]">
+                Download ready-to-use Excel templates to prepare bulk imports for Members, Leads, or Member Payments.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-5 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <a
+                  href="/api/business/imports/template?type=members&format=xlsx"
+                  download
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs font-semibold text-[#18121F] hover:border-[#D8C4EC] hover:bg-[#FAF7FC] transition"
+                >
+                  <div>
+                    <div>Members Template</div>
+                    <div className="text-[11px] font-normal text-[#5F5768] mt-0.5">
+                      Bulk member &amp; plan upload (.xlsx)
+                    </div>
+                  </div>
+                  <Download className="w-4 h-4 text-[#581C87] shrink-0" aria-hidden="true" />
+                </a>
+
+                <a
+                  href="/api/business/imports/template?type=leads&format=xlsx"
+                  download
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs font-semibold text-[#18121F] hover:border-[#D8C4EC] hover:bg-[#FAF7FC] transition"
+                >
+                  <div>
+                    <div>Leads Template</div>
+                    <div className="text-[11px] font-normal text-[#5F5768] mt-0.5">
+                      Bulk prospect enquiries (.xlsx)
+                    </div>
+                  </div>
+                  <Download className="w-4 h-4 text-[#581C87] shrink-0" aria-hidden="true" />
+                </a>
+
+                <a
+                  href="/api/business/imports/template?type=member_payments&format=xlsx"
+                  download
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs font-semibold text-[#18121F] hover:border-[#D8C4EC] hover:bg-[#FAF7FC] transition"
+                >
+                  <div>
+                    <div>Payments Template</div>
+                    <div className="text-[11px] font-normal text-[#5F5768] mt-0.5">
+                      Historical payment records (.xlsx)
+                    </div>
+                  </div>
+                  <Download className="w-4 h-4 text-[#581C87] shrink-0" aria-hidden="true" />
+                </a>
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* ============================================================== */}
@@ -1651,18 +1728,28 @@ export default function BusinessSettingsPage() {
                   <Lock className="w-4 h-4" style={{ color: "var(--brand-primary, #581C87)" }} />
                   Business Admin Account
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
+                <CardDescription className="text-xs text-[#5F5768]">
                   Update your workspace password (minimum 8 characters).
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 p-5 pt-1">
-                <div className="text-xs text-[#716879]">
+                <div className="text-xs text-[#5F5768]">
                   Account email:{" "}
                   <span className="font-semibold text-[#18121F]">
                     {profileForm.email || "Managed by Super Admin"}
                   </span>
                 </div>
                 <form onSubmit={changePassword} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="space-y-1 text-xs font-semibold text-[#18121F] sm:col-span-2">
+                    Current password
+                    <Input
+                      required
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                    />
+                  </label>
                   <label className="space-y-1 text-xs font-semibold text-[#18121F]">
                     New password
                     <Input
@@ -1706,108 +1793,38 @@ export default function BusinessSettingsPage() {
                     className="w-4 h-4"
                     style={{ color: "var(--brand-primary, #581C87)" }}
                   />
-                  Quick Data Exports (CSV)
+                  Reports &amp; Data Exports
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
-                  Download clean backups of your business records anytime.
+                <CardDescription className="text-xs text-[#5F5768]">
+                  Run filtered collection, membership, attendance, and lead reports or download Excel/CSV exports from the central Reports page.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="p-5 pt-1 space-y-2.5">
+              <CardContent className="p-5 pt-1 space-y-3">
+                <p className="text-xs text-[#5F5768] leading-relaxed">
+                  All exports generated from Reports, Members, Leads, and Renewals &amp; Payments are automatically recorded in your Export History below.
+                </p>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="w-full justify-between text-xs h-9"
-                  onClick={() =>
-                    downloadCsv(
-                      businessMembers.map((m) => ({
-                        Code: m.member_code,
-                        Name: m.full_name,
-                        Phone: m.phone,
-                        Status: m.status,
-                        Plan: m.current_membership?.plan_name || "",
-                        Balance: m.current_membership?.balance_amount || 0,
-                      })),
-                      `members-backup.csv`
-                    )
-                  }
+                  onClick={() => router.push("/business/reports")}
+                  className="text-xs h-9 gap-1.5 border-[#D8C4EC] text-[#581C87] hover:bg-[#FAF7FC]"
                 >
-                  <span>Export Members Directory ({businessMembers.length})</span>
-                  <Download className="w-3.5 h-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="w-full justify-between text-xs h-9"
-                  onClick={() =>
-                    downloadCsv(
-                      businessPayments.map((p) => ({
-                        Date: p.paid_at,
-                        Member: p.member_name || "",
-                        Plan: p.plan_name || "",
-                        Amount: p.amount,
-                        Mode: p.payment_mode,
-                        Reference: p.transaction_ref || "",
-                      })),
-                      `payments-backup.csv`
-                    )
-                  }
-                >
-                  <span>Export Payment Ledger ({businessPayments.length})</span>
-                  <Download className="w-3.5 h-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="w-full justify-between text-xs h-9"
-                  onClick={() =>
-                    downloadCsv(
-                      businessLeads.map((l) => ({
-                        Name: l.full_name,
-                        Phone: l.phone,
-                        Source: l.source,
-                        Status: l.status,
-                        Notes: l.notes || "",
-                      })),
-                      `leads-backup.csv`
-                    )
-                  }
-                >
-                  <span>Export Leads ({businessLeads.length})</span>
-                  <Download className="w-3.5 h-3.5" />
+                  Open Reports &amp; Exports →
                 </Button>
               </CardContent>
             </Card>
           </div>
 
           <Card className="border-[#EAE5EF] bg-white">
-            <CardHeader className="p-5 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
+            <CardHeader className="p-5 pb-3">
+              <div className="min-w-0">
                 <CardTitle className="text-base font-bold text-[#18121F]">
-                  Import &amp; Export History + Sample Templates
+                  Import &amp; Export History
                 </CardTitle>
-                <CardDescription className="text-xs text-[#716879]">
-                  Audit trail of bulk imports (with error reports), Excel/CSV exports, and downloadable templates.
+                <CardDescription className="text-xs text-[#5F5768]">
+                  Audit trail of bulk imports (with error reports) and Excel/CSV exports.
                 </CardDescription>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <a href="/api/business/imports/template?type=members&format=xlsx" download>
-                  <Button type="button" size="sm" variant="outline" className="text-xs h-8 gap-1.5">
-                    <Download className="w-3.5 h-3.5" /> Members Template
-                  </Button>
-                </a>
-                <a href="/api/business/imports/template?type=leads&format=xlsx" download>
-                  <Button type="button" size="sm" variant="outline" className="text-xs h-8 gap-1.5">
-                    <Download className="w-3.5 h-3.5" /> Leads Template
-                  </Button>
-                </a>
-                <a href="/api/business/imports/template?type=member_payments&format=xlsx" download>
-                  <Button type="button" size="sm" variant="outline" className="text-xs h-8 gap-1.5">
-                    <Download className="w-3.5 h-3.5" /> Payments Template
-                  </Button>
-                </a>
               </div>
             </CardHeader>
             <CardContent className="p-5 pt-1 space-y-6">
@@ -1821,14 +1838,14 @@ export default function BusinessSettingsPage() {
           <div className="space-y-3">
             <div>
               <h3 className="text-sm font-bold text-[#18121F]">Operational Activity Log</h3>
-              <p className="text-xs text-[#716879]">
+              <p className="text-xs text-[#5F5768]">
                 Chronological audit trail of actions taken inside your centre.
               </p>
             </div>
 
-            <Table>
+            <Table embedded>
               <TableHeader>
-                <TableRow>
+                <TableRow className="hover:bg-[#F6F3FA]">
                   <TableHead className="whitespace-nowrap">Date</TableHead>
                   <TableHead className="whitespace-nowrap">Actor</TableHead>
                   <TableHead className="whitespace-nowrap">Module</TableHead>
@@ -1839,14 +1856,14 @@ export default function BusinessSettingsPage() {
               <TableBody>
                 {businessLogs.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="h-28 text-center text-[#716879] text-xs">
+                    <TableCell colSpan={5} className="h-28 text-center text-[#5F5768] text-xs">
                       No activity logs recorded yet.
                     </TableCell>
                   </TableRow>
                 ) : (
                   businessLogs.map((log) => (
                     <TableRow key={log.id}>
-                      <TableCell className="text-xs text-[#716879] whitespace-nowrap">
+                      <TableCell className="text-xs text-[#5F5768] whitespace-nowrap">
                         {formatDate(log.created_at)}
                       </TableCell>
                       <TableCell className="text-xs font-semibold text-[#18121F] whitespace-nowrap">
@@ -1860,7 +1877,7 @@ export default function BusinessSettingsPage() {
                       <TableCell className="text-xs font-medium text-[#18121F]">
                         {log.action}
                       </TableCell>
-                      <TableCell className="text-xs text-[#716879]">{log.description}</TableCell>
+                      <TableCell className="text-xs text-[#5F5768]">{log.description}</TableCell>
                     </TableRow>
                   ))
                 )}
@@ -1869,6 +1886,7 @@ export default function BusinessSettingsPage() {
           </div>
         </TabsContent>
       </Tabs>
+      </MotionFadeIn>
 
       {/* MODAL: ADD / EDIT MEMBERSHIP PLAN */}
       <Dialog open={planModalOpen} onOpenChange={setPlanModalOpen}>
@@ -1886,7 +1904,7 @@ export default function BusinessSettingsPage() {
             <label className="text-xs font-semibold text-[#18121F]">Plan Name *</label>
             <Input
               required
-              placeholder="e.g. 6 Months Semi-Annual Pass"
+              placeholder="e.g. 3 Months Standard Plan"
               value={planForm.name}
               onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
             />
@@ -1894,37 +1912,99 @@ export default function BusinessSettingsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-[#18121F]">Duration (Days) *</label>
-              <Input
-                type="number"
-                min={1}
-                required
-                value={planForm.duration_days}
-                onChange={(e) =>
-                  setPlanForm({ ...planForm, duration_days: Number(e.target.value) })
-                }
-              />
+              <label htmlFor="plan-duration-value" className="text-xs font-semibold text-[#18121F]">
+                Duration *
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="plan-duration-value"
+                  type="number"
+                  min={1}
+                  max={
+                    planDurationUnit === "years"
+                      ? 10
+                      : planDurationUnit === "months"
+                        ? 120
+                        : planDurationUnit === "weeks"
+                          ? 520
+                          : 3650
+                  }
+                  required
+                  value={planDurationValue || ""}
+                  onChange={(e) =>
+                    handleDurationChange(Number(e.target.value), planDurationUnit)
+                  }
+                  className="w-24 shrink-0"
+                />
+                <select
+                  aria-label="Duration unit"
+                  value={planDurationUnit}
+                  onChange={(e) =>
+                    handleDurationChange(
+                      planDurationValue || 1,
+                      e.target.value as PlanDurationUnit
+                    )
+                  }
+                  className="h-10 flex-1 min-w-0 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-sm text-[#18121F] focus:border-[#9333EA] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
+                >
+                  <option value="days">Days</option>
+                  <option value="weeks">Weeks</option>
+                  <option value="months">Months</option>
+                  <option value="years">Years</option>
+                  <option value="custom">Custom (Days)</option>
+                </select>
+              </div>
+              <p className="text-[11px] text-[#716879]">
+                {planDurationUnit === "custom" || planDurationUnit === "days"
+                  ? `Exact duration: ${planForm.duration_days || 0} days (1–3,650)`
+                  : `Equals ${planForm.duration_days || 0} days`}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-[#18121F]">Price (₹) *</label>
+              <label htmlFor="plan-price" className="text-xs font-semibold text-[#18121F]">
+                Price ({getCurrencySymbol(currentBusiness?.currency || "INR")}) *
+              </label>
               <Input
+                id="plan-price"
                 type="number"
                 min={1}
                 required
                 value={planForm.price}
                 onChange={(e) => setPlanForm({ ...planForm, price: Number(e.target.value) })}
               />
+              <p className="text-[11px] text-[#716879]">
+                Currency: {(currentBusiness?.currency || "INR").toUpperCase()}
+              </p>
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-[#18121F]">Description</label>
-            <Input
-              placeholder="e.g. Includes full locker and fitness assessment"
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="plan-description" className="text-xs font-semibold text-[#18121F]">
+                Description / Plan Benefits{" "}
+                <span className="font-normal text-[#716879]">(optional)</span>
+              </label>
+              <span
+                className={`text-[11px] tabular-nums ${
+                  planForm.description.length > 950 ? "text-amber-700 font-medium" : "text-[#716879]"
+                }`}
+              >
+                {planForm.description.length} / 1,000
+              </span>
+            </div>
+            <textarea
+              id="plan-description"
+              rows={5}
+              maxLength={1000}
+              placeholder="Describe the services, benefits, facilities, inclusions or terms of this plan."
               value={planForm.description}
               onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
+              className="w-full min-h-[124px] resize-y rounded-lg border border-[#EAE5EF] bg-white px-3 py-2.5 text-sm leading-relaxed text-[#18121F] placeholder:text-[#9B93A3] transition-colors focus:border-[#9333EA] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
             />
+            <p className="text-[11px] text-[#716879]">
+              Supports multiple lines, paragraph spacing, and bullet points (- or •).
+            </p>
           </div>
 
           <DialogFooter>

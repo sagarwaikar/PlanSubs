@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { mysqlGetBusinessProfile, mysqlUpdateBusinessProfile } from "@/lib/mysql-business-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { syncBusinessBrandingToLocalPublicEnquiry } from "@/lib/public-enquiry-server";
 import {
@@ -10,6 +12,7 @@ import {
 import { isValidHexColor, sanitizeBrandTheme } from "@/lib/brand-themes";
 import { normalizeMembershipPauseSettings } from "@/lib/membership-pause";
 import { normalizeGracePeriodDays } from "@/lib/membership-grace-period";
+import { getBusinessPaymentOptions } from "@/lib/payment-options-server";
 import {
   allowLocalFallback,
   noStoreJson,
@@ -41,6 +44,15 @@ export async function GET() {
   const auth = await requireApiRole("business_admin");
   if (auth.response) return auth.response;
 
+  if (isMysqlConfigured() && auth.context?.businessId) {
+    const business = await mysqlGetBusinessProfile(auth.context.businessId);
+    if (!business) {
+      return noStoreJson({ error: "Business profile could not be loaded." }, { status: 404 });
+    }
+    const payment_options = await getBusinessPaymentOptions(auth.context.businessId);
+    return noStoreJson({ business: { ...business, payment_options } });
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin && auth.context?.businessId) {
     const fullSelect =
@@ -64,10 +76,12 @@ export async function GET() {
         : primaryRes.data;
 
     if (business) {
+      const payment_options = await getBusinessPaymentOptions(auth.context.businessId);
       return noStoreJson({
         business: {
           ...normalizeBusinessLocationFields(business),
           brand_theme: sanitizeBrandTheme(business.brand_theme),
+          payment_options,
         },
       });
     }
@@ -76,6 +90,7 @@ export async function GET() {
   // Fallback to authenticated business context + persisted local branding overrides
   if (allowLocalFallback() && auth.context?.business && auth.context?.businessId) {
     const localBranding = getLocalBusinessBranding(auth.context.businessId);
+    const payment_options = await getBusinessPaymentOptions(auth.context.businessId);
     return noStoreJson({
       business: {
         ...auth.context.business,
@@ -83,6 +98,7 @@ export async function GET() {
         brand_theme: sanitizeBrandTheme(
           localBranding?.brand_theme || auth.context.business.brand_theme
         ),
+        payment_options,
       },
     });
   }
@@ -260,6 +276,19 @@ export async function PATCH(request: NextRequest) {
 
   if (!Object.keys(businessUpdate).length) {
     return noStoreJson({ error: "No permitted profile changes were supplied." }, { status: 400 });
+  }
+
+  if (isMysqlConfigured() && auth.context?.businessId) {
+    const result = await mysqlUpdateBusinessProfile({
+      businessId: auth.context.businessId,
+      actorUserId: auth.context.userId,
+      actorName: auth.context.fullName || auth.context.email || "Business Admin",
+      businessUpdate,
+    });
+    if (!result.ok) {
+      return noStoreJson({ error: result.error }, { status: result.statusCode });
+    }
+    return noStoreJson({ business: result.business });
   }
 
   const admin = createSupabaseAdminClient();

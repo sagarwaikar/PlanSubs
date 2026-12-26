@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 
 export default function GlobalError({
   error,
@@ -18,7 +19,7 @@ export default function GlobalError({
           </div>
           <h1 className="text-xl font-bold tracking-tight">Something went wrong</h1>
           <p className="text-sm text-[#716879]">
-            WAIKORA encountered an unexpected application error. Your data has not been modified.
+            MemSubs encountered an unexpected application error. Your data has not been modified.
           </p>
           {error.digest && (
             <p className="text-xs font-mono text-[#716879] bg-[#FAFAFC] border border-[#EAE5EF] rounded-lg px-3 py-1.5">
@@ -33,12 +34,12 @@ export default function GlobalError({
             >
               Try Again
             </button>
-            <a
+            <Link
               href="/login"
               className="inline-flex h-10 items-center rounded-xl border border-[#EAE5EF] bg-white px-5 text-sm font-semibold text-[#18121F] hover:bg-[#FAF7FC] transition"
             >
               Return to Sign In
-            </a>
+            </Link>
           </div>
         </main>
       </body>

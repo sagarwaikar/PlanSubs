@@ -1,4 +1,4 @@
--- WAIKORA MVP authentication and primary Business Admin relationship.
+-- MemSubs MVP authentication and primary Business Admin relationship.
 -- Existing business and operational rows remain in place.
 
 ALTER TABLE public.businesses

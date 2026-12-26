@@ -3,6 +3,15 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlCreateBusinessAttendance,
+  mysqlGetBusinessAttendanceConfig,
+  mysqlGetPublicAttendanceBusinessByToken,
+  mysqlListBusinessAttendance,
+  mysqlSubmitQrAttendanceCheckIn,
+  mysqlUpdateBusinessAttendance,
+} from "@/lib/mysql-attendance-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   findLocalBusinessIdByQrToken,
@@ -212,7 +221,7 @@ interface LocalAttendanceStoreData {
   memberBusinessMap: Record<string, string>;
 }
 
-const LOCAL_DATA_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DATA_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_ATTENDANCE_FILE = path.join(LOCAL_DATA_DIR, "attendance.json");
 
 function readLocalStore(): LocalAttendanceStoreData {
@@ -259,6 +268,9 @@ export function isValidAttendanceStatus(val: unknown): val is AttendanceStatus {
 }
 
 export async function getBusinessAttendanceConfig(businessId: string, fallbackTimezone?: string) {
+  if (isMysqlConfigured()) {
+    return mysqlGetBusinessAttendanceConfig(businessId, fallbackTimezone);
+  }
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -304,6 +316,9 @@ export async function getPublicAttendanceBusinessByToken(qrToken: string): Promi
     brand_theme: BrandThemeConfig;
   };
 }> {
+  if (isMysqlConfigured()) {
+    return mysqlGetPublicAttendanceBusinessByToken(qrToken);
+  }
   const token = qrToken.trim();
   if (!token || token.length < 8) {
     return { isOpen: false, reason: "not_found" };
@@ -415,6 +430,9 @@ export async function submitQrAttendanceCheckIn(params: {
       memberName?: string;
     }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlSubmitQrAttendanceCheckIn(params);
+  }
   const token = params.qrToken.trim();
   const phoneDigits = normalizePhoneDigits(params.phone);
 
@@ -886,6 +904,9 @@ export async function listBusinessAttendance(params: {
   status?: string | null;
   includeLogs?: boolean;
 }) {
+  if (isMysqlConfigured()) {
+    return mysqlListBusinessAttendance(params);
+  }
   const { businessId, memberId, date, from, to, status, includeLogs } = params;
   const tz = getSafeTimezone(params.timezone);
   const todayDate = getBusinessLocalDateString(new Date(), tz);
@@ -1034,6 +1055,9 @@ export async function createBusinessAttendance(params: {
   | { ok: true; record: MemberAttendance; auditLog: AttendanceAuditLog }
   | { ok: false; statusCode: number; error: string; duplicate?: boolean; existingRecord?: MemberAttendance }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlCreateBusinessAttendance(params);
+  }
   const {
     businessId,
     userId,
@@ -1325,6 +1349,9 @@ export async function updateBusinessAttendance(params: {
   | { ok: true; record: MemberAttendance; auditLog: AttendanceAuditLog }
   | { ok: false; statusCode: number; error: string }
 > {
+  if (isMysqlConfigured()) {
+    return mysqlUpdateBusinessAttendance(params);
+  }
   const {
     attendanceId,
     businessId,

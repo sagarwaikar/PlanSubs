@@ -17,7 +17,7 @@ export function BusinessThemeScope({
   const style = buildBrandThemeCssVars(activeTheme);
 
   return (
-    <div style={style} className="min-h-screen bg-[#FAFAFC] flex font-sans">
+    <div style={style} className="min-h-screen w-full min-w-0 overflow-x-clip bg-[#FAFAFC] font-sans">
       {children}
     </div>
   );

@@ -524,7 +524,7 @@ export function MemberAttendanceTab({
             </form>
           ) : (
             <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 text-xs text-[#716879]">
-              Manual attendance entry is currently disabled by WAIKORA Super Admin. QR check-ins and existing attendance history remain visible below.
+              Manual attendance entry is currently disabled by MemSubs Super Admin. QR check-ins and existing attendance history remain visible below.
             </div>
           )}
 

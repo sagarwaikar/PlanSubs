@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ============================================================================
-# WAIKORA Instant Release Rollback Script (Ubuntu 24.04 LTS)
+# MemSubs Instant Release Rollback Script (Ubuntu 24.04 LTS)
 # Usage: ./deploy/rollback.sh [RELEASE_ID]
 #   If RELEASE_ID is omitted, automatically rolls back to the previous release.
 # ============================================================================
 
 set -euo pipefail
 
-APP_ROOT="/var/www/waikora"
+APP_ROOT="/var/www/memsubs"
 RELEASES_DIR="${APP_ROOT}/releases"
 CURRENT_TARGET="$(readlink -f "${APP_ROOT}/current" 2>/dev/null || true)"
 
@@ -24,7 +24,7 @@ fi
 
 echo "==> Rolling back ${APP_ROOT}/current -> ${TARGET_DIR}..."
 ln -sfn "${TARGET_DIR}" "${APP_ROOT}/current"
-pm2 reload waikora --update-env
+pm2 reload memsubs --update-env
 pm2 save
 
 sleep 3

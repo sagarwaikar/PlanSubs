@@ -28,7 +28,7 @@ describe("strict QR attendance GPS verification", () => {
       businessLongitude: business.longitude,
       reading: { latitude: 12.973, longitude: 12.5946, accuracy: 10 },
     });
-    expect(result).toEqual({ ok: false, error: "You are outside the gym attendance area." });
+    expect(result).toEqual({ ok: false, error: "You are outside the business attendance area." });
   });
 
   it("accepts a reading on the configured boundary", () => {
@@ -67,7 +67,7 @@ describe("strict QR attendance GPS verification", () => {
         businessLongitude: null,
         reading: { ...business, accuracy: 10 },
       })
-    ).toEqual({ ok: false, error: "Gym location has not been configured." });
+    ).toEqual({ ok: false, error: "Business location has not been configured." });
     expect(
       verifyQrAttendanceGps({
         businessLatitude: business.latitude,
@@ -79,6 +79,6 @@ describe("strict QR attendance GPS verification", () => {
 
   it("keeps the allowed-radius threshold centralized", () => {
     expect(QR_ATTENDANCE_ALLOWED_RADIUS_METRES).toBe(100);
-    expect(QR_ATTENDANCE_MAX_ACCURACY_METRES).toBe(30);
+    expect(QR_ATTENDANCE_MAX_ACCURACY_METRES).toBe(100);
   });
 });

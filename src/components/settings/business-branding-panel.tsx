@@ -205,7 +205,7 @@ export function BusinessBrandingPanel({
                       {logoUrl ? "Replace Logo" : "Upload Logo"}
                       <input
                         type="file"
-                        accept="image/png,image/jpeg,image/webp"
+                        accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif"
                         onChange={handleLogoFileChange}
                         className="hidden"
                       />
@@ -308,13 +308,13 @@ export function BusinessBrandingPanel({
                 <Palette className="w-4 h-4" style={{ color: "var(--brand-primary, #581C87)" }} />
                 2. Brand Colour Palette
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
-                Pick a curated SaaS theme or fine-tune your exact primary and accent hex colours. Semantic status colours (Paid green, Pending amber, Expired red) stay locked for clarity.
+              <CardDescription className="text-xs text-[var(--memsubs-muted,#5F5768)]">
+                MemSubs Purple is the official brand theme. You can also fine-tune your custom primary and accent hex colours below. Semantic status colours (Paid green, Pending amber, Expired red) stay locked for clarity.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-5 pt-2 space-y-5">
-              {/* 6 Curated Presets */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {/* Official Brand Theme */}
+              <div className="grid grid-cols-1 sm:max-w-sm gap-2.5">
                 {CURATED_BRAND_THEMES.map((preset) => {
                   const isSelected =
                     draftTheme.preset === preset.id &&
@@ -425,7 +425,7 @@ export function BusinessBrandingPanel({
                   onClick={() => void handleResetDefault()}
                   className="text-xs gap-1.5"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset to Default WAIKORA Theme
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset to Default MemSubs Theme
                 </Button>
 
                 <Button

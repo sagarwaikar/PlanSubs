@@ -86,7 +86,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
         return;
       }
 
-      setError("This account does not have an active WAIKORA role.");
+      setError("This account does not have an active MemSubs role.");
       setBusy(false);
     } catch {
       setError("Unable to connect to login service. Please check your network connection.");
@@ -109,12 +109,12 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
   return (
     <main className="min-h-screen bg-[#FAFAFC] px-4 py-8 sm:grid sm:place-items-center sm:py-12">
       <section className="mx-auto w-full max-w-md">
-        <Link href="/" className="mb-6 flex items-center justify-center gap-3" aria-label="WAIKORA home">
+        <Link href="/" className="mb-6 flex items-center justify-center gap-3" aria-label="MemSubs home">
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#581C87] text-xl font-bold text-white shadow-md shadow-purple-900/20">
             W
           </span>
           <span>
-            <span className="block text-xl font-bold tracking-tight text-[#18121F]">WAIKORA</span>
+            <span className="block text-xl font-bold tracking-tight text-[#18121F]">MemSubs</span>
             <span className="text-xs text-[#716879]">Membership & Renewal Manager</span>
           </span>
         </Link>
@@ -124,9 +124,9 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
             <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#9333EA]">
               Secure Access
             </p>
-            <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">Sign in to WAIKORA</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">Sign in to MemSubs</h1>
             <p className="mt-1.5 text-sm text-[#716879]">
-              Enter your username or email to access your workspace.
+              Enter your username, registered mobile number, or email to access your workspace.
             </p>
           </div>
 
@@ -150,7 +150,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <label className="block space-y-1.5 text-sm font-medium text-[#342A3E]">
-              Username or Email
+              Username, Mobile Number, or Email
               <span className="relative block">
                 <UserRound className="absolute left-3 top-3 h-4 w-4 text-[#9b93a3]" />
                 <input
@@ -160,7 +160,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="h-11 w-full rounded-xl border border-[#D9D0E2] bg-white pl-10 pr-3 text-sm text-[#18121F] outline-none transition focus:border-[#9333EA] focus:ring-2 focus:ring-[#9333EA]/15"
-                  placeholder="Enter your username or email"
+                  placeholder="Enter username, 10-digit mobile, or email"
                 />
               </span>
             </label>
@@ -259,7 +259,7 @@ export function LoginForm({ demoAuthEnabled }: LoginFormProps) {
         </div>
 
         <p className="mt-4 text-center text-xs text-[#9b93a3]">
-          WAIKORA SaaS • Membership & Renewal Manager
+          MemSubs SaaS • Membership & Renewal Manager
         </p>
       </section>
     </main>

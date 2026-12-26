@@ -7,6 +7,21 @@ import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { allowLocalFallback } from "@/lib/security";
+import { isMysqlConfigured } from "@/lib/db";
+import {
+  mysqlCreateProcessingImportJob,
+  mysqlFinalizeImportJob,
+  mysqlFindImportJobByIdempotency,
+  mysqlGetBusinessImportJob,
+  mysqlGetLatestSavedMapping,
+  mysqlInsertImportedLeadChunk,
+  mysqlInsertImportedMemberChunk,
+  mysqlInsertImportedPaymentChunk,
+  mysqlListBusinessImportJobs,
+  mysqlLoadImportValidationContext,
+  mysqlUpdateImportedLeadProfile,
+  mysqlUpdateImportedMemberProfile,
+} from "@/lib/mysql-import-server";
 import { checkCanAddMembers } from "@/lib/member-capacity";
 import {
   getSingleBusinessCapacitySummary,
@@ -46,7 +61,7 @@ import type {
   MembershipPlan,
 } from "@/types";
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const LOCAL_IMPORTS_FILE = path.join(LOCAL_DIR, "imports.json");
 
 interface LocalImportStore {
@@ -355,6 +370,10 @@ export async function getLatestSavedMapping(
   businessId: string,
   importType: ImportType
 ): Promise<Record<string, string> | null> {
+  if (isMysqlConfigured()) {
+    return mysqlGetLatestSavedMapping(businessId, importType);
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data } = await admin
@@ -382,6 +401,10 @@ export async function listBusinessImportJobs(
   businessId: string,
   importType?: ImportType
 ): Promise<ImportJobRecord[]> {
+  if (isMysqlConfigured()) {
+    return mysqlListBusinessImportJobs(businessId, importType);
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     let query = admin
@@ -417,6 +440,10 @@ export async function getBusinessImportJob(
   businessId: string,
   jobId: string
 ): Promise<ImportJobRecord | null> {
+  if (isMysqlConfigured()) {
+    return mysqlGetBusinessImportJob(businessId, jobId);
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     const { data, error } = await admin
@@ -464,6 +491,10 @@ async function loadBusinessValidationContext(
   existingPayments: ExistingPaymentSummary[];
   existingMemberCodes: Set<string>;
 }> {
+  if (isMysqlConfigured()) {
+    return mysqlLoadImportValidationContext(businessId);
+  }
+
   const admin = createSupabaseAdminClient();
   if (admin) {
     const [
@@ -862,10 +893,28 @@ async function commitBusinessImportInternal(params: {
       ? "update_confirmed"
       : "skip";
 
-  const admin = createSupabaseAdminClient();
+  const useMysql = isMysqlConfigured();
+  const admin = useMysql ? null : createSupabaseAdminClient();
 
   // 1. Idempotency guard (prevent double-submit duplicates)
-  if (admin) {
+  if (useMysql) {
+    const existingJob = await mysqlFindImportJobByIdempotency(
+      params.businessId,
+      params.idempotencyKey
+    );
+    if (existingJob) {
+      return {
+        ok: true,
+        alreadyCommitted: true,
+        job: existingJob,
+        importedMembers: [],
+        updatedMembers: [],
+        importedMemberships: [],
+        importedLeads: [],
+        updatedLeads: [],
+      };
+    }
+  } else if (admin) {
     const { data: existingJob } = await admin
       .from("import_jobs")
       .select("*")
@@ -1001,8 +1050,23 @@ async function commitBusinessImportInternal(params: {
       }
     }
 
-    // Create processing import_job row in Supabase first so FK import_job_id is valid
-    if (admin) {
+    // Create processing import_job row first so FK import_job_id is valid
+    if (useMysql) {
+      await mysqlCreateProcessingImportJob({
+        id: jobId,
+        businessId: params.businessId,
+        importType: "members",
+        fileName: params.fileName,
+        fileSizeBytes: params.fileSizeBytes,
+        duplicateMode: safeDuplicateMode,
+        idempotencyKey: params.idempotencyKey,
+        totalRows,
+        validRows,
+        columnMapping: params.columnMapping,
+        actorUserId: params.actorUserId || null,
+        actorName: params.actorName,
+      });
+    } else if (admin) {
       await admin.from("import_jobs").insert({
         id: jobId,
         business_id: params.businessId,
@@ -1128,7 +1192,35 @@ async function commitBusinessImportInternal(params: {
         });
       }
 
-      if (admin) {
+      if (useMysql) {
+        const { memberOk, membershipOk } = await mysqlInsertImportedMemberChunk({
+          businessId: params.businessId,
+          members: chunkMembers,
+          memberships: chunkMemberships,
+        });
+        if (!memberOk) {
+          for (const r of chunk) {
+            failedRows += 1;
+            errorReport.push({
+              rowNumber: r.rowNumber,
+              status: "error",
+              reason: "Could not save member record. Check for duplicate phone or invalid fields.",
+              rawValues: r.rawValues,
+            });
+          }
+          continue;
+        }
+        if (!membershipOk) {
+          for (const r of chunk) {
+            errorReport.push({
+              rowNumber: r.rowNumber,
+              status: "error",
+              reason: "Member created, but membership record could not be saved.",
+              rawValues: r.rawValues,
+            });
+          }
+        }
+      } else if (admin) {
         const { error: memErr } = await admin.from("members").insert(memberInsertPayloads);
         if (memErr) {
           console.error("Import member batch insert error:", memErr);
@@ -1176,7 +1268,15 @@ async function commitBusinessImportInternal(params: {
       const existingId = row.duplicateInfo!.existingMemberId!;
       const profileUpdates: Partial<Member> = {};
 
-      if (admin) {
+      if (useMysql) {
+        const updated = await mysqlUpdateImportedMemberProfile({
+          businessId: params.businessId,
+          memberId: existingId,
+          dateStamp,
+          candidate: p,
+        });
+        Object.assign(profileUpdates, updated);
+      } else if (admin) {
         const { data: current } = await admin
           .from("members")
           .select("email,date_of_birth,gender,blood_group,address,city,emergency_contact_name,emergency_contact_phone,notes")
@@ -1272,7 +1372,22 @@ async function commitBusinessImportInternal(params: {
       }
     }
 
-    if (admin) {
+    if (useMysql) {
+      await mysqlCreateProcessingImportJob({
+        id: jobId,
+        businessId: params.businessId,
+        importType: "member_payments",
+        fileName: params.fileName,
+        fileSizeBytes: params.fileSizeBytes,
+        duplicateMode: "skip",
+        idempotencyKey: params.idempotencyKey,
+        totalRows,
+        validRows,
+        columnMapping: params.columnMapping,
+        actorUserId: params.actorUserId || null,
+        actorName: params.actorName,
+      });
+    } else if (admin) {
       await admin.from("import_jobs").insert({
         id: jobId,
         business_id: params.businessId,
@@ -1332,7 +1447,24 @@ async function commitBusinessImportInternal(params: {
         });
       }
 
-      if (admin) {
+      if (useMysql) {
+        const payOk = await mysqlInsertImportedPaymentChunk({
+          businessId: params.businessId,
+          payments: chunkPayments,
+        });
+        if (!payOk) {
+          for (const r of chunk) {
+            failedRows += 1;
+            errorReport.push({
+              rowNumber: r.rowNumber,
+              status: "error",
+              reason: "Could not save payment record. Check member reference or payment values.",
+              rawValues: r.rawValues,
+            });
+          }
+          continue;
+        }
+      } else if (admin) {
         const { error: payErr } = await admin.from("member_payments").insert(dbPayloads);
         if (payErr) {
           console.error("Import payment batch insert error:", payErr);
@@ -1403,7 +1535,22 @@ async function commitBusinessImportInternal(params: {
       }
     }
 
-    if (admin) {
+    if (useMysql) {
+      await mysqlCreateProcessingImportJob({
+        id: jobId,
+        businessId: params.businessId,
+        importType: "leads",
+        fileName: params.fileName,
+        fileSizeBytes: params.fileSizeBytes,
+        duplicateMode: safeDuplicateMode,
+        idempotencyKey: params.idempotencyKey,
+        totalRows,
+        validRows,
+        columnMapping: params.columnMapping,
+        actorUserId: params.actorUserId || null,
+        actorName: params.actorName,
+      });
+    } else if (admin) {
       await admin.from("import_jobs").insert({
         id: jobId,
         business_id: params.businessId,
@@ -1466,7 +1613,24 @@ async function commitBusinessImportInternal(params: {
         });
       }
 
-      if (admin) {
+      if (useMysql) {
+        const leadOk = await mysqlInsertImportedLeadChunk({
+          businessId: params.businessId,
+          leads: chunkLeads,
+        });
+        if (!leadOk) {
+          for (const r of chunk) {
+            failedRows += 1;
+            errorReport.push({
+              rowNumber: r.rowNumber,
+              status: "error",
+              reason: "Could not save enquiry record. Check phone format or duplicate entries.",
+              rawValues: r.rawValues,
+            });
+          }
+          continue;
+        }
+      } else if (admin) {
         const { error: leadErr } = await admin.from("leads").insert(leadPayloads);
         if (leadErr) {
           console.error("Import lead batch insert error:", leadErr);
@@ -1499,7 +1663,15 @@ async function commitBusinessImportInternal(params: {
       const existingId = row.duplicateInfo!.existingLeadId!;
       const leadUpdates: Partial<Lead> = {};
 
-      if (admin) {
+      if (useMysql) {
+        const updated = await mysqlUpdateImportedLeadProfile({
+          businessId: params.businessId,
+          leadId: existingId,
+          dateStamp,
+          candidate: p,
+        });
+        Object.assign(leadUpdates, updated);
+      } else if (admin) {
         const { data: current } = await admin
           .from("leads")
           .select("email,interested_service,interested_plan_id,next_followup_date,notes")
@@ -1574,7 +1746,12 @@ async function commitBusinessImportInternal(params: {
     completed_at: completedIso,
   };
 
-  if (admin) {
+  if (useMysql) {
+    await mysqlFinalizeImportJob({
+      job,
+      actorName: params.actorName,
+    });
+  } else if (admin) {
     await admin
       .from("import_jobs")
       .update({
@@ -1841,7 +2018,7 @@ export async function generateImportTemplateBuffer(params: {
     const csv = Papa.unparse(csvRows, { columns: headers });
     return {
       buffer: Buffer.from(`\uFEFF${csv}`, "utf-8"),
-      fileName: `WAIKORA_${fileLabel}_Template.csv`,
+      fileName: `MEMSUBS_${fileLabel}_Template.csv`,
       contentType: "text/csv; charset=utf-8",
     };
   }
@@ -1869,7 +2046,7 @@ export async function generateImportTemplateBuffer(params: {
   const arrayBuffer = await workbook.xlsx.writeBuffer();
   return {
     buffer: Buffer.from(arrayBuffer),
-    fileName: `WAIKORA_${fileLabel}_Template.xlsx`,
+    fileName: `MEMSUBS_${fileLabel}_Template.xlsx`,
     contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   };
 }

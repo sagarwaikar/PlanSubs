@@ -13,11 +13,16 @@ import {
   AlertTriangle,
   Clock,
   Lock,
+  Archive,
+  RotateCcw,
+  Building2,
+  Users,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -26,19 +31,28 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { createClient } from "@/lib/supabase/client";
 import { ExportHistoryPanel } from "@/components/exports/export-history-panel";
+import { SuperAdminGlobalFeaturesPanel } from "@/components/settings/feature-management-ui";
+import { SystemAnnouncementsPanel } from "@/components/super-admin/system-announcements-panel";
+import { PageHeader } from "@/components/ui/page-header";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { useToast } from "@/components/ui/toast";
 import type { ActivityLog, PlatformSettings, SaaSBillingCycle, SaaSPlan } from "@/types";
 
 interface SecurityInfo {
   demoAuthEnabled: boolean;
   signedSessionCookies: boolean;
+  mysqlConfigured?: boolean;
   supabaseConfigured: boolean;
 }
 
 export default function SuperAdminSettingsPage() {
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("plans");
+  const [logsPage, setLogsPage] = useState(1);
+  const LOGS_PAGE_SIZE = 10;
   const [plans, setPlans] = useState<SaaSPlan[]>([]);
+  const [planBusinessCounts, setPlanBusinessCounts] = useState<Record<string, number>>({});
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [security, setSecurity] = useState<SecurityInfo | null>(null);
@@ -49,7 +63,10 @@ export default function SuperAdminSettingsPage() {
     null
   );
 
-  // Plan modal
+  // Plan modal & archive state
+  const [planFilter, setPlanFilter] = useState<"active" | "archived">("active");
+  const [archivePlanTarget, setArchivePlanTarget] = useState<SaaSPlan | null>(null);
+  const [planToggleBusyId, setPlanToggleBusyId] = useState<string | null>(null);
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [savingPlan, setSavingPlan] = useState(false);
   const [planForm, setPlanForm] = useState<{
@@ -76,19 +93,23 @@ export default function SuperAdminSettingsPage() {
   });
 
   // Super Admin password change
-  const [pwForm, setPwForm] = useState({ newPassword: "", confirmPassword: "" });
+  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [pwBusy, setPwBusy] = useState(false);
 
   const applySettingsPayload = useCallback(
     (payload: {
       settings?: PlatformSettings;
       plans?: SaaSPlan[];
+      planBusinessCounts?: Record<string, number>;
       logs?: ActivityLog[];
       security?: SecurityInfo;
     }) => {
       setLoadError(null);
       if (payload.settings) setSettings(payload.settings);
       if (Array.isArray(payload.plans)) setPlans(payload.plans);
+      if (payload.planBusinessCounts && typeof payload.planBusinessCounts === "object") {
+        setPlanBusinessCounts(payload.planBusinessCounts);
+      }
       if (Array.isArray(payload.logs)) setLogs(payload.logs);
       if (payload.security) setSecurity(payload.security);
     },
@@ -141,6 +162,10 @@ export default function SuperAdminSettingsPage() {
 
   const showToast = (type: "success" | "error", text: string) => {
     setFeedback({ type, text });
+    toast({
+      variant: type,
+      title: text,
+    });
     window.setTimeout(() => {
       setFeedback((prev) => (prev?.text === text ? null : prev));
     }, 5000);
@@ -222,6 +247,45 @@ export default function SuperAdminSettingsPage() {
     }
   };
 
+  const handleTogglePlanArchive = async (plan: SaaSPlan, nextActive: boolean) => {
+    setPlanToggleBusyId(plan.id);
+    try {
+      const res = await fetch("/api/admin/saas-plans", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: plan.id,
+          name: plan.name,
+          price: Number(plan.price),
+          billing_cycle: plan.billing_cycle || "monthly",
+          custom_cycle_label: plan.custom_cycle_label || "",
+          duration_days: Number(plan.duration_days || 30),
+          max_members: plan.max_members ?? null,
+          is_popular: Boolean(plan.is_popular),
+          is_active: nextActive,
+          features: plan.features || [],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast("error", data?.error || "Could not update SaaS plan status.");
+        return;
+      }
+      setArchivePlanTarget(null);
+      await loadSettings();
+      showToast(
+        "success",
+        nextActive
+          ? `SaaS plan "${plan.name}" restored to Active.`
+          : `SaaS plan "${plan.name}" archived.`
+      );
+    } catch {
+      showToast("error", "Network error updating SaaS plan.");
+    } finally {
+      setPlanToggleBusyId(null);
+    }
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!settings) return;
@@ -247,6 +311,10 @@ export default function SuperAdminSettingsPage() {
 
   const handleUpdateSuperAdminPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!pwForm.currentPassword) {
+      showToast("error", "Current password is required.");
+      return;
+    }
     if (pwForm.newPassword.length < 8) {
       showToast("error", "Password must be at least 8 characters.");
       return;
@@ -256,24 +324,29 @@ export default function SuperAdminSettingsPage() {
       return;
     }
 
-    const supabase = createClient();
-    if (!supabase) {
-      showToast(
-        "error",
-        "In local demo mode, update WAIKORA_DEV_ADMIN_PASSWORD in .env.local to change the Super Admin password."
-      );
-      return;
-    }
-
     setPwBusy(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: pwForm.newPassword });
-      if (error) {
-        showToast("error", error.message);
+      const response = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: pwForm.currentPassword,
+          newPassword: pwForm.newPassword,
+          confirmPassword: pwForm.confirmPassword,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!response.ok) {
+        showToast("error", payload.error || "Could not update password.");
         return;
       }
-      setPwForm({ newPassword: "", confirmPassword: "" });
-      showToast("success", "Super Admin password updated.");
+      setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      showToast("success", payload.message || "Super Admin password updated.");
+    } catch {
+      showToast("error", "Network error while updating password.");
     } finally {
       setPwBusy(false);
     }
@@ -281,7 +354,7 @@ export default function SuperAdminSettingsPage() {
 
   if (loading) {
     return (
-      <div className="p-10 text-center text-xs text-[#716879] flex items-center justify-center gap-2">
+      <div className="p-10 text-center text-xs text-[#5F5768] flex items-center justify-center gap-2">
         <Loader2 className="w-4 h-4 animate-spin text-[#581C87]" /> Loading platform settings...
       </div>
     );
@@ -302,14 +375,11 @@ export default function SuperAdminSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-          Platform Settings
-        </h1>
-        <p className="text-sm text-[#716879] mt-0.5">
-          Configure WAIKORA SaaS subscription plans, platform defaults, admin profile, and security audit logs.
-        </p>
-      </div>
+      <PageHeader
+        icon={<Sliders className="w-5 h-5" />}
+        title="Platform Settings"
+        description="Configure MemSubs SaaS subscription plans, platform defaults, admin profile, and security audit logs."
+      />
 
       {feedback && (
         <div
@@ -329,12 +399,15 @@ export default function SuperAdminSettingsPage() {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="bg-white border border-[#EAE5EF] flex flex-wrap h-auto p-1.5 rounded-xl">
+        <TabsList className="flex flex-wrap h-auto p-1 rounded-xl">
           <TabsTrigger value="plans" className="text-xs">
             SaaS Plans & Pricing
           </TabsTrigger>
           <TabsTrigger value="general" className="text-xs">
             General Platform
+          </TabsTrigger>
+          <TabsTrigger value="announcements" className="text-xs">
+            System Announcements
           </TabsTrigger>
           <TabsTrigger value="account" className="text-xs">
             Super Admin Account
@@ -346,92 +419,215 @@ export default function SuperAdminSettingsPage() {
 
         {/* TAB 1: SAAS PLANS & PRICING */}
         <TabsContent value="plans" className="space-y-4 mt-5">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-[#18121F]">SaaS Subscription Plans</h2>
-              <p className="text-xs text-[#716879]">
-                Persisted plans available when onboarding businesses or processing renewals.
+              <p className="text-xs text-[#5F5768]">
+                Persisted plans available when onboarding businesses or processing renewals. Archive unused plans without affecting existing tenants.
               </p>
             </div>
-            <Button
-              size="sm"
-              onClick={openCreatePlan}
-              className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add SaaS Plan
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-1">
+                <button
+                  type="button"
+                  onClick={() => setPlanFilter("active")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    planFilter === "active"
+                      ? "bg-white text-[#581C87] shadow-2xs"
+                      : "text-[#5F5768] hover:text-[#18121F]"
+                  }`}
+                >
+                  Active ({plans.filter((p) => p.is_active !== false).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlanFilter("archived")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    planFilter === "archived"
+                      ? "bg-white text-[#581C87] shadow-2xs"
+                      : "text-[#5F5768] hover:text-[#18121F]"
+                  }`}
+                >
+                  Archived ({plans.filter((p) => p.is_active === false).length})
+                </button>
+              </div>
+              <Button
+                size="sm"
+                onClick={openCreatePlan}
+                className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add SaaS Plan
+              </Button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {plans.map((plan) => (
-              <Card
-                key={plan.id}
-                className={`border-[#EAE5EF] bg-white flex flex-col justify-between ${
-                  plan.is_popular ? "ring-1 ring-[#9333EA]/40" : ""
-                }`}
-              >
-                <CardContent className="p-5 space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-base font-bold text-[#18121F]">{plan.name}</h3>
-                        {plan.is_popular && (
-                          <Badge className="text-[10px] bg-[#581C87] text-white">Popular</Badge>
+          {(() => {
+            const visiblePlans = plans.filter((p) =>
+              planFilter === "active" ? p.is_active !== false : p.is_active === false
+            );
+            if (visiblePlans.length === 0) {
+              return (
+                <div className="rounded-2xl border border-dashed border-[#EAE5EF] bg-[#FAFAFC] p-10 text-center text-xs text-[#5F5768]">
+                  {planFilter === "archived"
+                    ? "No archived SaaS plans."
+                    : "No active SaaS plans. Click Add SaaS Plan to create one."}
+                </div>
+              );
+            }
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {visiblePlans.map((plan) => {
+                  const isPlanActive = plan.is_active !== false;
+                  const busy = planToggleBusyId === plan.id;
+                  return (
+                    <Card
+                      key={plan.id}
+                      className={`border-[#EAE5EF] bg-white flex flex-col justify-between ${
+                        plan.is_popular && isPlanActive ? "ring-1 ring-[#9333EA]/40" : ""
+                      }`}
+                    >
+                      <CardContent className="p-5 space-y-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-base font-bold text-[#18121F]">{plan.name}</h3>
+                              {plan.is_popular && (
+                                <Badge className="text-[10px] bg-[#581C87] text-white">Popular</Badge>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#5F5768] capitalize mt-0.5">
+                              {plan.billing_cycle.replace("_", " ")} • {plan.duration_days || 30} days
+                            </div>
+                          </div>
+                          <Badge
+                            variant={isPlanActive ? "success" : "secondary"}
+                            className="text-[10px]"
+                          >
+                            {isPlanActive ? "Active" : "Archived"}
+                          </Badge>
+                        </div>
+
+                        <div>
+                          <span className="text-2xl font-bold text-[#581C87] tabular-nums">
+                            {formatCurrency(plan.price)}
+                          </span>
+                          <span className="text-xs text-[#5F5768]">
+                            {" "}
+                            / {plan.custom_cycle_label || plan.billing_cycle.replace("_", " ")}
+                          </span>
+                        </div>
+
+                        {(() => {
+                          const activeBizCount = planBusinessCounts[plan.id] ?? 0;
+                          const isUnusedActive = isPlanActive && activeBizCount === 0;
+                          return (
+                            <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-3.5 py-2.5 space-y-2 text-xs">
+                              <div className="flex items-center justify-between gap-2 text-[#5F5768]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Users className="w-3.5 h-3.5 text-[#716879]" aria-hidden={true} />
+                                  Member Limit
+                                </span>
+                                <strong className="text-[#18121F] font-semibold tabular-nums">
+                                  {plan.max_members === null
+                                    ? "Unlimited"
+                                    : `Up to ${plan.max_members}`}
+                                </strong>
+                              </div>
+                              <div className="h-px bg-[#EAE5EF]" />
+                              <div className="flex items-center justify-between gap-2 text-[#5F5768]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Building2
+                                    className="w-3.5 h-3.5 text-[#716879]"
+                                    aria-hidden={true}
+                                  />
+                                  Active Businesses
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <strong
+                                    className={`tabular-nums ${
+                                      activeBizCount > 0
+                                        ? "text-[#18121F] font-semibold"
+                                        : "text-[#716879] font-medium"
+                                    }`}
+                                  >
+                                    {activeBizCount === 0
+                                      ? "0"
+                                      : `${activeBizCount} ${
+                                          activeBizCount === 1 ? "business" : "businesses"
+                                        }`}
+                                  </strong>
+                                  {isUnusedActive && (
+                                    <span className="rounded-full bg-[#F3EFF7] px-2 py-0.5 text-[10px] font-medium text-[#5F5768]">
+                                      Unused
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        <ul className="space-y-1.5 text-xs text-[#5F5768]">
+                          {(plan.features || []).map((feat, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </CardContent>
+                      <div className="p-4 pt-0 flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openEditPlan(plan)}
+                          className="flex-1 text-xs gap-1.5 border-[#EAE5EF] text-[#581C87] hover:bg-[#F3EFF7]"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit
+                        </Button>
+                        {isPlanActive ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => setArchivePlanTarget(plan)}
+                            className="text-xs gap-1.5 border-slate-200 text-slate-700 hover:bg-slate-50"
+                          >
+                            <Archive className="w-3.5 h-3.5" /> Archive
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => void handleTogglePlanArchive(plan, true)}
+                            className="text-xs gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Restore
+                          </Button>
                         )}
                       </div>
-                      <div className="text-xs text-[#716879] capitalize mt-0.5">
-                        {plan.billing_cycle.replace("_", " ")} • {plan.duration_days || 30} days
-                      </div>
-                    </div>
-                    <Badge
-                      variant={plan.is_active !== false ? "success" : "secondary"}
-                      className="text-[10px]"
-                    >
-                      {plan.is_active !== false ? "Active" : "Archived"}
-                    </Badge>
-                  </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
-                  <div>
-                    <span className="text-2xl font-bold text-[#581C87]">
-                      {formatCurrency(plan.price)}
-                    </span>
-                    <span className="text-xs text-[#716879]">
-                      {" "}
-                      / {plan.custom_cycle_label || plan.billing_cycle.replace("_", " ")}
-                    </span>
-                    <div className="text-xs text-[#716879] mt-1">
-                      {plan.max_members === null ? (
-                        <strong className="text-[#18121F]">Unlimited members</strong>
-                      ) : (
-                        <>
-                          Up to <strong className="text-[#18121F]">{plan.max_members}</strong> members
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <ul className="space-y-1.5 text-xs text-[#716879]">
-                    {(plan.features || []).map((feat, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-                <div className="p-4 pt-0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openEditPlan(plan)}
-                    className="w-full text-xs gap-1.5 border-[#EAE5EF] text-[#581C87] hover:bg-[#F3EFF7]"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" /> Edit Plan
-                  </Button>
-                </div>
-              </Card>
-            ))}
-          </div>
+          <ConfirmDialog
+            open={Boolean(archivePlanTarget)}
+            onOpenChange={(open) => {
+              if (!open) setArchivePlanTarget(null);
+            }}
+            title={`Archive "${archivePlanTarget?.name}" plan?`}
+            description="Archived SaaS plans are hidden from new business onboarding but remain preserved for existing businesses already subscribed to them. You can restore the plan anytime."
+            confirmLabel="Archive Plan"
+            destructive
+            loading={Boolean(archivePlanTarget && planToggleBusyId === archivePlanTarget.id)}
+            onConfirm={() => {
+              if (archivePlanTarget) void handleTogglePlanArchive(archivePlanTarget, false);
+            }}
+          />
         </TabsContent>
 
         {/* TAB 2: GENERAL PLATFORM SETTINGS */}
@@ -441,7 +637,7 @@ export default function SuperAdminSettingsPage() {
               <CardTitle className="text-base font-semibold text-[#18121F] flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-[#581C87]" /> General Platform Configuration
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Persisted defaults used across onboarding, billing, and renewal reminders.
               </CardDescription>
             </CardHeader>
@@ -541,11 +737,16 @@ export default function SuperAdminSettingsPage() {
                       setSettings({ ...settings, renewal_alert_template: e.target.value })
                     }
                   />
-                  <p className="text-[11px] text-[#716879]">
+                  <p className="text-[11px] text-[#5F5768]">
                     Placeholders: <code>{"{business_name}"}</code>, <code>{"{plan_name}"}</code>,{" "}
                     <code>{"{expiry_date}"}</code>
                   </p>
                 </div>
+
+                <SuperAdminGlobalFeaturesPanel
+                  features={settings.global_features}
+                  onChange={(next) => setSettings({ ...settings, global_features: next })}
+                />
 
                 <div className="flex justify-end">
                   <Button
@@ -562,6 +763,11 @@ export default function SuperAdminSettingsPage() {
               </form>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* SYSTEM ANNOUNCEMENTS */}
+        <TabsContent value="announcements" className="mt-5">
+          <SystemAnnouncementsPanel onNotify={showToast} />
         </TabsContent>
 
         {/* TAB 3: SUPER ADMIN ACCOUNT */}
@@ -609,12 +815,22 @@ export default function SuperAdminSettingsPage() {
               <CardTitle className="text-sm font-semibold text-[#18121F] flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#581C87]" /> Change Super Admin Password
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Update your platform master account password.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-5 pt-2">
               <form onSubmit={handleUpdateSuperAdminPassword} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-[#18121F]">Current Password</label>
+                  <Input
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={pwForm.currentPassword}
+                    onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                  />
+                </div>
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-[#18121F]">New Password</label>
                   <Input
@@ -667,7 +883,7 @@ export default function SuperAdminSettingsPage() {
                 </div>
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5">
                   <div className="font-semibold text-[#18121F]">Demo Auth Mode</div>
-                  <div className="text-[#716879] mt-0.5">
+                  <div className="text-[#5F5768] mt-0.5">
                     {security?.demoAuthEnabled
                       ? "Active (development / explicit override)"
                       : "Disabled in production"}
@@ -675,10 +891,12 @@ export default function SuperAdminSettingsPage() {
                 </div>
                 <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5">
                   <div className="font-semibold text-[#18121F]">Database Backend</div>
-                  <div className="text-[#716879] mt-0.5">
-                    {security?.supabaseConfigured
-                      ? "Supabase PostgreSQL connected"
-                      : "Local JSON persistence (.waikora-local-data)"}
+                  <div className="text-[#5F5768] mt-0.5">
+                    {security?.mysqlConfigured
+                      ? "MySQL (Prisma ORM) connected"
+                      : security?.supabaseConfigured
+                        ? "Supabase PostgreSQL connected"
+                        : "Local JSON persistence (.memsubs-local-data)"}
                   </div>
                 </div>
               </div>
@@ -699,7 +917,7 @@ export default function SuperAdminSettingsPage() {
                   Enforce minimum 8-character password policy for onboarded businesses
                 </label>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-[#716879]">Session TTL (days):</span>
+                  <span className="text-xs text-[#5F5768]">Session TTL (days):</span>
                   <Input
                     type="number"
                     min={1}
@@ -737,29 +955,50 @@ export default function SuperAdminSettingsPage() {
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 Platform Audit Logs ({logs.length})
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Chronological history of onboarding, renewals, payments, feature access, and settings changes.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-5 pt-0 space-y-2">
               {logs.length === 0 ? (
-                <p className="text-xs text-[#716879] py-6 text-center">No audit logs recorded yet.</p>
+                <p className="text-xs text-[#5F5768] py-6 text-center">No audit logs recorded yet.</p>
               ) : (
-                logs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-2.5 text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-[#18121F]">{log.action}</span>
-                      <p className="text-[#716879]">{log.description}</p>
-                    </div>
-                    <div className="text-[11px] text-[#716879] whitespace-nowrap inline-flex items-center gap-1.5 shrink-0">
-                      <Clock className="w-3 h-3" />
-                      {formatDate(log.created_at)} • {log.user_name}
-                    </div>
+                <>
+                  {logs
+                    .slice(
+                      (Math.min(logsPage, Math.max(1, Math.ceil(logs.length / LOGS_PAGE_SIZE))) - 1) *
+                        LOGS_PAGE_SIZE,
+                      Math.min(logsPage, Math.max(1, Math.ceil(logs.length / LOGS_PAGE_SIZE))) *
+                        LOGS_PAGE_SIZE
+                    )
+                    .map((log) => (
+                      <div
+                        key={log.id}
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-2.5 text-xs"
+                      >
+                        <div>
+                          <span className="font-semibold text-[#18121F]">{log.action}</span>
+                          <p className="text-[#5F5768]">{log.description}</p>
+                        </div>
+                        <div className="text-[11px] text-[#5F5768] whitespace-nowrap inline-flex items-center gap-1.5 shrink-0">
+                          <Clock className="w-3 h-3" />
+                          {formatDate(log.created_at)} • {log.user_name}
+                        </div>
+                      </div>
+                    ))}
+                  <div className="pt-2">
+                    <PaginationBar
+                      page={Math.min(
+                        logsPage,
+                        Math.max(1, Math.ceil(logs.length / LOGS_PAGE_SIZE))
+                      )}
+                      pageSize={LOGS_PAGE_SIZE}
+                      totalItems={logs.length}
+                      onPageChange={setLogsPage}
+                      itemLabel="logs"
+                    />
                   </div>
-                ))
+                </>
               )}
             </CardContent>
           </Card>
@@ -772,7 +1011,7 @@ export default function SuperAdminSettingsPage() {
           <DialogTitle className="text-[#18121F]">
             {planForm.id ? "Edit SaaS Plan" : "Create SaaS Plan"}
           </DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Configure plan pricing, billing duration, member capacity, and included features.
           </DialogDescription>
         </DialogHeader>

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDataStore } from "@/lib/use-store";
@@ -19,14 +20,24 @@ import {
   MessageSquare,
   Phone,
   RefreshCw,
-  Eye,
   CheckCircle2,
   UserCheck,
   RotateCcw,
+  Loader2,
+  Pencil,
   MoreHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
+import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
+import { getEnabledMemberPaymentModes } from "@/lib/payment-options";
 import {
   Table,
   TableHeader,
@@ -48,10 +59,17 @@ import {
   MemberAvatar,
   MemberStatusBadge,
 } from "@/components/members/member-status-badge";
-import { QuickAttendanceBar } from "@/components/members/quick-attendance-bar";
+import { RenewalBalanceSummary } from "@/components/members/renewal-balance-summary";
+import { getMemberAuthoritativeFinancialTotals } from "@/lib/member-financials";
 import { MemberCapacityBanner } from "@/components/business/member-capacity-banner";
-import { DataImportWizard } from "@/components/imports/data-import-wizard";
-import { ExportDialog } from "@/components/exports/export-dialog";
+const DataImportWizard = dynamic(
+  () => import("@/components/imports/data-import-wizard").then((m) => m.DataImportWizard),
+  { ssr: false }
+);
+const ExportDialog = dynamic(
+  () => import("@/components/exports/export-dialog").then((m) => m.ExportDialog),
+  { ssr: false }
+);
 import {
   DEFAULT_MEMBER_DIRECTORY_SORT,
   sortMembersForDirectory,
@@ -66,10 +84,14 @@ const EMPTY_MEMBERSHIPS: Membership[] = [];
 
 export default function MembersPage() {
   const router = useRouter();
+  const toast = useToast();
+  const [renewSubmitting, setRenewSubmitting] = useState(false);
+  const [renewFormError, setRenewFormError] = useState("");
   const {
     currentBusiness,
     businessMembers,
     businessMemberships,
+    businessPayments,
     businessPlans,
     businessTemplates,
     memberDataMode,
@@ -132,12 +154,38 @@ export default function MembersPage() {
   const [expiryTo, setExpiryTo] = useState("");
   const [sortBy, setSortBy] = useState<MemberDirectorySort>(DEFAULT_MEMBER_DIRECTORY_SORT);
   const [page, setPage] = useState(1);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [dateFilterError, setDateFilterError] = useState("");
+  const [dateDraft, setDateDraft] = useState({
+    joinedFrom: "",
+    joinedTo: "",
+    expiryFrom: "",
+    expiryTo: "",
+  });
 
   // Modals state
   const [renewModalMember, setRenewModalMember] = useState<typeof businessMembers[0] | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreActionsOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setMoreActionsOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreActionsOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [moreActionsOpen]);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [rowCheckInBusyId, setRowCheckInBusyId] = useState<string | null>(null);
   const [rowBanner, setRowBanner] = useState<{
@@ -228,28 +276,55 @@ export default function MembersPage() {
       : []),
     { value: "expired", label: "Expired", count: countExpired },
     { value: "inactive", label: "Inactive", count: countInactive },
+    { value: "archived", label: "Archived", count: countArchived },
   ];
 
   // Actions
   const handleRenewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!renewModalMember) return;
+    if (!renewModalMember || renewSubmitting) return;
+    setRenewFormError("");
+    const planId = renewalForm.planId || businessPlans[0]?.id || "";
+    if (!planId) {
+      setRenewFormError("Select a membership plan before confirming renewal.");
+      return;
+    }
+    if (!Number.isFinite(renewalForm.paidAmount) || renewalForm.paidAmount < 0) {
+      setRenewFormError("Amount paid must be zero or a positive number.");
+      return;
+    }
+    if (!Number.isFinite(renewalForm.discount) || renewalForm.discount < 0) {
+      setRenewFormError("Discount cannot be negative.");
+      return;
+    }
+    setRenewSubmitting(true);
     try {
       await renewMembership({
         memberId: renewModalMember.id,
-        planId: renewalForm.planId || businessPlans[0]?.id || "",
+        planId,
         paidAmount: renewalForm.paidAmount,
         paymentMode: renewalForm.paymentMode,
         discount: renewalForm.discount,
         extendFromPreviousExpiry: renewalForm.extendFromPreviousExpiry,
         notes: renewalForm.notes,
       });
+      if (renewalForm.paidAmount > 0) {
+        celebratePayment();
+        sonnerToast.success("Payment saved ✅", {
+          description: `${renewModalMember.full_name} renewed with ${formatCurrency(renewalForm.paidAmount)}.`,
+        });
+      } else {
+        sonnerToast.success("Membership renewed ✅", {
+          description: `${renewModalMember.full_name} has been renewed cleanly.`,
+        });
+      }
       setRenewModalMember(null);
     } catch (error) {
-      setRowBanner({
-        type: "error",
-        message: error instanceof Error ? error.message : "Could not renew membership.",
-      });
+      const msg = error instanceof Error ? error.message : "Could not renew membership.";
+      setRenewFormError(msg);
+      toast.error("Renewal failed", msg);
+    } finally {
+      setRenewSubmitting(false);
     }
   };
 
@@ -266,7 +341,8 @@ export default function MembersPage() {
       .replace(
         "{pending_amount}",
         formatCurrency(
-          member.current_membership?.balance_amount || member.current_membership?.plan_fee || 0
+          getMemberAuthoritativeFinancialTotals(member, visibleMemberships, businessPayments)
+            .totalPending
         )
       )
       .replace("{upi_id}", currentBusiness?.upi_id || "");
@@ -296,10 +372,12 @@ export default function MembersPage() {
     setRowCheckInBusyId(null);
 
     if (res.ok && res.record) {
+      const msg = `${member.full_name} (${member.member_code}) checked in as Present.`;
       setRowBanner({
         type: "success",
-        message: `${member.full_name} (${member.member_code}) checked in as Present.`,
+        message: msg,
       });
+      toast.success("Checked in", msg);
       logActivity({
         business_id: member.business_id,
         user_name: "Business Admin",
@@ -343,94 +421,109 @@ export default function MembersPage() {
     }
   };
 
+  const applyDateFilters = () => {
+    if (dateDraft.joinedFrom && dateDraft.joinedTo && dateDraft.joinedFrom > dateDraft.joinedTo) {
+      setDateFilterError("Joining date From cannot be later than To.");
+      return;
+    }
+    if (dateDraft.expiryFrom && dateDraft.expiryTo && dateDraft.expiryFrom > dateDraft.expiryTo) {
+      setDateFilterError("Expiry date From cannot be later than To.");
+      return;
+    }
+
+    setDateFilterError("");
+    setJoinedFrom(dateDraft.joinedFrom);
+    setJoinedTo(dateDraft.joinedTo);
+    setExpiryFrom(dateDraft.expiryFrom);
+    setExpiryTo(dateDraft.expiryTo);
+    setPage(1);
+  };
+
+  const clearDateFilters = () => {
+    setDateDraft({ joinedFrom: "", joinedTo: "", expiryFrom: "", expiryTo: "" });
+    setJoinedFrom("");
+    setJoinedTo("");
+    setExpiryFrom("");
+    setExpiryTo("");
+    setDateFilterError("");
+    setPage(1);
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Title & Top Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-            Members Directory
-          </h1>
-          <p className="text-sm text-[#716879]">
-            Click any member row to open their full profile, membership history, payments, and attendance.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!memberDataReady}
-            onClick={() => setExportModalOpen(true)}
-            className="text-xs gap-1.5"
-            title="Export Members or Attendance (Excel / CSV)"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-            {selectedMemberIds.length > 0 ? ` (${selectedMemberIds.length})` : ""}
-          </Button>
-
-          <div className="relative">
-            <Button
-              size="sm"
-              variant="outline"
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
-              className="text-xs gap-1.5"
-            >
-              <MoreHorizontal className="w-3.5 h-3.5" /> More
-            </Button>
-            {moreOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 z-20 mt-2 min-w-48 rounded-xl border border-[#EAE5EF] bg-white p-1.5 shadow-lg"
-              >
-                <button
+      <MotionFadeIn>
+        <PageHeader
+          icon={<Users className="w-5 h-5" />}
+          title="Members Directory"
+          description="Click any member row to open their full profile, membership history, payments, and attendance."
+          actions={
+            <>
+              <div className="relative" ref={moreActionsRef}>
+                <Button
                   type="button"
-                  role="menuitem"
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#342A3E] hover:bg-[#F3EFF7]"
-                  onClick={() => {
-                    setActiveTab("archived");
-                    setPage(1);
-                    setMoreOpen(false);
-                  }}
+                  size="sm"
+                  variant="outline"
+                  disabled={!memberDataReady}
+                  onClick={() => setMoreActionsOpen((open) => !open)}
+                  aria-expanded={moreActionsOpen}
+                  aria-haspopup="menu"
+                  className="text-xs gap-1.5 border-[#EAE5EF] text-[#18121F]"
                 >
-                  <span>Archived Members</span>
-                  <span className="ml-3 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
-                    {countArchived}
-                  </span>
-                </button>
+                  <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" /> More
+                  {selectedMemberIds.length > 0 ? ` (${selectedMemberIds.length})` : ""}
+                </Button>
+                {moreActionsOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-52 rounded-xl border border-[#EAE5EF] bg-white p-1 shadow-lg z-30"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setExportModalOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC] transition cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                      Export (Excel / CSV)
+                      {selectedMemberIds.length > 0 ? ` (${selectedMemberIds.length})` : ""}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setImportModalOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#18121F] hover:bg-[#FAF7FC] transition cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#581C87]" aria-hidden="true" />
+                      Import Members
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!memberDataReady}
-            onClick={() => setImportModalOpen(true)}
-            className="text-xs gap-1.5"
-            title="Import Members from CSV"
-          >
-            <Upload className="w-3.5 h-3.5" /> Import
-          </Button>
-
-          <Button
-            size="sm"
-            disabled={!memberDataReady || (memberCapacity !== null && !memberCapacity.can_add_members)}
-            onClick={() => router.push("/business/members/new")}
-            title={
-              memberCapacity && !memberCapacity.can_add_members
-                ? "Member capacity reached. Contact platform administrator to upgrade."
-                : undefined
-            }
-            className="text-xs gap-1.5 shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Member
-          </Button>
-        </div>
-      </div>
+              <Button
+                size="sm"
+                disabled={!memberDataReady || (memberCapacity !== null && !memberCapacity.can_add_members)}
+                onClick={() => router.push("/business/members/new")}
+                title={
+                  memberCapacity && !memberCapacity.can_add_members
+                    ? "Member capacity reached. Contact platform administrator to upgrade."
+                    : undefined
+                }
+                className="text-xs gap-1.5 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Member
+              </Button>
+            </>
+          }
+        />
+      </MotionFadeIn>
 
       <MemberCapacityBanner capacity={memberCapacity} />
 
@@ -461,48 +554,44 @@ export default function MembersPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[
-          { label: "Total Members", value: countAll, tone: "text-[#581C87]" },
-          { label: "Active Members", value: countActive, tone: "text-emerald-700" },
-          { label: "Expiring Soon", value: countExpiring, tone: "text-orange-700" },
-          { label: "Expired Members", value: countExpired, tone: "text-red-700" },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="rounded-xl border border-[#EAE5EF] bg-white px-4 py-3"
-          >
-            <p className="text-xs font-medium text-[#716879]">{item.label}</p>
-            <p className={`mt-1 text-xl font-bold ${item.tone}`}>
-              {!memberDataReady ? "—" : item.value}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* Quick Attendance Access Widget (No extra sidebar menu) */}
-      {manualAttendanceEnabled && memberDataReady && (
-        <QuickAttendanceBar
-          members={visibleMembers}
-          todayRecords={attendance.records}
-          todayDate={attendance.todayDate || todayLocalDate}
-          businessTimezone={businessTimezone}
-          loading={attendance.loading}
-          onCheckIn={attendance.checkIn}
-          onCheckOut={attendance.checkOut}
-          onLogLocalActivity={(member, action, description) =>
-            logActivity({
-              business_id: member.business_id,
-              user_name: "Business Admin",
-              entity_type: "attendance",
-              entity_id: member.id,
-              member_id: member.id,
-              action,
-              description,
-            })
-          }
-        />
-      )}
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Total Members"
+            value={!memberDataReady ? "—" : <AnimatedNumber value={countAll} />}
+            icon={<Users className="w-5 h-5" />}
+            tone="brand"
+            subtitle="All non-archived records"
+          />
+          <StatCard
+            label="Active Members"
+            value={
+              !memberDataReady ? "—" : <AnimatedNumber value={countActive + countExpiring} />
+            }
+            icon={<UserCheck className="w-5 h-5" />}
+            tone="emerald"
+            subtitle={
+              countExpiring > 0
+                ? `Includes ${countExpiring} expiring soon`
+                : "Valid memberships right now"
+            }
+          />
+          <StatCard
+            label="Expiring Soon"
+            value={!memberDataReady ? "—" : <AnimatedNumber value={countExpiring} />}
+            icon={<RefreshCw className="w-5 h-5" />}
+            tone={countExpiring > 0 ? "amber" : "emerald"}
+            subtitle="Upcoming renewals"
+          />
+          <StatCard
+            label="Expired Members"
+            value={!memberDataReady ? "—" : <AnimatedNumber value={countExpired} />}
+            icon={<CheckCircle2 className="w-5 h-5" />}
+            tone={countExpired > 0 ? "rose" : "emerald"}
+            subtitle={countExpired > 0 ? "Need renewal follow-up" : "No expired members"}
+          />
+        </div>
+      </MotionFadeIn>
 
       {rowBanner && (
         <div
@@ -539,12 +628,18 @@ export default function MembersPage() {
               filter.value === "all"
                 ? selected
                   ? "border-[#581C87] bg-[#F3EFF7] text-[#581C87]"
-                  : "border-[#EAE5EF] bg-white text-[#716879]"
-                : getMemberStatusBadgeClassName(filter.value);
+                  : "border-[#EAE5EF] bg-white text-[#5F5768]"
+                : filter.value === "archived"
+                  ? selected
+                    ? "border-slate-300 bg-slate-100 text-slate-800"
+                    : "border-slate-200 bg-white text-slate-600"
+                  : getMemberStatusBadgeClassName(filter.value);
             const countClass =
               filter.value === "all"
                 ? "border-[#EAE5EF] bg-[#F3EFF7] text-[#581C87]"
-                : getMemberStatusBadgeClassName(filter.value);
+                : filter.value === "archived"
+                  ? "border-slate-200 bg-slate-100 text-slate-700"
+                  : getMemberStatusBadgeClassName(filter.value);
 
             return (
               <button
@@ -570,11 +665,25 @@ export default function MembersPage() {
           })}
         </div>
 
+        {activeTab === "archived" && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Archived Members</h2>
+              <p className="text-xs text-slate-600">
+                Historical records and outstanding balances are preserved. Restore members from their row when needed.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+              {countArchived} total
+            </span>
+          </div>
+        )}
+
         {/* Search & Filter Controls */}
         <div className="space-y-2 rounded-xl border border-[#EAE5EF] bg-white p-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#716879]" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5F5768]" />
               <Input
                 placeholder="Search name, mobile, ID..."
                 value={searchQuery}
@@ -627,10 +736,7 @@ export default function MembersPage() {
                 setSearchQuery("");
                 setSelectedPlanFilter("all");
                 setActiveTab("all");
-                setJoinedFrom("");
-                setJoinedTo("");
-                setExpiryFrom("");
-                setExpiryTo("");
+                clearDateFilters();
                 setSortBy(DEFAULT_MEMBER_DIRECTORY_SORT);
                 setPage(1);
               }}
@@ -640,68 +746,90 @@ export default function MembersPage() {
             </Button>
           </div>
 
-          <details className="rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-3 py-2">
-            <summary className="cursor-pointer text-sm font-medium text-[#581C87]">
-              Date filters
+          <details className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3">
+            <summary className="cursor-pointer list-none text-sm font-semibold text-[#581C87]">
+              <span className="flex items-center justify-between gap-3">
+                <span>Date filters</span>
+                <span className="text-xs font-normal text-[#5F5768]">
+                  {joinedFrom || joinedTo || expiryFrom || expiryTo ? "Applied" : "Optional"}
+                </span>
+              </span>
             </summary>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="space-y-1 text-xs font-medium text-[#716879]">
-                Joined from
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="space-y-1 text-xs font-medium text-[#5F5768]">
+                Joining date from
                 <Input
                   type="date"
-                  value={joinedFrom}
+                  value={dateDraft.joinedFrom}
                   onChange={(event) => {
-                    setJoinedFrom(event.target.value);
-                    setPage(1);
+                    setDateDraft((prev) => ({ ...prev, joinedFrom: event.target.value }));
+                    setDateFilterError("");
                   }}
                   className="h-10 text-sm"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#716879]">
-                Joined to
+              <label className="space-y-1 text-xs font-medium text-[#5F5768]">
+                Joining date to
                 <Input
                   type="date"
-                  value={joinedTo}
+                  value={dateDraft.joinedTo}
                   onChange={(event) => {
-                    setJoinedTo(event.target.value);
-                    setPage(1);
+                    setDateDraft((prev) => ({ ...prev, joinedTo: event.target.value }));
+                    setDateFilterError("");
                   }}
                   className="h-10 text-sm"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#716879]">
-                Expiry from
+              <label className="space-y-1 text-xs font-medium text-[#5F5768]">
+                Expiry date from
                 <Input
                   type="date"
-                  value={expiryFrom}
+                  value={dateDraft.expiryFrom}
                   onChange={(event) => {
-                    setExpiryFrom(event.target.value);
-                    setPage(1);
+                    setDateDraft((prev) => ({ ...prev, expiryFrom: event.target.value }));
+                    setDateFilterError("");
                   }}
                   className="h-10 text-sm"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#716879]">
-                Expiry to
+              <label className="space-y-1 text-xs font-medium text-[#5F5768]">
+                Expiry date to
                 <Input
                   type="date"
-                  value={expiryTo}
+                  value={dateDraft.expiryTo}
                   onChange={(event) => {
-                    setExpiryTo(event.target.value);
-                    setPage(1);
+                    setDateDraft((prev) => ({ ...prev, expiryTo: event.target.value }));
+                    setDateFilterError("");
                   }}
                   className="h-10 text-sm"
                 />
               </label>
             </div>
+            {dateFilterError && (
+              <p className="mt-3 text-xs font-medium text-rose-700" role="alert">
+                {dateFilterError}
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#EAE5EF] pt-3">
+              <Button type="button" size="sm" variant="ghost" onClick={clearDateFilters} className="text-xs">
+                Clear date filters
+              </Button>
+              <Button type="button" size="sm" onClick={applyDateFilters} className="text-xs">
+                Apply filters
+              </Button>
+            </div>
           </details>
         </div>
 
         {/* Members Table */}
+        {memberDataMode === "loading" ? (
+          <TableSkeleton rows={6} columns={attendanceEnabled ? 7 : 6} />
+        ) : (
+        <>
         <div className="hidden overflow-x-auto xl:block">
-        <Table>
+        <Table embedded>
           <TableHeader>
-            <TableRow className="bg-[#FAFAFC]">
+            <TableRow className="hover:bg-[#F6F3FA]">
               <TableHead className="w-9">
                 <input
                   type="checkbox"
@@ -725,21 +853,48 @@ export default function MembersPage() {
               <TableRow>
                 <TableCell
                   colSpan={attendanceEnabled ? 8 : 7}
-                  className="h-36 text-center text-[#716879]"
+                  className="p-6"
                 >
-                  <div className="flex flex-col items-center justify-center">
-                    <Users className="w-8 h-8 text-[#C4B5D4] mb-2" />
-                    <p className="text-sm font-medium text-[#18121F]">No members found</p>
-                    <p className="text-xs text-[#716879]">
-                      Try clearing filters or add your first member.
-                    </p>
-                  </div>
+                  <EmptyState
+                    icon={<Users className="h-5 w-5" />}
+                    title={visibleMembers.length === 0 ? "No members yet" : "No members match your filters"}
+                    description={
+                      visibleMembers.length === 0
+                        ? "Add your first member to start tracking plans, renewals, and payments."
+                        : "Try adjusting your search query or clearing active filters."
+                    }
+                    actionLabel={visibleMembers.length === 0 ? "Add First Member" : "Clear Filters"}
+                    onAction={() => {
+                      if (visibleMembers.length === 0) {
+                        router.push("/business/members/new");
+                      } else {
+                        setSearchQuery("");
+                        setActiveTab("all");
+                        setSelectedPlanFilter("all");
+                        setJoinedFrom("");
+                        setJoinedTo("");
+                        setExpiryFrom("");
+                        setExpiryTo("");
+                        setPage(1);
+                      }
+                    }}
+                    secondaryLabel={visibleMembers.length > 0 ? "Add Member" : undefined}
+                    onSecondaryAction={
+                      visibleMembers.length > 0
+                        ? () => router.push("/business/members/new")
+                        : undefined
+                    }
+                  />
                 </TableCell>
               </TableRow>
             ) : (
               paginatedMembers.map((member) => {
                 const mship = member.current_membership;
-                const balance = mship?.balance_amount || 0;
+                const balance = getMemberAuthoritativeFinancialTotals(
+                  member,
+                  visibleMemberships,
+                  businessPayments
+                ).totalPending;
                 const todayRec = todayRecordByMemberId.get(member.id);
 
                 return (
@@ -784,7 +939,7 @@ export default function MembersPage() {
                           >
                             {member.full_name}
                           </Link>
-                          <div className="text-xs text-[#716879]">{member.phone}</div>
+                          <div className="text-xs text-[#5F5768]">{member.phone}</div>
                         </div>
                       </div>
                     </TableCell>
@@ -794,7 +949,7 @@ export default function MembersPage() {
                         <span className="font-medium text-[#18121F]">
                           {mship?.plan_name || "No Plan"}
                         </span>
-                        <div className="text-[11px] text-[#716879]">
+                        <div className="text-[11px] text-[#5F5768]">
                           Ends: {formatDate(mship?.end_date)}
                         </div>
                       </div>
@@ -841,7 +996,7 @@ export default function MembersPage() {
                             {rowCheckInBusyId === member.id ? "Saving…" : "Check In"}
                           </Button>
                         ) : (
-                          <span className="text-[11px] text-[#716879]">QR Only</span>
+                          <span className="text-[11px] text-[#5F5768]">QR Only</span>
                         )}
                       </TableCell>
                     )}
@@ -862,17 +1017,18 @@ export default function MembersPage() {
                           variant="ghost"
                           onClick={() => handleSendWhatsApp(member)}
                           className="h-8 w-8 p-0 text-[#25D366] hover:bg-emerald-50"
-                          title="Send WhatsApp"
+                          title="Message on WhatsApp"
+                          aria-label={`Message ${member.full_name} on WhatsApp`}
                         >
                           <MessageSquare className="w-4 h-4" />
                         </Button>
 
                         {/* Direct Phone Call */}
-                        <a href={`tel:${member.phone}`}>
+                        <a href={`tel:${member.phone}`} aria-label={`Call ${member.full_name}`}>
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-8 w-8 p-0 text-[#716879] hover:bg-[#F3EFF7] hover:text-[#581C87]"
+                            className="h-8 w-8 p-0 text-[var(--memsubs-muted,#5F5768)] hover:bg-[var(--brand-soft,#F3EFF7)] hover:text-[var(--brand-primary,#581C87)]"
                             title="Call Phone"
                           >
                             <Phone className="w-4 h-4" />
@@ -884,6 +1040,7 @@ export default function MembersPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
+                            setRenewFormError("");
                             setRenewModalMember(member);
                             const selectedPlan =
                               businessPlans.find(
@@ -900,19 +1057,19 @@ export default function MembersPage() {
                           }}
                           className="h-8 text-xs gap-1"
                         >
-                          <RefreshCw className="w-3 h-3 text-[#581C87]" /> Renew
+                          <RefreshCw className="w-3 h-3 text-[var(--brand-primary,#581C87)]" /> Renew
                         </Button>
                         </>}
 
-                        {/* Open Dedicated Profile */}
-                        <Link href={`/business/members/${member.id}`}>
+                        {/* Open / Edit Dedicated Profile */}
+                        <Link href={`/business/members/${member.id}`} aria-label={`Edit or view ${member.full_name}`}>
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-8 w-8 p-0 text-[#716879] hover:text-[#581C87]"
-                            title="Open Member Profile"
+                            className="h-8 w-8 p-0 text-[var(--memsubs-muted,#5F5768)] hover:text-[var(--brand-primary,#581C87)]"
+                            title="View / Edit Member"
                           >
-                            <Eye className="w-4 h-4" />
+                            <Pencil className="w-3.5 h-3.5" />
                           </Button>
                         </Link>
                       </div>
@@ -927,11 +1084,30 @@ export default function MembersPage() {
 
         <div className="grid gap-3 xl:hidden">
           {paginatedMembers.length === 0 ? (
-            <div className="rounded-xl border border-[#EAE5EF] bg-white px-4 py-10 text-center">
-              <Users className="mx-auto mb-2 h-8 w-8 text-[#C4B5D4]" />
-              <p className="text-sm font-semibold text-[#18121F]">No members found</p>
-              <p className="mt-1 text-xs text-[#716879]">Try clearing filters or add your first member.</p>
-            </div>
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title={visibleMembers.length === 0 ? "No members yet" : "No members match your filters"}
+              description={
+                visibleMembers.length === 0
+                  ? "Add your first member to start tracking plans, renewals, and payments."
+                  : "Try clearing active filters or add a new member."
+              }
+              actionLabel={visibleMembers.length === 0 ? "Add First Member" : "Clear Filters"}
+              onAction={() => {
+                if (visibleMembers.length === 0) {
+                  router.push("/business/members/new");
+                } else {
+                  setSearchQuery("");
+                  setActiveTab("all");
+                  setSelectedPlanFilter("all");
+                  setJoinedFrom("");
+                  setJoinedTo("");
+                  setExpiryFrom("");
+                  setExpiryTo("");
+                  setPage(1);
+                }
+              }}
+            />
           ) : (
             paginatedMembers.map((member) => {
               const membership = member.current_membership;
@@ -961,7 +1137,7 @@ export default function MembersPage() {
                       >
                         {member.full_name}
                       </Link>
-                      <p className="text-xs text-[#716879]">
+                      <p className="text-xs text-[#5F5768]">
                         {member.member_code} · {member.phone}
                       </p>
                     </div>
@@ -976,22 +1152,35 @@ export default function MembersPage() {
 
                   <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                     <div>
-                      <p className="text-xs text-[#716879]">Plan</p>
+                      <p className="text-xs text-[#5F5768]">Plan</p>
                       <p className="font-medium text-[#18121F]">{membership?.plan_name || "No plan"}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-[#716879]">Expiry date</p>
+                      <p className="text-xs text-[#5F5768]">Expiry date</p>
                       <p className="font-medium text-[#18121F]">{formatDate(membership?.end_date)}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-[#716879]">Joined</p>
+                      <p className="text-xs text-[#5F5768]">Joined</p>
                       <p className="font-medium text-[#18121F]">{formatDate(member.join_date)}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-[#716879]">Pending balance</p>
-                      <p className={`font-semibold ${(membership?.balance_amount || 0) > 0 ? "text-rose-700" : "text-emerald-700"}`}>
-                        {formatCurrency(membership?.balance_amount || 0)}
-                      </p>
+                      <p className="text-xs text-[#5F5768]">Pending balance</p>
+                      {(() => {
+                        const memberPending = getMemberAuthoritativeFinancialTotals(
+                          member,
+                          visibleMemberships,
+                          businessPayments
+                        ).totalPending;
+                        return (
+                          <p
+                            className={`font-semibold ${
+                              memberPending > 0 ? "text-rose-700" : "text-emerald-700"
+                            }`}
+                          >
+                            {formatCurrency(memberPending)}
+                          </p>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -1056,6 +1245,7 @@ export default function MembersPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
+                            setRenewFormError("");
                             setRenewModalMember(member);
                             const selectedPlan =
                               businessPlans.find((plan) => plan.id === membership?.plan_id) || businessPlans[0];
@@ -1072,6 +1262,12 @@ export default function MembersPage() {
                         >
                           <RefreshCw className="h-4 w-4" /> Renew
                         </Button>
+                        <Link
+                          href={`/business/members/${member.id}`}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#EAE5EF] px-3 text-sm font-medium text-[#581C87] hover:bg-[#F3EFF7]"
+                        >
+                          <Pencil className="h-4 w-4" /> Edit
+                        </Link>
                       </>
                     )}
                   </div>
@@ -1082,7 +1278,7 @@ export default function MembersPage() {
         </div>
 
         <div className="flex flex-col gap-2 rounded-xl border border-[#EAE5EF] bg-white px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-[#716879]">
+          <span className="text-[#5F5768]">
             {sortedMembers.length === 0
               ? "No matching members"
               : `Showing ${(currentPage - 1) * MEMBER_PAGE_SIZE + 1}–${Math.min(
@@ -1101,7 +1297,7 @@ export default function MembersPage() {
             >
               Previous
             </Button>
-            <span className="min-w-16 text-center text-xs text-[#716879]">
+            <span className="min-w-16 text-center text-xs text-[#5F5768]">
               Page {currentPage} of {pageCount}
             </span>
             <Button
@@ -1116,6 +1312,8 @@ export default function MembersPage() {
             </Button>
           </div>
         </div>
+        </>
+        )}
       </div>
 
       {/* ============================================================== */}
@@ -1135,7 +1333,7 @@ export default function MembersPage() {
         {renewModalMember && (
           <form onSubmit={handleRenewSubmit} className="space-y-4">
             <div className="p-3 bg-[#FAF7FC] rounded-lg text-xs space-y-1 border border-[#EAE5EF]">
-              <div className="text-[#716879]">Previous Membership:</div>
+              <div className="text-[#5F5768]">Previous Membership:</div>
               <div className="font-semibold text-[#18121F]">
                 {renewModalMember.current_membership?.plan_name} (Ended:{" "}
                 {formatDate(renewModalMember.current_membership?.end_date)})
@@ -1194,7 +1392,7 @@ export default function MembersPage() {
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-neutral-700">Payment Mode</label>
                 <select
-                  className="w-full h-9 rounded-lg border border-neutral-300 bg-white px-2.5 text-xs text-neutral-800"
+                  className="w-full h-11 sm:h-10 rounded-lg border border-neutral-300 bg-white px-2.5 text-xs text-neutral-800"
                   value={renewalForm.paymentMode}
                   onChange={(e) =>
                     setRenewalForm({
@@ -1203,12 +1401,33 @@ export default function MembersPage() {
                     })
                   }
                 >
-                  <option value="upi">UPI / QR Code</option>
-                  <option value="cash">Cash</option>
-                  <option value="manual">Bank Transfer / Card</option>
+                  {getEnabledMemberPaymentModes(currentBusiness?.payment_options).map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
+
+            <RenewalBalanceSummary
+              mode={memberDataMode}
+              error={memberDataError}
+              onRetry={() => void refreshBusinessMemberData()}
+              previousOutstandingBalance={
+                getMemberAuthoritativeFinancialTotals(
+                  renewModalMember,
+                  visibleMemberships,
+                  businessPayments
+                ).totalPending
+              }
+              planPrice={
+                businessPlans.find((p) => p.id === (renewalForm.planId || businessPlans[0]?.id))
+                  ?.price || 0
+              }
+              discount={renewalForm.discount || 0}
+              paidAmount={renewalForm.paidAmount || 0}
+            />
 
             <div className="flex items-center gap-2 pt-1">
               <input
@@ -1228,11 +1447,25 @@ export default function MembersPage() {
               </label>
             </div>
 
+            {renewFormError && (
+              <p role="alert" className="text-xs font-medium text-rose-700">
+                {renewFormError}
+              </p>
+            )}
+
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setRenewModalMember(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={renewSubmitting}
+                onClick={() => setRenewModalMember(null)}
+              >
                 Cancel
               </Button>
-              <Button type="submit">Confirm & Renew</Button>
+              <Button type="submit" disabled={renewSubmitting} className="gap-1.5">
+                {renewSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {renewSubmitting ? "Renewing…" : "Confirm & Renew"}
+              </Button>
             </DialogFooter>
           </form>
         )}

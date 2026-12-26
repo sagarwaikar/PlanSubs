@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { isMysqlConfigured } from "@/lib/db";
+import { APP_SESSION_COOKIE, authenticateWithMysql } from "@/lib/mysql-auth-server";
+import { consumeMysqlRateLimit } from "@/lib/rate-limit-server";
 import {
   AUTH_SESSION_COOKIE,
   findDemoAccount,
@@ -12,7 +13,6 @@ import {
 import { verifyLocalAdminCreatedAccount } from "@/lib/admin-server";
 import { sanitizePublicEmail } from "@/lib/auth-username";
 import {
-  escapeIlikePattern,
   extractTrustedClientIp,
   hashRateLimitKey,
   readJsonBodyWithLimit,
@@ -49,20 +49,14 @@ async function consumeLoginRateLimit(
   maxAttempts: number,
   windowMinutes: number
 ): Promise<boolean> {
-  const admin = createSupabaseAdminClient();
-  if (admin) {
-    try {
-      const { data, error } = await admin.rpc("consume_auth_rate_limit", {
-        p_rate_key: rateKey,
-        p_max_attempts: maxAttempts,
-        p_window_minutes: windowMinutes,
-      });
-      if (!error && typeof data === "boolean") {
-        return data;
-      }
-    } catch {
-      // Fall through to bounded local bucket if RPC migration is not yet applied
-    }
+  if (isMysqlConfigured()) {
+    return consumeMysqlRateLimit({
+      scope: "auth_login",
+      rateKey,
+      maxAttempts,
+      windowMinutes,
+      failClosed: false,
+    });
   }
   return consumeLocalLoginRateLimit(rateKey, maxAttempts, windowMinutes * 60_000);
 }
@@ -82,7 +76,7 @@ function attachDevSignedSessionCookie(
     path: "/",
     maxAge,
   });
-  response.cookies.set("waikora-remember", rememberMe ? "1" : "0", {
+  response.cookies.set("memsubs-remember", rememberMe ? "1" : "0", {
     httpOnly: false,
     sameSite: "lax",
     secure: isProd,
@@ -152,101 +146,51 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 1. Supabase Authentication (authoritative in production)
-  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    const admin = createSupabaseAdminClient();
-    const supabase = await createServerSupabaseClient();
+  // 0. MySQL Application-Managed Authentication (authoritative when DATABASE_URL is configured)
+  if (isMysqlConfigured()) {
+    const authRes = await authenticateWithMysql({
+      identifier: rawIdentifier,
+      password,
+      rememberMe,
+    });
 
-    if (supabase) {
-      let emailToAuth = rawIdentifier;
-
-      if (admin && !rawIdentifier.includes("@")) {
-        const escaped = escapeIlikePattern(rawIdentifier.toLowerCase());
-        const { data: profile } = await admin
-          .from("profiles")
-          .select("id,email,username,role,business_id")
-          .ilike("username", escaped)
-          .maybeSingle();
-
-        if (profile?.email) {
-          emailToAuth = profile.email;
-        }
-      }
-
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: emailToAuth,
-        password,
-      });
-
-      if (!error && data.user) {
-        // Require a verified profiles record (never silently default to business_admin/biz-1)
-        const profileLookupClient = admin ?? supabase;
-        const { data: profile } = await profileLookupClient
-          .from("profiles")
-          .select("role,business_id,full_name,username")
-          .eq("id", data.user.id)
-          .maybeSingle();
-
-        if (
-          !profile ||
-          (profile.role !== "super_admin" && profile.role !== "business_admin") ||
-          (profile.role === "business_admin" && !profile.business_id)
-        ) {
-          await supabase.auth.signOut().catch(() => undefined);
-          return NextResponse.json(
-            { error: "This account is not linked to an active WAIKORA workspace." },
-            { status: 403, headers: { "Cache-Control": "private, no-store, max-age=0" } }
-          );
-        }
-
-        const role = profile.role as "super_admin" | "business_admin";
-        let accountStatus: "active" | "suspended" = "active";
-
-        if (role === "business_admin" && profile.business_id) {
-          const { data: biz } = await profileLookupClient
-            .from("businesses")
-            .select("account_status,account_lifecycle_status,subscription_end_date")
-            .eq("id", profile.business_id)
-            .maybeSingle();
-          if (biz?.account_lifecycle_status === "archived") {
-            await supabase.auth.signOut().catch(() => undefined);
-            return NextResponse.json(
-              { error: "This business account is archived and unavailable." },
-              { status: 403, headers: { "Cache-Control": "private, no-store, max-age=0" } }
-            );
-          }
-          if (biz?.account_status === "suspended") {
-            accountStatus = "suspended";
-          }
-        }
-
-        const isProd = process.env.NODE_ENV === "production";
-        const response = NextResponse.json(
-          { ok: true, role, accountStatus },
-          { headers: { "Cache-Control": "private, no-store, max-age=0" } }
-        );
-        // Set remember preference cookie for Supabase SSR session TTL
-        response.cookies.set("waikora-remember", rememberMe ? "1" : "0", {
-          httpOnly: false,
-          sameSite: "lax",
-          secure: isProd,
-          path: "/",
-          maxAge: rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24,
-        });
-        // Clear any leftover stateless dev cookie so revocable Supabase SSR session is authoritative
-        response.cookies.set(AUTH_SESSION_COOKIE, "", {
-          httpOnly: true,
-          sameSite: "lax",
-          secure: isProd,
-          path: "/",
-          maxAge: 0,
-        });
-        return response;
-      }
+    if (!authRes.ok) {
+      return NextResponse.json(
+        { error: authRes.error },
+        { status: authRes.statusCode, headers: { "Cache-Control": "private, no-store, max-age=0" } }
+      );
     }
+
+    const isProd = process.env.NODE_ENV === "production";
+    const response = NextResponse.json(
+      { ok: true, role: authRes.role, accountStatus: authRes.accountStatus },
+      { headers: { "Cache-Control": "private, no-store, max-age=0" } }
+    );
+    response.cookies.set(APP_SESSION_COOKIE, authRes.token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isProd,
+      path: "/",
+      maxAge: authRes.maxAgeSeconds,
+    });
+    response.cookies.set("memsubs-remember", rememberMe ? "1" : "0", {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: isProd,
+      path: "/",
+      maxAge: authRes.maxAgeSeconds,
+    });
+    response.cookies.set(AUTH_SESSION_COOKIE, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isProd,
+      path: "/",
+      maxAge: 0,
+    });
+    return response;
   }
 
-  // 2. Local / Dev Accounts (strictly disabled in production when Supabase is configured)
+  // 1. Local / Dev Accounts (strictly disabled in production when MySQL is configured)
   if (isDevAuthEnabled()) {
     const localCreated = verifyLocalAdminCreatedAccount(rawIdentifier, password);
     if (localCreated) {

@@ -34,6 +34,28 @@ export async function POST(request: NextRequest) {
   if (!parsed.ok) return noStoreJson({ error: parsed.error }, { status: parsed.status });
   const body = parsed.data;
   const reportKey = typeof body.reportKey === "string" ? body.reportKey : "member_directory";
+
+  const leadsReportKeys = new Set([
+    "leads_combined",
+    "leads_directory",
+    "lead_report",
+    "lead_status",
+    "followup_history",
+    "conversion_details",
+  ]);
+  const attendanceReportKeys = new Set([
+    "attendance_combined",
+    "daily_attendance",
+    "member_attendance",
+    "attendance_sources",
+    "attendance_report",
+  ]);
+  if (leadsReportKeys.has(reportKey) && auth.context?.business?.leads_management_enabled === false) {
+    return noStoreJson({ error: "Leads Management is disabled for this business." }, { status: 403 });
+  }
+  if (attendanceReportKeys.has(reportKey) && auth.context?.business?.attendance_enabled === false) {
+    return noStoreJson({ error: "Attendance tracking is disabled for this business." }, { status: 403 });
+  }
   const page = Math.max(1, Number(body.page) || 1);
   const pageSize = Math.min(PAGE_SIZE_MAX, Math.max(10, Number(body.pageSize) || 25));
   const search = typeof body.search === "string" ? body.search.trim().toLowerCase() : "";
@@ -132,7 +154,7 @@ export async function POST(request: NextRequest) {
         "Paid Amount": m.paid_amount,
         Balance: m.balance_amount,
         Status: m.status,
-        Source: m.data_source === "import" ? "Imported Historical" : "WAIKORA",
+        Source: m.data_source === "import" ? "Imported Historical" : "MemSubs",
       }));
   } else if (["renewal_report", "upcoming_renewals", "expired_members", "grace_period_members"].includes(reportKey)) {
     const wanted = reportKey === "expired_members" ? "expired" : reportKey === "grace_period_members" ? "grace_period" : "expiring_soon";
@@ -161,7 +183,7 @@ export async function POST(request: NextRequest) {
         "Payment Method": p.payment_mode,
         Reference: p.transaction_ref || "",
         Status: p.status,
-        Origin: p.data_source === "import" ? "Imported Historical" : "WAIKORA Live",
+        Origin: p.data_source === "import" ? "Imported Historical" : "MemSubs Live",
       }));
     if (reportKey === "partial_advance_payments") rows = rows.filter((row) => Number(row.Amount) > 0);
   } else if (reportKey === "pending_balances") {

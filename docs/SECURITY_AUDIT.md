@@ -1,4 +1,4 @@
-# WAIKORA — Security Audit Report
+# MemSubs — Security Audit Report
 
 ## 1. Scope & Architecture Audited
 - **Stack:** Next.js `16.4.6` (App Router, Turbopack), React `19.3.0`, TypeScript `5`, Tailwind CSS `4.3.3`, Supabase (`@supabase/ssr`, `@supabase/supabase-js`), PostgreSQL, `exceljs`, `papaparse`, `qrcode`.
@@ -7,10 +7,10 @@
 
 ## 2. OWASP Top 10 & ASVS Control Summary
 
-| OWASP Category | WAIKORA Implementation & Remediations Applied |
+| OWASP Category | MemSubs Implementation & Remediations Applied |
 |---|---|
 | **A01 Broken Access Control** | All 26 `/api/admin/*` and `/api/business/*` routes enforce `requireApiRole(...)`. `src/proxy.ts` evaluates live Supabase sessions before any dev fallback. Migration `20261206000000_production_security_hardening.sql` adds cross-tenant FK ownership guards in RLS, makes `activity_logs`/`member_payments` append-only for `business_admin`, locks `import_jobs`/`export_logs` writes to `service_role`, and fixes `public_enquiry_submissions` RLS. |
-| **A02 Cryptographic Failures** | Removed hardcoded HMAC fallback secret and `SUPABASE_SERVICE_ROLE_KEY` key reuse in `src/lib/dev-auth.ts` (fails closed in production without 32+ char `WAIKORA_SESSION_SECRET`). Local admin fallback hashes upgraded from unsalted SHA-256 to salted `scrypt` + `timingSafeEqual`. All cookies use `httpOnly`, `sameSite: "lax"`, and `secure` in production (including logout). |
+| **A02 Cryptographic Failures** | Removed hardcoded HMAC fallback secret and `SUPABASE_SERVICE_ROLE_KEY` key reuse in `src/lib/dev-auth.ts` (fails closed in production without 32+ char `MEMSUBS_SESSION_SECRET`). Local admin fallback hashes upgraded from unsalted SHA-256 to salted `scrypt` + `timingSafeEqual`. All cookies use `httpOnly`, `sameSite: "lax"`, and `secure` in production (including logout). |
 | **A03 Injection** | Eliminated both `win.document.write()` DOM XSS vectors (`src/app/business/renewals-payments/page.tsx`, `src/components/business/qr-attendance-poster-card.tsx`). Escaped PostgREST `.ilike()` wildcards (`escapeIlikePattern`). Hardened spreadsheet formula injection sanitization across `.xlsx` templates, error reports, and client/server CSV exports. URL-encoded UPI deep-link parameters (`vpa`, `transactionRef`). |
 | **A04 Insecure Design** | Replaced zero-entropy QR check-in PIN (last 4 digits of phone) with Member ID (`WK-1001`) or Date of Birth verification (`src/lib/attendance-server.ts`), removed `memberName` / timestamp enumeration oracle on `409` conflicts, and fixed `consume_qr_attendance_rate_limit` RPC parameter mismatch + fail-closed behavior. |
 | **A05 Security Misconfiguration** | Added CSP, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `poweredByHeader: false`, and `Cache-Control: private, no-store` on all authenticated APIs in `next.config.ts`. Gated 1-click demo login UI strictly behind Server Component `isDevAuthEnabled()`. Removed `api.qrserver.com` third-party QR token leak. |

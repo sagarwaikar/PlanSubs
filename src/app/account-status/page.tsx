@@ -50,9 +50,9 @@ function AccountStatusCard() {
 
         <p className="mt-3 text-sm leading-relaxed text-[#716879]">
           {isArchived
-            ? "This business workspace has been archived and is unavailable for normal operations. Contact an authorized WAIKORA Super Admin if you believe this was unexpected."
+            ? "This business workspace has been archived and is unavailable for normal operations. Contact an authorized MemSubs Super Admin if you believe this was unexpected."
             : isSuspended
-            ? "Your WAIKORA business workspace access is temporarily paused. Please contact your WAIKORA platform Super Admin to settle subscription dues and reactivate your centre."
+            ? "Your MemSubs business workspace access is temporarily paused. Please contact your MemSubs platform Super Admin to settle subscription dues and reactivate your centre."
             : isNotStarted
             ? "Your business subscription is scheduled for a future start date. Contact the platform administrator if you need early activation."
             : "This business subscription has expired. All customer records and payment history remain securely preserved. Contact your Super Admin for license renewal."}

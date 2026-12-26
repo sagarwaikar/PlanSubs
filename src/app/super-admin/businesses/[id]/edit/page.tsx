@@ -110,7 +110,7 @@ export default function EditBusinessPage() {
         setError(data?.error || "Could not save business changes.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       router.push(`/super-admin/businesses/${businessId}`);
     } catch {
       setError("Network error while saving business changes.");

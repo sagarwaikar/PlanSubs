@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { mysqlUpdateBusinessLead } from "@/lib/mysql-leads-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { updateBusinessPublicEnquiryLead } from "@/lib/public-enquiry-server";
 import {
@@ -88,6 +90,18 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
+  if (isMysqlConfigured()) {
+    const res = await mysqlUpdateBusinessLead({
+      businessId: ctx.businessId,
+      leadId: id,
+      updates,
+    });
+    if (!res.ok) {
+      return noStoreJson({ error: res.error }, { status: res.statusCode });
+    }
+    return noStoreJson({ lead: res.lead });
+  }
+
   const updated = await updateBusinessPublicEnquiryLead({
     businessId: ctx.businessId,
     leadId: id,

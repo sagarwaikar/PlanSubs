@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { mysqlArchiveBusinessMember } from "@/lib/mysql-business-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { allowLocalFallback, noStoreJson, verifySameOriginRequest } from "@/lib/security";
 import {
@@ -21,6 +23,16 @@ export async function POST(request: NextRequest, context: RouteContext<"/api/bus
     subscription_plan: auth.context?.business?.current_plan_name ?? null,
     member_limit_override: auth.context?.business?.member_limit_override ?? null,
   };
+  if (isMysqlConfigured()) {
+    const result = await mysqlArchiveBusinessMember({
+      businessId,
+      memberId: id,
+      actorName: auth.context?.fullName || "Business Admin",
+      capacityHint,
+    });
+    if (!result.ok) return noStoreJson({ error: result.error }, { status: result.statusCode });
+    return noStoreJson({ ok: true, mode: "database", capacity: result.capacity });
+  }
   const admin = createSupabaseAdminClient();
   if (!admin) {
     if (!allowLocalFallback()) {

@@ -1,4 +1,4 @@
-# WAIKORA — Supabase & PostgreSQL Security Architecture
+# MemSubs — Supabase & PostgreSQL Security Architecture
 
 ## 1. Migration Inventory (11 Repeatable Migrations)
 All schema changes live in `supabase/migrations/` and are strictly additive:

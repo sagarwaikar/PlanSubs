@@ -1,5 +1,5 @@
 export const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{2,31})$/;
-export const INTERNAL_AUTH_EMAIL_DOMAIN = "@auth.waikora.local";
+export const INTERNAL_AUTH_EMAIL_DOMAIN = "@auth.memsubs.local";
 export const INDIAN_MOBILE_10_PATTERN = /^\d{10}$/;
 
 export function normalizeUsername(value: string) {
@@ -20,7 +20,7 @@ export function isInternalAuthEmail(email?: string | null): boolean {
 }
 
 /**
- * Masks internal Supabase auth mapping emails (`@auth.waikora.local`) so they
+ * Masks internal Supabase auth mapping emails (`@auth.memsubs.local`) so they
  * are never exposed in API payloads, UI components, or audit logs.
  */
 export function sanitizePublicEmail(email?: string | null): string {

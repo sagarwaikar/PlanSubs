@@ -8,7 +8,7 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 
-const LOCAL_DIR = path.join(process.cwd(), ".waikora-local-data");
+const LOCAL_DIR = path.join(process.cwd(), ".memsubs-local-data");
 const FILES_TO_BACKUP = ["admin-store.json", "local-member-registry.json", "business-branding.json"];
 const backups = new Map<string, string | null>();
 

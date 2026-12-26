@@ -12,7 +12,7 @@ import { generateUPILink } from "@/lib/utils";
 
 describe("Security Helpers — Open Redirect, XSS, Image Allowlist & Input Validation", () => {
   it("blocks protocol-relative and backslash open redirects (/\\evil.com)", () => {
-    const base = "https://app.waikora.com/auth/callback";
+    const base = "https://app.memsubs.plansubs.com/auth/callback";
     expect(validateSafeRedirectPath("/reset-password", base)).toBe("/reset-password");
     expect(validateSafeRedirectPath("/business/members?tab=active", base)).toBe(
       "/business/members?tab=active"
@@ -31,9 +31,9 @@ describe("Security Helpers — Open Redirect, XSS, Image Allowlist & Input Valid
   });
 
   it("enforces strict raster/HTTPS allowlist on image URLs and rejects SVG/javascript/oversized", () => {
-    expect(validateSafeImageUrl("https://cdn.waikora.com/avatar.png")).toEqual({
+    expect(validateSafeImageUrl("https://cdn.memsubs.plansubs.com/avatar.png")).toEqual({
       ok: true,
-      value: "https://cdn.waikora.com/avatar.png",
+      value: "https://cdn.memsubs.plansubs.com/avatar.png",
     });
     expect(validateSafeImageUrl("data:image/png;base64,iVBORw0KGgo=").ok).toBe(true);
     expect(validateSafeImageUrl("data:image/svg+xml;base64,PHN2Zz4=").ok).toBe(false);
@@ -58,7 +58,7 @@ describe("Security Helpers — Open Redirect, XSS, Image Allowlist & Input Valid
 
   it("enforces actual JSON body byte limit even without Content-Length (chunked bypass defense)", async () => {
     const bigPayload = JSON.stringify({ note: "x".repeat(5000) });
-    const req = new Request("https://app.waikora.com/api/test", {
+    const req = new Request("https://app.memsubs.plansubs.com/api/test", {
       method: "POST",
       body: bigPayload,
     });
@@ -97,8 +97,8 @@ describe("Session Secret Fail-Closed Policy", () => {
   });
 
   it("never falls back to SUPABASE_SERVICE_ROLE_KEY in production checks", () => {
-    expect(process.env.WAIKORA_SESSION_SECRET || "").not.toBe(
-      "waikora-local-dev-hmac-secret-do-not-use-in-prod"
+    expect(process.env.MEMSUBS_SESSION_SECRET || "").not.toBe(
+      "memsubs-local-dev-hmac-secret-do-not-use-in-prod"
     );
   });
 });

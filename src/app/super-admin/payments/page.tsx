@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
@@ -35,7 +36,20 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ExportDialog } from "@/components/exports/export-dialog";
+const ExportDialog = dynamic(
+  () => import("@/components/exports/export-dialog").then((m) => m.ExportDialog),
+  { ssr: false }
+);
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { StatCard } from "@/components/ui/stat-card";
+import { AnimatedNumber, MotionFadeIn } from "@/components/ui/motion-primitives";
+import { useToast } from "@/components/ui/toast";
+import { toast as sonnerToast } from "sonner";
+import { celebratePayment } from "@/lib/celebrate";
 import type { SaaSPayment } from "@/types";
 
 interface BusinessOption {
@@ -45,6 +59,7 @@ interface BusinessOption {
 }
 
 export default function SuperAdminPaymentsPage() {
+  const { toast } = useToast();
   const [payments, setPayments] = useState<SaaSPayment[]>([]);
   const [businesses, setBusinesses] = useState<BusinessOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,6 +74,9 @@ export default function SuperAdminPaymentsPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [receiptPayment, setReceiptPayment] = useState<SaaSPayment | null>(null);
+  const [failTarget, setFailTarget] = useState<SaaSPayment | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 12;
 
   const [form, setForm] = useState<{
     businessId: string;
@@ -162,6 +180,16 @@ export default function SuperAdminPaymentsPage() {
     });
   }, [payments, statusFilter, methodFilter, searchQuery]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedPayments = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, safePage]);
+
+  const hasActiveFilters =
+    statusFilter !== "all" || methodFilter !== "all" || searchQuery.trim().length > 0;
+
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -190,8 +218,12 @@ export default function SuperAdminPaymentsPage() {
         setFormError(data?.error || "Could not record payment.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setRecordOpen(false);
+      celebratePayment();
+      sonnerToast.success("Payment saved ✅", {
+        description: `${formatCurrency(Number(form.amount))} saved successfully.`,
+      });
       setForm((prev) => ({ ...prev, referenceNo: "", notes: "" }));
       await loadData();
     } catch {
@@ -210,124 +242,131 @@ export default function SuperAdminPaymentsPage() {
         body: JSON.stringify({ paymentId, status }),
       });
       if (res.ok) {
-        window.dispatchEvent(new Event("waikora:admin-updated"));
+        window.dispatchEvent(new Event("memsubs:admin-updated"));
+        if (status === "completed") {
+          celebratePayment();
+          sonnerToast.success("Payment saved ✅", { description: "Invoice marked as paid." });
+        } else {
+          sonnerToast.info("Payment marked failed");
+        }
         await loadData();
+      } else {
+        toast({ variant: "error", title: "Could not update payment status" });
       }
     } finally {
       setUpdatingId(null);
+      setFailTarget(null);
     }
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#18121F]">
-            SaaS Payments & Invoices
-          </h1>
-          <p className="text-sm text-[#716879] mt-0.5">
-            Track platform subscription collections, pending invoices, and payment receipts.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setExportOpen(true)}
-            className="text-xs gap-1.5 border-[#EAE5EF]"
-          >
-            <Download className="w-3.5 h-3.5" /> Export (Excel / CSV)
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              setFormError(null);
-              setRecordOpen(true);
-            }}
-            className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white"
-          >
-            <Plus className="w-3.5 h-3.5" /> Record SaaS Payment
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        icon={<Receipt className="w-5 h-5" />}
+        title="SaaS Payments & Invoices"
+        description="Track platform subscription collections, pending invoices, and payment receipts."
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setExportOpen(true)}
+              className="text-xs gap-1.5 border-[#E5DAF1] hover:border-[#C9B0E3]"
+            >
+              <Download className="w-3.5 h-3.5" /> Export (Excel / CSV)
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setFormError(null);
+                setRecordOpen(true);
+              }}
+              className="text-xs gap-1.5 bg-[#581C87] hover:bg-[#3B0764] text-white shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Record SaaS Payment
+            </Button>
+          </>
+        }
+      />
 
       {/* Isolation notice */}
-      <div className="rounded-xl border border-[#E5DAF1] bg-[#FCFAFD] px-4 py-2.5 flex items-center gap-2 text-xs text-[#581C87]">
-        <ShieldCheck className="w-4 h-4 shrink-0" />
+      <div className="rounded-xl border border-[#E5DAF1] border-l-4 border-l-[#581C87] bg-[#F8F5FC] px-4 py-3 flex items-center gap-2.5 text-xs text-[#4C1D95] shadow-2xs">
+        <ShieldCheck className="w-4 h-4 shrink-0 text-[#581C87]" />
         <span>
-          <strong>SaaS Billing Ledger:</strong> Records here reflect WAIKORA platform subscription fees only and remain strictly isolated from tenant member payments.
+          <strong className="font-semibold text-[#3B0764]">SaaS Billing Ledger:</strong> Records here reflect MemSubs platform subscription fees only and remain strictly isolated from tenant member payments.
         </span>
       </div>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
-              Total Collected
-            </div>
-            <div className="mt-1.5 text-2xl font-bold text-[#581C87]">
-              {formatCurrency(metrics.completedTotal)}
-            </div>
-            <div className="mt-0.5 text-xs text-[#716879]">
-              {metrics.completedCount} completed payment(s)
-            </div>
-          </CardContent>
-        </Card>
+      <MotionFadeIn delay={0.05}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <StatCard
+            label="Total Collected"
+            value={
+              <AnimatedNumber
+                value={metrics.completedTotal}
+                formatter={formatCurrency}
+                className="text-[#581C87]"
+              />
+            }
+            icon={<CheckCircle2 className="w-5 h-5" />}
+            tone="emerald"
+            progressPercent={
+              metrics.totalCount > 0 ? (metrics.completedCount / metrics.totalCount) * 100 : 0
+            }
+            subtitle={`${metrics.completedCount} completed payment(s)`}
+          />
 
-        <Card className="border-amber-200 bg-amber-50/30">
-          <CardContent className="p-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
-              Pending Payments
-            </div>
-            <div className="mt-1.5 text-2xl font-bold text-amber-950">
-              {formatCurrency(metrics.pendingTotal)}
-            </div>
-            <div className="mt-0.5 text-xs text-amber-800">
-              {metrics.pendingCount} awaiting confirmation
-            </div>
-          </CardContent>
-        </Card>
+          <StatCard
+            label="Pending Payments"
+            value={<AnimatedNumber value={metrics.pendingTotal} formatter={formatCurrency} />}
+            icon={<Clock className="w-5 h-5" />}
+            tone={metrics.pendingCount > 0 ? "amber" : "brand"}
+            subtitle={`${metrics.pendingCount} awaiting confirmation`}
+          />
 
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
-              Failed Transactions
-            </div>
-            <div className="mt-1.5 text-2xl font-bold text-rose-700">{metrics.failedCount}</div>
-            <div className="mt-0.5 text-xs text-[#716879]">Marked as failed</div>
-          </CardContent>
-        </Card>
+          <StatCard
+            label="Failed Transactions"
+            value={
+              <AnimatedNumber
+                value={metrics.failedCount}
+                className={metrics.failedCount > 0 ? "text-rose-700" : "text-[#18121F]"}
+              />
+            }
+            icon={<AlertTriangle className="w-5 h-5" />}
+            tone={metrics.failedCount > 0 ? "rose" : "brand"}
+            subtitle="Marked as failed"
+          />
 
-        <Card className="border-[#EAE5EF] bg-white">
-          <CardContent className="p-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
-              Total SaaS Invoices
-            </div>
-            <div className="mt-1.5 text-2xl font-bold text-[#18121F]">{metrics.totalCount}</div>
-            <div className="mt-0.5 text-xs text-[#716879]">All platform billing records</div>
-          </CardContent>
-        </Card>
-      </div>
+          <StatCard
+            label="Total SaaS Invoices"
+            value={<AnimatedNumber value={metrics.totalCount} />}
+            icon={<Receipt className="w-5 h-5" />}
+            tone="brand"
+            subtitle="All platform billing records"
+          />
+        </div>
+      </MotionFadeIn>
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
           {error}
         </div>
       )}
 
-      {/* Filters */}
-      <Card className="border-[#EAE5EF] bg-white">
-        <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      {/* Unified Filters + Payments Table */}
+      <Card className="border-[#E6DDF0] bg-white overflow-hidden">
+        <div className="p-4 bg-[#FCFBFD] border-b border-[#EAE5EF] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <Tabs
             value={statusFilter}
-            onValueChange={(v) =>
-              setStatusFilter(v as "all" | "completed" | "pending" | "failed")
-            }
+            onValueChange={(v) => {
+              setStatusFilter(v as "all" | "completed" | "pending" | "failed");
+              setCurrentPage(1);
+            }}
+            className="w-auto space-y-0"
           >
-            <TabsList className="bg-[#FAFAFC] border border-[#EAE5EF]">
+            <TabsList>
               <TabsTrigger value="all" className="text-xs">
                 All ({metrics.totalCount})
               </TabsTrigger>
@@ -345,20 +384,26 @@ export default function SuperAdminPaymentsPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1">
-              <Search className="w-4 h-4 text-[#716879] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#5F5768] absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
                 placeholder="Search business, invoice, UTR..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 h-9 text-xs"
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="pl-9 h-10 sm:h-9 text-xs bg-white border-[#E5DAF1]"
               />
             </div>
 
             <select
               aria-label="Filter by payment method"
               value={methodFilter}
-              onChange={(e) => setMethodFilter(e.target.value)}
-              className="h-9 rounded-lg border border-[#EAE5EF] bg-white px-2.5 text-xs text-[#18121F]"
+              onChange={(e) => {
+                setMethodFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-10 sm:h-9 rounded-lg border border-[#E5DAF1] bg-white px-3 text-xs font-medium text-[#18121F] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/30"
             >
               <option value="all">All Methods</option>
               <option value="upi">UPI</option>
@@ -367,25 +412,42 @@ export default function SuperAdminPaymentsPage() {
               <option value="cash">Cash</option>
             </select>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Payments Table */}
-      <Card className="border-[#EAE5EF] bg-white overflow-hidden">
         <CardContent className="p-0">
           {loading ? (
-            <div className="p-10 text-center text-xs text-[#716879] flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-[#581C87]" /> Loading payments...
+            <div className="p-4">
+              <TableSkeleton rows={6} columns={7} />
             </div>
           ) : (
             <>
               <div className="divide-y divide-[#EAE5EF] lg:hidden">
                 {filtered.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-[#716879]">
-                    No SaaS payments match your filters.
-                  </div>
+                  <EmptyState
+                    icon={<Receipt className="w-6 h-6" />}
+                    title={
+                      hasActiveFilters ? "No SaaS payments match your filters" : "No SaaS payments yet"
+                    }
+                    description={
+                      hasActiveFilters
+                        ? "Try clearing your search or status filter."
+                        : "Record your first platform subscription payment to track collections."
+                    }
+                    actionLabel={hasActiveFilters ? "Clear Filters" : "Record SaaS Payment"}
+                    onAction={() => {
+                      if (hasActiveFilters) {
+                        setStatusFilter("all");
+                        setMethodFilter("all");
+                        setSearchQuery("");
+                        setCurrentPage(1);
+                      } else {
+                        setFormError(null);
+                        setRecordOpen(true);
+                      }
+                    }}
+                  />
                 ) : (
-                  filtered.map((p) => (
+                  paginatedPayments.map((p) => (
                     <div key={p.id} className="p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -395,7 +457,7 @@ export default function SuperAdminPaymentsPage() {
                           >
                             {p.business_name}
                           </Link>
-                          <div className="text-[11px] font-mono text-[#716879]">
+                          <div className="text-[11px] font-mono text-[#5F5768]">
                             {p.invoice_number} • {formatDate(p.paid_at)}
                           </div>
                         </div>
@@ -417,7 +479,7 @@ export default function SuperAdminPaymentsPage() {
                           </Badge>
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#716879]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5F5768]">
                         <span>
                           {p.plan_name || "—"} •{" "}
                           <span className="uppercase">{p.payment_method.replace("_", " ")}</span>
@@ -440,7 +502,7 @@ export default function SuperAdminPaymentsPage() {
                               size="sm"
                               variant="outline"
                               disabled={updatingId === p.id}
-                              onClick={() => handleStatusChange(p.id, "failed")}
+                              onClick={() => setFailTarget(p)}
                               aria-label="Mark payment failed"
                               className="h-9 px-3 text-xs border-rose-200 text-rose-700 hover:bg-rose-50"
                             >
@@ -463,28 +525,52 @@ export default function SuperAdminPaymentsPage() {
               </div>
 
               <div className="hidden lg:block">
-                <Table>
+                <Table embedded>
                   <TableHeader>
-                    <TableRow className="bg-[#FAFAFC]">
-                      <TableHead className="text-xs">Invoice</TableHead>
-                      <TableHead className="text-xs">Business</TableHead>
-                      <TableHead className="text-xs">Plan</TableHead>
-                      <TableHead className="text-xs">Method & Reference</TableHead>
-                      <TableHead className="text-xs">Date</TableHead>
-                      <TableHead className="text-xs">Status</TableHead>
-                      <TableHead className="text-xs">Amount</TableHead>
-                      <TableHead className="text-xs text-right">Actions</TableHead>
+                    <TableRow className="hover:bg-[#F6F3FA]">
+                      <TableHead className="text-[11px]">Invoice</TableHead>
+                      <TableHead className="text-[11px]">Business</TableHead>
+                      <TableHead className="text-[11px]">Plan</TableHead>
+                      <TableHead className="text-[11px]">Method & Reference</TableHead>
+                      <TableHead className="text-[11px]">Date</TableHead>
+                      <TableHead className="text-[11px]">Status</TableHead>
+                      <TableHead className="text-[11px] text-right">Amount</TableHead>
+                      <TableHead className="text-[11px] text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filtered.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={8} className="text-center py-10 text-xs text-[#716879]">
-                          No SaaS payments match your filters.
+                        <TableCell colSpan={8} className="p-0">
+                          <EmptyState
+                            icon={<Receipt className="w-6 h-6" />}
+                            title={
+                              hasActiveFilters
+                                ? "No SaaS payments match your filters"
+                                : "No SaaS payments yet"
+                            }
+                            description={
+                              hasActiveFilters
+                                ? "Try clearing your search or status filter."
+                                : "Record your first platform subscription payment to track collections."
+                            }
+                            actionLabel={hasActiveFilters ? "Clear Filters" : "Record SaaS Payment"}
+                            onAction={() => {
+                              if (hasActiveFilters) {
+                                setStatusFilter("all");
+                                setMethodFilter("all");
+                                setSearchQuery("");
+                                setCurrentPage(1);
+                              } else {
+                                setFormError(null);
+                                setRecordOpen(true);
+                              }
+                            }}
+                          />
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filtered.map((p) => (
+                      paginatedPayments.map((p) => (
                         <TableRow key={p.id}>
                           <TableCell className="text-xs font-mono font-semibold text-[#18121F]">
                             {p.invoice_number}
@@ -497,18 +583,18 @@ export default function SuperAdminPaymentsPage() {
                               {p.business_name}
                             </Link>
                           </TableCell>
-                          <TableCell className="text-xs text-[#716879]">
+                          <TableCell className="text-xs text-[#5F5768]">
                             {p.plan_name || "—"}
                           </TableCell>
                           <TableCell>
-                            <div className="text-xs font-medium uppercase text-[#18121F]">
+                            <div className="inline-flex items-center rounded-md border border-[#E5DAF1] bg-[#F8F5FC] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#581C87]">
                               {p.payment_method.replace("_", " ")}
                             </div>
-                            <div className="text-[11px] font-mono text-[#716879]">
+                            <div className="mt-1 text-[11px] font-mono text-[#5F5768]">
                               {p.reference_no || "—"}
                             </div>
                           </TableCell>
-                          <TableCell className="text-xs text-[#716879]">
+                          <TableCell className="text-xs text-[#5F5768] whitespace-nowrap">
                             {formatDate(p.paid_at)}
                           </TableCell>
                           <TableCell>
@@ -532,7 +618,7 @@ export default function SuperAdminPaymentsPage() {
                               {p.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-xs font-bold text-[#581C87]">
+                          <TableCell className="text-right text-sm font-bold tabular-nums text-[#581C87] whitespace-nowrap">
                             {formatCurrency(p.amount)}
                           </TableCell>
                           <TableCell className="text-right">
@@ -552,7 +638,8 @@ export default function SuperAdminPaymentsPage() {
                                     size="sm"
                                     variant="outline"
                                     disabled={updatingId === p.id}
-                                    onClick={() => handleStatusChange(p.id, "failed")}
+                                    onClick={() => setFailTarget(p)}
+                                    aria-label="Mark payment failed"
                                     className="h-8 px-2.5 text-[11px] border-rose-200 text-rose-700 hover:bg-rose-50"
                                   >
                                     <XCircle className="w-3 h-3" />
@@ -575,16 +662,42 @@ export default function SuperAdminPaymentsPage() {
                   </TableBody>
                 </Table>
               </div>
+              <PaginationBar
+                page={safePage}
+                pageSize={PAGE_SIZE}
+                totalItems={filtered.length}
+                onPageChange={setCurrentPage}
+                itemLabel="payments"
+              />
             </>
           )}
         </CardContent>
       </Card>
 
+      <ConfirmDialog
+        open={Boolean(failTarget)}
+        onOpenChange={(open) => {
+          if (!open) setFailTarget(null);
+        }}
+        title="Mark payment as failed?"
+        description={
+          failTarget
+            ? `Invoice ${failTarget.invoice_number} (${formatCurrency(failTarget.amount)}) for ${failTarget.business_name} will be marked as failed.`
+            : ""
+        }
+        confirmLabel="Mark Failed"
+        destructive
+        loading={Boolean(failTarget && updatingId === failTarget.id)}
+        onConfirm={() => {
+          if (failTarget) void handleStatusChange(failTarget.id, "failed");
+        }}
+      />
+
       {/* Record SaaS Payment Modal */}
       <Dialog open={recordOpen} onOpenChange={setRecordOpen}>
         <DialogHeader>
           <DialogTitle className="text-[#18121F]">Record SaaS Payment</DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Log a completed, pending, or failed platform subscription payment.
           </DialogDescription>
         </DialogHeader>
@@ -711,37 +824,37 @@ export default function SuperAdminPaymentsPage() {
         {receiptPayment && (
           <div className="space-y-4">
             <DialogHeader>
-              <DialogTitle className="text-[#18121F]">WAIKORA SaaS Receipt</DialogTitle>
-              <DialogDescription className="text-[#716879]">
+              <DialogTitle className="text-[#18121F]">MemSubs SaaS Receipt</DialogTitle>
+              <DialogDescription className="text-[#5F5768]">
                 {receiptPayment.invoice_number} • {formatDate(receiptPayment.paid_at)}
               </DialogDescription>
             </DialogHeader>
             <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-[#716879]">Business</span>
+                <span className="text-[#5F5768]">Business</span>
                 <span className="font-semibold text-[#18121F]">{receiptPayment.business_name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Plan</span>
+                <span className="text-[#5F5768]">Plan</span>
                 <span className="font-semibold text-[#18121F]">
                   {receiptPayment.plan_name || "Standard"}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Method</span>
+                <span className="text-[#5F5768]">Method</span>
                 <span className="uppercase">{receiptPayment.payment_method.replace("_", " ")}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Reference</span>
+                <span className="text-[#5F5768]">Reference</span>
                 <span className="font-mono">{receiptPayment.reference_no || "—"}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Status</span>
+                <span className="text-[#5F5768]">Status</span>
                 <span className="capitalize font-semibold">{receiptPayment.status}</span>
               </div>
               {receiptPayment.notes && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#716879]">Notes</span>
+                  <span className="text-[#5F5768]">Notes</span>
                   <span className="text-right text-[#18121F]">{receiptPayment.notes}</span>
                 </div>
               )}

@@ -1,4 +1,4 @@
-# WAIKORA authentication setup
+# MemSubs authentication setup
 
 The app uses Supabase Auth for both roles. Business Admin accounts are created by the Super Admin invite flow; the app has no public registration route.
 
@@ -38,7 +38,7 @@ The Super Admin role is not accepted from user metadata or browser requests. Cha
 
 ## Login and invitation flow
 
-Super Admin signs in through `/login`. After authorization, the user is sent to the Super Admin console. Super Admin creates the business and its primary admin in one server workflow. WAIKORA creates the business, sends a Supabase invitation, and links the invited Auth user to that business. If invitation or linking fails, the new account and business record are rolled back. The invite link opens the shared password setup page; after setting a password, Business Admin signs in through the same `/login` route.
+Super Admin signs in through `/login`. After authorization, the user is sent to the Super Admin console. Super Admin creates the business and its primary admin in one server workflow. MemSubs creates the business, sends a Supabase invitation, and links the invited Auth user to that business. If invitation or linking fails, the new account and business record are rolled back. The invite link opens the shared password setup page; after setting a password, Business Admin signs in through the same `/login` route.
 
 Password recovery uses Supabase's expiring recovery link. The public recovery page always displays the same success message so it does not reveal whether an email is registered.
 

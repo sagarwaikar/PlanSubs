@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import crypto from "node:crypto";
 import { requireApiRole } from "@/lib/supabase/auth";
+import { isMysqlConfigured } from "@/lib/db";
+import { mysqlPerformMemberOperation } from "@/lib/mysql-business-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_BUSINESS_TIMEZONE, getBusinessLocalDateString } from "@/lib/attendance-utils";
 import {
@@ -73,6 +75,31 @@ export async function POST(
     return noStoreJson(
       { error: "Extend Membership is no longer available." },
       { status: 410 }
+    );
+  }
+
+  if (isMysqlConfigured()) {
+    const result = await mysqlPerformMemberOperation({
+      businessId,
+      memberId,
+      actorUserId: auth.context?.userId || null,
+      actorName: auth.context?.fullName || auth.context?.email || "Business Admin",
+      business: auth.context?.business,
+      body,
+    });
+    if (!result.ok) {
+      return noStoreJson({ error: result.error }, { status: result.statusCode });
+    }
+    return noStoreJson(
+      {
+        ok: true,
+        mode: result.mode,
+        ...("followupId" in result && result.followupId ? { followupId: result.followupId } : {}),
+        ...("membershipId" in result && result.membershipId ? { membershipId: result.membershipId } : {}),
+        ...("paymentId" in result && result.paymentId !== undefined ? { paymentId: result.paymentId } : {}),
+        ...("payment" in result && result.payment ? { payment: result.payment } : {}),
+      },
+      { status: result.statusCode }
     );
   }
 

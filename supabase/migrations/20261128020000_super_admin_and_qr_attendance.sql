@@ -1,5 +1,5 @@
 -- ==============================================================================
--- WAIKORA — SUPER ADMIN PLATFORM ENHANCEMENTS & GRANULAR / QR ATTENDANCE
+-- MemSubs — SUPER ADMIN PLATFORM ENHANCEMENTS & GRANULAR / QR ATTENDANCE
 -- ==============================================================================
 -- 100% additive migration. Preserves all existing businesses, subscriptions,
 -- payments, members, memberships, and attendance history.

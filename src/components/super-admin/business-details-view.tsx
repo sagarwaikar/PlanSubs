@@ -34,6 +34,7 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  Globe,
   KeyRound,
   Loader2,
   Phone,
@@ -58,6 +59,8 @@ import type {
   SaaSPlan,
   SaaSSubscription,
 } from "@/types";
+import { normalizeBusinessPaymentOptions, type BusinessPaymentOptions } from "@/lib/payment-options";
+import { BusinessMemberErasurePanel } from "@/components/super-admin/business-member-erasure-panel";
 
 interface AdminBusinessRecord {
   id: string;
@@ -85,6 +88,13 @@ interface AdminBusinessRecord {
   membership_pause_enabled: boolean;
   grace_period_enabled: boolean;
   leads_management_enabled: boolean;
+  public_enquiry_feature_enabled?: boolean;
+  public_website_enabled?: boolean;
+  public_username?: string | null;
+  public_website_published?: boolean;
+  public_page_mode?: "enquiry_only" | "full_website";
+  public_enquiry_slug?: string | null;
+  payment_options?: BusinessPaymentOptions;
   grace_period_enabled_at: string | null;
   grace_period_days: number;
   attendance_qr_token: string;
@@ -182,6 +192,16 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
   const [featureBusy, setFeatureBusy] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
 
+  // Public Website & Super Admin-controlled Public Username state
+  const [publicUsernameDraft, setPublicUsernameDraft] = useState("");
+  const [checkingPublicUsername, setCheckingPublicUsername] = useState(false);
+  const [publicUsernameStatus, setPublicUsernameStatus] = useState<{
+    checked: boolean;
+    available: boolean;
+    message: string;
+  } | null>(null);
+  const [copiedPublicUrl, setCopiedPublicUrl] = useState(false);
+
   // Modals
   const [resetPwOpen, setResetPwOpen] = useState(false);
   const [pwForm, setPwForm] = useState({ newPassword: "", confirmPassword: "" });
@@ -254,6 +274,8 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         upiId: payload.business.upi_id || "",
         upiName: payload.business.upi_name || "",
       });
+      setPublicUsernameDraft(payload.business.public_username || "");
+      setPublicUsernameStatus(null);
 
       if (plansRes.ok) {
         const planData = await plansRes.json();
@@ -320,7 +342,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not save business information.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       await loadDetails();
       showNotice("success", "Business and owner information updated.");
     } catch {
@@ -345,7 +367,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not update account status.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       await loadDetails();
       showNotice(
         "success",
@@ -373,7 +395,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not update feature access.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       await loadDetails();
       showNotice("success", successText);
     } catch {
@@ -449,7 +471,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not process renewal.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setRenewOpen(false);
       await loadDetails();
       showNotice(
@@ -487,7 +509,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         showNotice("error", body?.error || "Could not record payment.");
         return;
       }
-      window.dispatchEvent(new Event("waikora:admin-updated"));
+      window.dispatchEvent(new Event("memsubs:admin-updated"));
       setPaymentOpen(false);
       setPaymentForm((prev) => ({ ...prev, referenceNo: "", notes: "" }));
       await loadDetails();
@@ -538,7 +560,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
     .reduce((sum, p) => sum + p.amount, 0);
 
   const appOrigin =
-    typeof window !== "undefined" ? window.location.origin : "https://waikora.com";
+    typeof window !== "undefined" ? window.location.origin : "https://memsubs.plansubs.com";
   const qrCheckInUrl = business.attendance_qr_token
     ? `${appOrigin}/a/${business.attendance_qr_token}`
     : "";
@@ -549,11 +571,11 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
       <div className="flex items-center justify-between gap-3">
         <Link
           href="/super-admin/businesses"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#716879] hover:text-[#581C87] transition"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5F5768] hover:text-[#581C87] transition"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Businesses
         </Link>
-        <span className="text-xs font-mono text-[#716879]">{business.business_code}</span>
+        <span className="text-xs font-mono text-[#5F5768]">{business.business_code}</span>
       </div>
 
       {feedback && (
@@ -598,7 +620,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     {business.subscription_plan}
                   </Badge>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#716879]">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F5768]">
                   <span className="inline-flex items-center gap-1">
                     <User className="w-3.5 h-3.5 text-[#9333EA]" />
                     {business.owner_name || business.business_admin.full_name}
@@ -704,13 +726,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Current SaaS Plan
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-[#581C87]">
                   {business.subscription_plan}
                 </div>
-                <div className="mt-1 text-xs text-[#716879] capitalize">
+                <div className="mt-1 text-xs text-[#5F5768] capitalize">
                   Category: {business.category}
                 </div>
               </CardContent>
@@ -719,7 +741,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                     Member Capacity
                   </div>
                   {business.member_limit_override ? (
@@ -733,8 +755,8 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   if (!cap || cap.status === "unavailable" || cap.member_count === null) {
                     return (
                       <>
-                        <div className="mt-1.5 text-xl font-bold text-[#716879]">Unavailable</div>
-                        <div className="mt-1 text-xs text-[#716879]">
+                        <div className="mt-1.5 text-xl font-bold text-[#5F5768]">Unavailable</div>
+                        <div className="mt-1 text-xs text-[#5F5768]">
                           Could not confirm member capacity from backend.
                         </div>
                       </>
@@ -746,7 +768,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                         <div className="mt-1.5 text-xl font-bold text-[#18121F] tabular-nums">
                           {cap.member_count} / Unlimited
                         </div>
-                        <div className="mt-1 text-xs text-[#716879]">
+                        <div className="mt-1 text-xs text-[#5F5768]">
                           No member limit configured for this package
                         </div>
                       </>
@@ -765,7 +787,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                       ? "font-semibold text-rose-600"
                       : cap.status === "upgrade_90" || cap.status === "warning_80"
                         ? "font-semibold text-amber-700"
-                        : "text-[#716879]";
+                        : "text-[#5F5768]";
                   return (
                     <>
                       <div className="mt-1.5 text-xl font-bold text-[#18121F] tabular-nums">
@@ -791,7 +813,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   License Valid Till
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-[#18121F]">
@@ -799,7 +821,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     ? formatDate(business.subscription_end_date)
                     : "Not set"}
                 </div>
-                <div className="mt-1 text-xs text-[#716879]">
+                <div className="mt-1 text-xs text-[#5F5768]">
                   Started{" "}
                   {business.subscription_start_date
                     ? formatDate(business.subscription_start_date)
@@ -810,13 +832,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Total SaaS Fees Paid
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-emerald-700">
                   {formatCurrency(totalPaid)}
                 </div>
-                <div className="mt-1 text-xs text-[#716879]">
+                <div className="mt-1 text-xs text-[#5F5768]">
                   {pendingAmount > 0
                     ? `${formatCurrency(pendingAmount)} pending`
                     : `${payments.length} recorded invoice(s)`}
@@ -826,7 +848,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
             <Card className="border-[#EAE5EF] bg-white">
               <CardContent className="p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5F5768]">
                   Attendance Module
                 </div>
                 <div className="mt-1.5 text-xl font-bold text-[#18121F]">
@@ -873,7 +895,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               </CardHeader>
               <CardContent className="p-5 pt-0 space-y-2.5">
                 {payments.length === 0 ? (
-                  <p className="text-xs text-[#716879] py-6 text-center">
+                  <p className="text-xs text-[#5F5768] py-6 text-center">
                     No SaaS payments recorded for this business yet.
                   </p>
                 ) : (
@@ -884,7 +906,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     >
                       <div>
                         <div className="font-semibold text-[#18121F]">{p.invoice_number}</div>
-                        <div className="text-[11px] text-[#716879]">
+                        <div className="text-[11px] text-[#5F5768]">
                           {formatDate(p.paid_at)} • {p.payment_method.toUpperCase()}
                         </div>
                       </div>
@@ -925,7 +947,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               </CardHeader>
               <CardContent className="p-5 pt-0 space-y-2.5">
                 {logs.length === 0 ? (
-                  <p className="text-xs text-[#716879] py-6 text-center">
+                  <p className="text-xs text-[#5F5768] py-6 text-center">
                     No audit activity recorded yet.
                   </p>
                 ) : (
@@ -936,17 +958,24 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[#18121F]">{log.action}</span>
-                        <span className="text-[10px] text-[#716879]">
+                        <span className="text-[10px] text-[#5F5768]">
                           {formatDate(log.created_at)}
                         </span>
                       </div>
-                      <p className="text-[#716879] mt-0.5">{log.description}</p>
+                      <p className="text-[#5F5768] mt-0.5">{log.description}</p>
                     </div>
                   ))
                 )}
               </CardContent>
             </Card>
           </div>
+
+          <BusinessMemberErasurePanel
+            businessId={business.id}
+            businessCode={business.business_code}
+            businessName={business.name}
+            onPurged={loadDetails}
+          />
         </TabsContent>
 
         {/* TAB 2: BUSINESS & OWNER INFO */}
@@ -957,7 +986,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <Building2 className="w-4 h-4 text-[#581C87]" />
                 Business & Owner Information
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Edit tenant business details, contact information, and UPI collection settings.
               </CardDescription>
             </CardHeader>
@@ -1069,7 +1098,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <Card className="border-[#EAE5EF] bg-white">
             <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#716879]">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#5F5768]">
                   Active Subscription Details
                 </div>
                 <div className="mt-1 flex items-center gap-2.5 flex-wrap">
@@ -1080,7 +1109,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     {isExpired ? "Expired" : "Active"}
                   </Badge>
                 </div>
-                <div className="mt-1 text-xs text-[#716879]">
+                <div className="mt-1 text-xs text-[#5F5768]">
                   Period:{" "}
                   <strong className="text-[#18121F]">
                     {business.subscription_start_date
@@ -1120,7 +1149,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               <CardTitle className="text-sm font-semibold text-[#18121F]">
                 Subscription & Renewal History
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Every renewal and plan change creates a new historical record without overwriting past periods.
               </CardDescription>
             </CardHeader>
@@ -1139,7 +1168,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <TableBody>
                   {subscriptions.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-xs text-[#716879]">
+                      <TableCell colSpan={6} className="text-center py-8 text-xs text-[#5F5768]">
                         No subscription history rows recorded yet.
                       </TableCell>
                     </TableRow>
@@ -1149,7 +1178,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                         <TableCell className="font-semibold text-xs text-[#18121F]">
                           {sub.plan_name}
                         </TableCell>
-                        <TableCell className="text-xs capitalize text-[#716879]">
+                        <TableCell className="text-xs capitalize text-[#5F5768]">
                           {(sub.action_type || "initial").replace("_", " ")}
                         </TableCell>
                         <TableCell className="text-xs text-[#18121F]">
@@ -1189,7 +1218,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-[#18121F]">SaaS Payment History</h3>
-              <p className="text-xs text-[#716879]">
+              <p className="text-xs text-[#5F5768]">
                 Platform billing invoices strictly isolated from tenant member payments.
               </p>
             </div>
@@ -1219,7 +1248,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <TableBody>
                   {payments.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-xs text-[#716879]">
+                      <TableCell colSpan={7} className="text-center py-8 text-xs text-[#5F5768]">
                         No SaaS payments recorded for this business yet.
                       </TableCell>
                     </TableRow>
@@ -1229,13 +1258,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                         <TableCell className="text-xs font-mono font-semibold text-[#18121F]">
                           {p.invoice_number}
                         </TableCell>
-                        <TableCell className="text-xs text-[#716879]">
+                        <TableCell className="text-xs text-[#5F5768]">
                           {formatDate(p.paid_at)}
                         </TableCell>
                         <TableCell className="text-xs uppercase text-[#18121F]">
                           {p.payment_method.replace("_", " ")}
                         </TableCell>
-                        <TableCell className="text-xs font-mono text-[#716879]">
+                        <TableCell className="text-xs font-mono text-[#5F5768]">
                           {p.reference_no || "—"}
                         </TableCell>
                         <TableCell className="text-xs font-bold text-[#581C87]">
@@ -1281,7 +1310,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               <CardTitle className="text-sm font-semibold text-[#18121F] flex items-center gap-2">
                 <Shield className="w-4 h-4 text-[#581C87]" /> Account Information
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Login credentials, account status, and workspace access controls for {business.name}.
               </CardDescription>
             </CardHeader>
@@ -1299,7 +1328,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   </Badge>
                 </div>
 
-                <div className="space-y-2 text-xs text-[#716879]">
+                <div className="space-y-2 text-xs text-[#5F5768]">
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-[#EAE5EF] bg-white px-3 py-2">
                     <div>
                       <div className="text-[10px] font-medium uppercase tracking-wider text-[#9B93A3]">
@@ -1400,7 +1429,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
               <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-2">
                 <div className="text-xs font-semibold text-[#18121F]">Workspace Access Control</div>
-                <p className="text-xs text-[#716879] leading-relaxed">
+                <p className="text-xs text-[#5F5768] leading-relaxed">
                   Suspending a business blocks its Business Admin from accessing the dashboard while
                   safely preserving all members, payments, leads, and attendance history.
                 </p>
@@ -1437,7 +1466,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
             </CardHeader>
             <CardContent className="p-5 pt-0 space-y-2.5">
               {logs.length === 0 ? (
-                <p className="text-xs text-[#716879] py-6 text-center">
+                <p className="text-xs text-[#5F5768] py-6 text-center">
                   No activity entries recorded for this business yet.
                 </p>
               ) : (
@@ -1448,9 +1477,9 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   >
                     <div>
                       <span className="font-semibold text-[#18121F]">{log.action}</span>
-                      <p className="text-[#716879] mt-0.5">{log.description}</p>
+                      <p className="text-[#5F5768] mt-0.5">{log.description}</p>
                     </div>
-                    <div className="text-[11px] text-[#716879] whitespace-nowrap flex items-center gap-1.5 shrink-0">
+                    <div className="text-[11px] text-[#5F5768] whitespace-nowrap flex items-center gap-1.5 shrink-0">
                       <Clock className="w-3 h-3" />
                       {formatDate(log.created_at)} • {log.user_name}
                     </div>
@@ -1459,6 +1488,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
               )}
             </CardContent>
           </Card>
+
         </TabsContent>
 
         {/* TAB 6: FEATURE ACCESS */}
@@ -1469,7 +1499,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <Sliders className="w-4 h-4 text-[#581C87]" />
                 Feature Access
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Manage which optional features are available to this business. Existing records are retained when a feature is disabled.
               </CardDescription>
             </CardHeader>
@@ -1480,12 +1510,12 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   <div className="text-sm font-semibold text-[#18121F]">
                       Attendance
                   </div>
-                  <p className="text-xs text-[#716879] mt-0.5">
+                  <p className="text-xs text-[#5F5768] mt-0.5">
                       Controls manual and QR check-in access for this business.
                   </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-medium text-[#716879]">
+                    <span className="text-xs font-medium text-[#5F5768]">
                       {business.attendance_enabled ? "Enabled" : "Disabled"}
                     </span>
                     <FeatureToggle
@@ -1506,12 +1536,12 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   <div className="flex items-center justify-between gap-4 rounded-xl border border-[#EAE5EF] p-4">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#18121F]">Manual check-in</div>
-                      <p className="text-xs text-[#716879] mt-0.5">
+                      <p className="text-xs text-[#5F5768] mt-0.5">
                         Staff can record attendance at the front desk.
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-medium text-[#716879]">
+                      <span className="text-xs font-medium text-[#5F5768]">
                         {business.attendance_enabled && business.manual_attendance_enabled
                           ? "Enabled"
                           : "Disabled"}
@@ -1533,12 +1563,12 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   <div className="flex items-center justify-between gap-4 rounded-xl border border-[#EAE5EF] p-4">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#18121F]">QR check-in</div>
-                      <p className="text-xs text-[#716879] mt-0.5">
+                      <p className="text-xs text-[#5F5768] mt-0.5">
                         Members can check in using the business QR code.
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-medium text-[#716879]">
+                      <span className="text-xs font-medium text-[#5F5768]">
                         {business.attendance_enabled && business.qr_attendance_enabled
                           ? "Enabled"
                           : "Disabled"}
@@ -1561,19 +1591,88 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
 
               {/* Usage Visibility */}
               <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#716879]">
+                <span className="text-[#5F5768]">
                   Recorded Attendance Entries:{" "}
                   <strong className="text-[#18121F]">
                     {business.attendance_records_count ?? 0}
                   </strong>
                 </span>
-                <span className="text-[#716879]">
+                <span className="text-[#5F5768]">
                   Last Check-In:{" "}
                   <strong className="text-[#18121F]">
                     {business.last_attendance_at ? formatDate(business.last_attendance_at) : "No check-ins yet"}
                   </strong>
                 </span>
               </div>
+
+              {/* Payment Options (Super Admin Controlled) */}
+              <section className="rounded-2xl border border-[#EAE5EF] bg-white p-4 space-y-3">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#581C87]">
+                    Payment Options Enabled for This Business
+                  </h4>
+                  <p className="text-xs text-[#5F5768] mt-0.5">
+                    Control which payment collection methods appear in Business Admin Settings and payment modals.
+                  </p>
+                </div>
+                {(() => {
+                  const payOpts = normalizeBusinessPaymentOptions(business.payment_options);
+                  const items: Array<{
+                    key: keyof BusinessPaymentOptions;
+                    label: string;
+                    description: string;
+                  }> = [
+                    {
+                      key: "upi_enabled",
+                      label: "Direct UPI Collection (Zero Gateway Fee)",
+                      description:
+                        "Shows UPI VPA, Merchant Display Name, Static UPI QR upload in Business Settings, and Pay via UPI QR buttons.",
+                    },
+                    {
+                      key: "cash_enabled",
+                      label: "Cash Payments",
+                      description: "Allow recording cash payments in member registration and renewals.",
+                    },
+                  ];
+                  return (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {items.map((item) => {
+                        const checked = payOpts[item.key];
+                        return (
+                          <div
+                            key={item.key}
+                            className="flex items-start justify-between gap-3 rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-3.5"
+                          >
+                            <div className="space-y-0.5">
+                              <div className="text-xs font-semibold text-[#18121F]">
+                                {item.label}
+                              </div>
+                              <p className="text-[11px] text-[#5F5768] leading-relaxed">
+                                {item.description}
+                              </p>
+                            </div>
+                            <FeatureToggle
+                              label={`Toggle ${item.label}`}
+                              checked={checked}
+                              disabled={featureBusy}
+                              onChange={() => {
+                                const nextOptions: BusinessPaymentOptions = {
+                                  ...payOpts,
+                                  [item.key]: !checked,
+                                };
+                                handleFeatureUpdate(
+                                  { paymentOptions: nextOptions },
+                                  `${item.label} ${!checked ? "enabled" : "disabled"} for ${business.name}.`
+                                );
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </section>
 
               {/* Business QR Code Management */}
               {business.attendance_enabled && business.qr_attendance_enabled && qrCheckInUrl && (
@@ -1591,7 +1690,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                     <div className="rounded-lg border border-[#EAE5EF] bg-white px-3 py-2 text-xs font-mono text-[#18121F] break-all">
                       {qrCheckInUrl}
                     </div>
-                    <p className="text-[11px] text-[#716879]">
+                    <p className="text-[11px] text-[#5F5768]">
                       Note: Static QR codes provide fast self-service check-in via mobile number + last 4 digits PIN,
                       but do not guarantee physical presence on premises. Regenerate the QR code immediately if a link is leaked.
                     </p>
@@ -1641,7 +1740,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <CalendarClock className="w-4 h-4 text-[#581C87]" />
                 Membership Pause
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Availability for this business is controlled by Super Admin. Business Admins configure their own pause limits in Business Settings.
               </CardDescription>
             </CardHeader>
@@ -1656,13 +1755,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         business.membership_pause_enabled
                           ? "bg-emerald-50 text-emerald-700"
-                          : "bg-[#F3EFF7] text-[#716879]"
+                          : "bg-[#F3EFF7] text-[#5F5768]"
                       }`}
                     >
                       {business.membership_pause_enabled ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#716879]">
+                  <p className="mt-1 text-xs text-[#5F5768]">
                     {business.membership_pause_enabled
                       ? "Business Admins can choose whether to use Membership Pause."
                       : "Disabled by default. Enabling this makes the option available in Business Settings."}
@@ -1694,7 +1793,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   }
                 />
               </div>
-              <p className="mt-3 text-xs text-[#716879]">
+              <p className="mt-3 text-xs text-[#5F5768]">
                 Disabling availability keeps all pause history and does not modify existing membership records.
               </p>
             </CardContent>
@@ -1706,7 +1805,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <CalendarClock className="w-4 h-4 text-[#581C87]" />
                 Grace Period
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
+              <CardDescription className="text-xs text-[#5F5768]">
                 Availability for this business is controlled separately from Membership Pause.
               </CardDescription>
             </CardHeader>
@@ -1721,13 +1820,13 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         business.grace_period_enabled
                           ? "bg-emerald-50 text-emerald-700"
-                          : "bg-[#F3EFF7] text-[#716879]"
+                          : "bg-[#F3EFF7] text-[#5F5768]"
                       }`}
                     >
                       {business.grace_period_enabled ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#716879]">
+                  <p className="mt-1 text-xs text-[#5F5768]">
                     {business.grace_period_enabled
                       ? "Business Admins can configure the duration for membership cycles created after activation."
                       : "Disabled by default. Existing membership records and expiry dates are retained."}
@@ -1759,7 +1858,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   }
                 />
               </div>
-              <p className="mt-3 text-xs text-[#716879]">
+              <p className="mt-3 text-xs text-[#5F5768]">
                 Re-enabling starts a new eligibility boundary; memberships created before that time will not enter Grace Period.
               </p>
             </CardContent>
@@ -1770,23 +1869,23 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                 <User className="w-4 h-4 text-[#581C87]" />
                 Leads Management
               </CardTitle>
-              <CardDescription className="text-xs text-[#716879]">
-                Independently control Leads and the Public Enquiry Form for this business.
+              <CardDescription className="text-xs text-[#5F5768]">
+                Control access to the Leads pipeline and enquiry follow-ups for this business.
               </CardDescription>
             </CardHeader>
-            <CardContent className="p-5 pt-2">
+            <CardContent className="p-5 pt-2 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl bg-[#FAFAFC] p-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-[#18121F]">Feature availability</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#716879]"}`}>
-                      {business.leads_management_enabled ? "Enabled" : "Disabled"}
+                    <span className="text-sm font-semibold text-[#18121F]">Leads Management</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.leads_management_enabled !== false ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
+                      {business.leads_management_enabled !== false ? "Enabled" : "Disabled"}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#716879]">
-                    {business.leads_management_enabled
-                      ? "Leads, Public Enquiry configuration, and submissions are available."
-                      : "Leads and Public Enquiry submissions are blocked. Existing records and settings are retained."}
+                  <p className="mt-1 text-xs text-[#5F5768]">
+                    {business.leads_management_enabled !== false
+                      ? "Leads pipeline and follow-ups are available for this business."
+                      : "Leads Management is disabled. Existing lead records remain preserved."}
                   </p>
                 </div>
                 <FeatureToggle
@@ -1795,10 +1894,215 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
                   disabled={featureBusy}
                   onChange={() =>
                     handleFeatureUpdate(
-                      { leadsManagementEnabled: !business.leads_management_enabled },
-                      `Leads Management ${!business.leads_management_enabled ? "enabled" : "disabled"} for ${business.name}. Existing leads and enquiry history are retained.`
+                      { leadsManagementEnabled: !(business.leads_management_enabled !== false) },
+                      `Leads Management ${business.leads_management_enabled === false ? "enabled" : "disabled"} for ${business.name}. Existing leads remain preserved.`
                     )
                   }
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* PUBLIC WEBSITE & SUPER ADMIN-CONTROLLED PUBLIC USERNAME */}
+          <Card className="border-[#EAE5EF] bg-white">
+            <CardHeader className="p-5 pb-3">
+              <CardTitle className="text-base font-semibold text-[#18121F] flex items-center gap-2">
+                <Globe className="w-4 h-4 text-[#581C87]" />
+                Public Website
+              </CardTitle>
+              <CardDescription className="text-xs text-[#5F5768]">
+                Assign the business&apos;s public URL username and control Public Website access. The enquiry form is built directly into the Public Website.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-5 pt-2 space-y-4">
+              {/* Step 1: Super Admin Exclusive Public Username Management */}
+              <div className="rounded-xl border border-[#EAE5EF] bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-semibold text-[#18121F]">
+                      1. Public Username &amp; URL (Super Admin Only)
+                    </h4>
+                    <p className="text-[11px] text-[#5F5768]">
+                      Lowercase letters, numbers, and hyphens only (3–50 chars, no @ or spaces). Business Admin cannot edit this username.
+                    </p>
+                  </div>
+                  {business.public_username && (
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      /{business.public_username}
+                    </Badge>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="flex flex-1 items-center rounded-lg border border-[#EAE5EF] bg-white overflow-hidden focus-within:border-[#9333EA] focus-within:ring-2 focus-within:ring-[#A855F7]/25">
+                    <span className="bg-[#FAFAFC] px-2.5 py-2 text-xs text-[#716879] border-r border-[#EAE5EF] shrink-0">
+                      /
+                    </span>
+                    <input
+                      type="text"
+                      value={publicUsernameDraft}
+                      onChange={(e) => {
+                        setPublicUsernameDraft(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
+                        setPublicUsernameStatus(null);
+                      }}
+                      placeholder="Enter username (e.g. elitefitness)"
+                      className="h-9 w-full bg-white px-2.5 text-xs font-mono text-[#18121F] placeholder:font-sans placeholder:text-[#9B93A3] focus:outline-none"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={checkingPublicUsername || !publicUsernameDraft.trim()}
+                    onClick={async () => {
+                      setCheckingPublicUsername(true);
+                      setPublicUsernameStatus(null);
+                      try {
+                        const res = await fetch(
+                          `/api/admin/businesses/check-username?username=${encodeURIComponent(publicUsernameDraft.trim())}&excludeBusinessId=${encodeURIComponent(businessId)}`
+                        );
+                        const body = (await res.json().catch(() => ({}))) as {
+                          valid?: boolean;
+                          available?: boolean;
+                          error?: string;
+                          username?: string;
+                        };
+                        if (body.valid && body.available) {
+                          setPublicUsernameStatus({
+                            checked: true,
+                            available: true,
+                            message: `"${body.username}" is available.`,
+                          });
+                        } else {
+                          setPublicUsernameStatus({
+                            checked: true,
+                            available: false,
+                            message: body.error || "Username is not available.",
+                          });
+                        }
+                      } catch {
+                        setPublicUsernameStatus({
+                          checked: true,
+                          available: false,
+                          message: "Could not check availability right now.",
+                        });
+                      } finally {
+                        setCheckingPublicUsername(false);
+                      }
+                    }}
+                    className="h-9 text-xs shrink-0"
+                  >
+                    {checkingPublicUsername ? "Checking…" : "Check Availability"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      featureBusy ||
+                      !publicUsernameDraft.trim() ||
+                      publicUsernameDraft.trim() === (business.public_username || "")
+                    }
+                    onClick={() =>
+                      handleFeatureUpdate(
+                        { publicUsername: publicUsernameDraft.trim() },
+                        `Public username updated to "/${publicUsernameDraft.trim()}" for ${business.name}.`
+                      )
+                    }
+                    className="h-9 text-xs shrink-0"
+                  >
+                    Save Username
+                  </Button>
+                </div>
+
+                {publicUsernameStatus && (
+                  <p
+                    className={`text-xs font-medium ${
+                      publicUsernameStatus.available ? "text-emerald-700" : "text-rose-700"
+                    }`}
+                  >
+                    {publicUsernameStatus.message}
+                  </p>
+                )}
+
+                {business.public_username && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAE5EF] bg-[#FAFAFC] px-3 py-2 text-xs">
+                    <span className="font-mono text-[#581C87] truncate">
+                      {typeof window !== "undefined"
+                        ? `${window.location.origin}/${business.public_username}`
+                        : `/${business.public_username}`}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-[11px] gap-1"
+                        onClick={() => {
+                          const url =
+                            typeof window !== "undefined"
+                              ? `${window.location.origin}/${business.public_username}`
+                              : `/${business.public_username}`;
+                          navigator.clipboard?.writeText(url);
+                          setCopiedPublicUrl(true);
+                          window.setTimeout(() => setCopiedPublicUrl(false), 2000);
+                        }}
+                      >
+                        {copiedPublicUrl ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" /> Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" /> Copy URL
+                          </>
+                        )}
+                      </Button>
+                      <a
+                        href={`/${business.public_username}?preview=1`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[#EAE5EF] bg-white px-2.5 text-[11px] font-medium text-[#18121F] hover:bg-[#FAF7FC]"
+                      >
+                        <ExternalLink className="w-3 h-3 text-[#581C87]" /> Preview
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Step 2: Master Feature Availability Toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl bg-[#FAFAFC] p-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-[#18121F]">2. Public Website Access</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.public_website_enabled ? "bg-emerald-50 text-emerald-700" : "bg-[#F3EFF7] text-[#5F5768]"}`}>
+                      {business.public_website_enabled ? "Enabled" : "Disabled"}
+                    </span>
+                    {business.public_website_enabled && (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${business.public_website_published ? "bg-purple-50 text-[#581C87]" : "bg-amber-50 text-amber-800"}`}>
+                        {business.public_website_published ? "Published" : "Unpublished"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-[#5F5768]">
+                    {!business.public_username
+                      ? "Save a unique public username in Step 1 to enable Public Website."
+                      : business.public_website_enabled
+                        ? "Enabled. Business Admin can configure website content and publish/unpublish it. Both Super Admin access and Business Admin publication are required for public visitors."
+                        : "Disabled by Super Admin. Public website is inaccessible; all saved content, images, and username remain preserved."}
+                  </p>
+                </div>
+                <FeatureToggle
+                  label="Public Website availability"
+                  checked={business.public_website_enabled === true}
+                  disabled={featureBusy || (!business.public_website_enabled && !business.public_username)}
+                  onChange={() => {
+                    const nextEnabled = !business.public_website_enabled;
+                    handleFeatureUpdate(
+                      { publicWebsiteEnabled: nextEnabled },
+                      `Public Website ${nextEnabled ? "enabled" : "disabled"} for ${business.name}. Saved website settings remain preserved.`
+                    );
+                  }}
                 />
               </div>
             </CardContent>
@@ -1810,7 +2114,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
       <Dialog open={resetPwOpen} onOpenChange={setResetPwOpen}>
         <DialogHeader>
           <DialogTitle className="text-[#18121F]">Reset Business Admin Password</DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Set a new password for <strong>{business.name}</strong> (@
             {business.business_admin.username || "admin"}).
           </DialogDescription>
@@ -1865,7 +2169,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
           <DialogTitle className="text-[#18121F]">
             {renewMode === "plan_change" ? "Change Subscription Plan" : "Renew Subscription"}
           </DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Creates a new subscription history record for {business.name} without overwriting past cycles.
           </DialogDescription>
         </DialogHeader>
@@ -1994,7 +2298,7 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
       <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
         <DialogHeader>
           <DialogTitle className="text-[#18121F]">Record SaaS Payment</DialogTitle>
-          <DialogDescription className="text-[#716879]">
+          <DialogDescription className="text-[#5F5768]">
             Log a SaaS payment for {business.name}.
           </DialogDescription>
         </DialogHeader>
@@ -2092,34 +2396,34 @@ export function BusinessDetailsView({ businessId }: { businessId: string }) {
         {receiptPayment && (
           <div className="space-y-4">
             <DialogHeader>
-              <DialogTitle className="text-[#18121F]">WAIKORA SaaS Invoice Receipt</DialogTitle>
-              <DialogDescription className="text-[#716879]">
+              <DialogTitle className="text-[#18121F]">MemSubs SaaS Invoice Receipt</DialogTitle>
+              <DialogDescription className="text-[#5F5768]">
                 {receiptPayment.invoice_number} • {formatDate(receiptPayment.paid_at)}
               </DialogDescription>
             </DialogHeader>
             <div className="rounded-xl border border-[#EAE5EF] bg-[#FAFAFC] p-4 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-[#716879]">Business</span>
+                <span className="text-[#5F5768]">Business</span>
                 <span className="font-semibold text-[#18121F]">{receiptPayment.business_name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Plan</span>
+                <span className="text-[#5F5768]">Plan</span>
                 <span className="font-semibold text-[#18121F]">
                   {receiptPayment.plan_name || business.subscription_plan}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Method</span>
+                <span className="text-[#5F5768]">Method</span>
                 <span className="uppercase text-[#18121F]">
                   {receiptPayment.payment_method.replace("_", " ")}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Reference</span>
+                <span className="text-[#5F5768]">Reference</span>
                 <span className="font-mono text-[#18121F]">{receiptPayment.reference_no || "—"}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#716879]">Status</span>
+                <span className="text-[#5F5768]">Status</span>
                 <span className="capitalize font-semibold text-[#18121F]">
                   {receiptPayment.status}
                 </span>

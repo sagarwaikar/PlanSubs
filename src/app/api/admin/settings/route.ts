@@ -3,10 +3,13 @@ import { requireApiRole } from "@/lib/supabase/auth";
 import {
   getAdminPlatformSettings,
   listAdminActivityLogs,
+  listAdminBusinesses,
   listAdminSaasPlans,
   updateAdminPlatformSettings,
 } from "@/lib/admin-server";
 import { isDevAuthEnabled } from "@/lib/dev-auth";
+import { getPrismaClient, isMysqlConfigured } from "@/lib/db";
+import type { PlatformGlobalFeatures } from "@/types";
 import {
   noStoreJson,
   readJsonBodyWithLimit,
@@ -17,19 +20,44 @@ export async function GET() {
   const auth = await requireApiRole("super_admin");
   if (auth.response) return auth.response;
 
-  const [settings, plans, logs] = await Promise.all([
+  const [settings, plans, logs, businesses] = await Promise.all([
     getAdminPlatformSettings(),
     listAdminSaasPlans(),
     listAdminActivityLogs(undefined, 100),
+    listAdminBusinesses(),
   ]);
+
+  const planBusinessCounts: Record<string, number> = {};
+  const planIdByNormalizedName = new Map<string, string>();
+  for (const plan of plans) {
+    planBusinessCounts[plan.id] = 0;
+    const key = plan.name.trim().toLowerCase();
+    if (key && !planIdByNormalizedName.has(key)) {
+      planIdByNormalizedName.set(key, plan.id);
+    }
+  }
+  for (const biz of businesses) {
+    const lifecycle = biz.account_lifecycle_status || "active";
+    if (lifecycle === "archived" || biz.account_status === "suspended" || biz.status === "suspended") {
+      continue;
+    }
+    if (biz.subscription_status === "expired") continue;
+    const planKey = (biz.subscription_plan || "").trim().toLowerCase();
+    const matchedPlanId = planIdByNormalizedName.get(planKey);
+    if (matchedPlanId) {
+      planBusinessCounts[matchedPlanId] = (planBusinessCounts[matchedPlanId] ?? 0) + 1;
+    }
+  }
 
   return noStoreJson({
     settings,
     plans,
+    planBusinessCounts,
     logs,
     security: {
       demoAuthEnabled: isDevAuthEnabled(),
       signedSessionCookies: true,
+      mysqlConfigured: isMysqlConfigured(),
       supabaseConfigured: Boolean(
         process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
       ),
@@ -99,6 +127,36 @@ export async function PATCH(request: NextRequest) {
     Number.isFinite(body.session_timeout_days)
   ) {
     updates.session_timeout_days = Math.min(90, Math.max(1, Math.round(body.session_timeout_days)));
+  }
+  if (body.global_features && typeof body.global_features === "object" && !Array.isArray(body.global_features)) {
+    const gf = body.global_features as Record<string, unknown>;
+    const attendanceEnabled = gf.attendance_enabled !== false;
+    const normalized: PlatformGlobalFeatures = {
+      attendance_enabled: attendanceEnabled,
+      qr_attendance_enabled: attendanceEnabled && gf.qr_attendance_enabled === true,
+      manual_attendance_enabled: attendanceEnabled && gf.manual_attendance_enabled !== false,
+      membership_pause_enabled: gf.membership_pause_enabled === true,
+      grace_period_enabled: gf.grace_period_enabled === true,
+      leads_management_enabled: gf.leads_management_enabled !== false,
+    };
+    updates.global_features = normalized;
+
+    if (body.apply_global_features_to_all === true && isMysqlConfigured()) {
+      const prisma = getPrismaClient();
+      if (prisma) {
+        await prisma.business.updateMany({
+          where: { accountLifecycleStatus: { not: "archived" } },
+          data: {
+            attendanceEnabled: normalized.attendance_enabled,
+            qrAttendanceEnabled: normalized.qr_attendance_enabled,
+            manualAttendanceEnabled: normalized.manual_attendance_enabled,
+            membershipPauseEnabled: normalized.membership_pause_enabled,
+            gracePeriodEnabled: normalized.grace_period_enabled,
+            leadsManagementEnabled: normalized.leads_management_enabled,
+          },
+        });
+      }
+    }
   }
 
   const updated = await updateAdminPlatformSettings(

@@ -8,7 +8,7 @@ export interface BrandThemePreset extends BrandThemeConfig {
 }
 
 export const DEFAULT_BRAND_THEME: BrandThemeConfig = {
-  preset: "waikora-purple",
+  preset: "memsubs-purple",
   primary: "#581C87",
   primaryHover: "#3B0764",
   secondary: "#9333EA",
@@ -19,76 +19,16 @@ export const DEFAULT_BRAND_THEME: BrandThemeConfig = {
 
 export const CURATED_BRAND_THEMES: BrandThemePreset[] = [
   {
-    id: "waikora-purple",
-    preset: "waikora-purple",
-    label: "WAIKORA Purple",
-    tagline: "Default signature SaaS palette",
+    id: "memsubs-purple",
+    preset: "memsubs-purple",
+    label: "MemSubs Purple",
+    tagline: "Official signature SaaS brand palette",
     primary: "#581C87",
     primaryHover: "#3B0764",
     secondary: "#9333EA",
     accent: "#A855F7",
     sidebar: "#241238",
     mode: "default",
-  },
-  {
-    id: "crimson-power",
-    preset: "crimson-power",
-    label: "Crimson Power",
-    tagline: "Bold energy for gyms & CrossFit",
-    primary: "#9F1239",
-    primaryHover: "#881337",
-    secondary: "#E11D48",
-    accent: "#FB7185",
-    sidebar: "#2B0F19",
-    mode: "preset",
-  },
-  {
-    id: "ocean-cobalt",
-    preset: "ocean-cobalt",
-    label: "Ocean Cobalt",
-    tagline: "Focused clarity for coaching & academies",
-    primary: "#1D4ED8",
-    primaryHover: "#1E3A8A",
-    secondary: "#2563EB",
-    accent: "#60A5FA",
-    sidebar: "#0F1D3A",
-    mode: "preset",
-  },
-  {
-    id: "emerald-wellness",
-    preset: "emerald-wellness",
-    label: "Emerald Wellness",
-    tagline: "Calm balance for yoga & wellness studios",
-    primary: "#047857",
-    primaryHover: "#065F46",
-    secondary: "#059669",
-    accent: "#34D399",
-    sidebar: "#0B2920",
-    mode: "preset",
-  },
-  {
-    id: "amber-rhythm",
-    preset: "amber-rhythm",
-    label: "Amber Rhythm",
-    tagline: "Warm vitality for dance, music & sports",
-    primary: "#B45309",
-    primaryHover: "#92400E",
-    secondary: "#D97706",
-    accent: "#F59E0B",
-    sidebar: "#2B180B",
-    mode: "preset",
-  },
-  {
-    id: "obsidian-slate",
-    preset: "obsidian-slate",
-    label: "Obsidian Slate",
-    tagline: "Minimal elegance for libraries & studios",
-    primary: "#334155",
-    primaryHover: "#1E293B",
-    secondary: "#475569",
-    accent: "#94A3B8",
-    sidebar: "#131A24",
-    mode: "preset",
   },
 ];
 
@@ -250,7 +190,7 @@ export function sanitizeBrandTheme(raw: unknown): BrandThemeConfig {
   const obj = raw as Record<string, unknown>;
   const presetId = typeof obj.preset === "string" ? obj.preset.trim() : "";
 
-  if (obj.mode === "default" || presetId === "waikora-purple") {
+  if (obj.mode === "default" || presetId === "memsubs-purple") {
     const matched = CURATED_BRAND_THEMES[0];
     if (!isValidHexColor(obj.primary) || obj.primary.toUpperCase() === matched.primary) {
       return { ...DEFAULT_BRAND_THEME };
@@ -445,48 +385,13 @@ export async function processSafeLogoUpload(
   file: File,
   label = "Logo"
 ): Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }> {
-  const allowed = ["image/png", "image/jpeg", "image/webp"];
-  if (!allowed.includes(file.type.toLowerCase())) {
+  const { prepareImageForUpload } = await import("@/lib/image-upload-client");
+  const result = await prepareImageForUpload(file, "business_logo");
+  if (!result.ok) {
     return {
       ok: false,
-      error: `Please upload a PNG, JPG, or WEBP ${label.toLowerCase()} image (SVG files are blocked for security).`,
+      error: result.error.replace(/^Please choose an image/, `Please upload a ${label.toLowerCase()} image`),
     };
   }
-  if (file.size > 2 * 1024 * 1024) {
-    return { ok: false, error: `${label} file must be smaller than 2 MB.` };
-  }
-
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rawUrl = typeof reader.result === "string" ? reader.result : "";
-      if (!rawUrl) {
-        resolve({ ok: false, error: `Could not read ${label.toLowerCase()} image.` });
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 512;
-        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve({ ok: true, dataUrl: rawUrl });
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        const outType = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
-        const compressed = canvas.toDataURL(outType, 0.9);
-        resolve({ ok: true, dataUrl: compressed });
-      };
-      img.onerror = () => resolve({ ok: false, error: "Invalid or corrupted image file." });
-      img.src = rawUrl;
-    };
-    reader.onerror = () => resolve({ ok: false, error: "Failed to read file." });
-    reader.readAsDataURL(file);
-  });
+  return { ok: true, dataUrl: result.dataUrl };
 }

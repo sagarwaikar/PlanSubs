@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     const response = await fetch(nominatimUrl, {
       headers: {
         Accept: "application/json",
-        "User-Agent": "WAIKORA-Attendance-Locator/1.0 (https://waikora.com)",
+        "User-Agent": "MemSubs-Attendance-Locator/1.0 (https://memsubs.plansubs.com)",
       },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
