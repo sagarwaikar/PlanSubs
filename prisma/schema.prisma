@@ -161,6 +161,12 @@ model Business {
   publicPageMode              String    @default("enquiry_only") @map("public_page_mode") @db.VarChar(24)
   publicWebsiteConfig         Json?     @map("public_website_config")
 
+  // Branded A5 Payment Receipts & Birthday Reminders Feature Entitlements
+  paymentReceiptEnabled       Boolean   @default(false) @map("payment_receipt_enabled")
+  receiptBranding             Json?     @map("receipt_branding")
+  birthdayRemindersEnabled    Boolean   @default(false) @map("birthday_reminders_enabled")
+  birthdayRemindersActive     Boolean   @default(false) @map("birthday_reminders_active")
+
   // Archive / Lifecycle Audit Fields
   deletedAt                   DateTime? @map("deleted_at") @db.DateTime(3)
   deletedBy                   String?   @map("deleted_by") @db.VarChar(160)
@@ -193,6 +199,9 @@ model Business {
   exportLogs             ExportLog[]
   locationAudits         BusinessLocationAudit[]
   notifications          Notification[]
+  paymentReceipts        PaymentReceipt[]
+  birthdayReminderLogs   BirthdayReminderLog[]
+  closureRequests        BusinessClosureRequest[]
 
   @@index([accountLifecycleStatus])
   @@index([accountStatus, subscriptionStatus])
@@ -354,6 +363,8 @@ model Member {
   attendanceRecords   MemberAttendance[]
   attendanceAudits    MemberAttendanceAuditLog[]
   convertedFromLeads  Lead[]                     @relation("ConvertedLeadMember")
+  paymentReceipts     PaymentReceipt[]
+  birthdayReminders   BirthdayReminderLog[]
 
   @@unique([businessId, memberCode])
   @@index([businessId, status])
@@ -417,10 +428,11 @@ model MemberPayment {
   notes          String?  @db.Text
   paidAt         DateTime @default(now()) @map("paid_at") @db.DateTime(3)
 
-  business   Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  member     Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  importJob  ImportJob? @relation(fields: [importJobId], references: [id], onDelete: SetNull)
+  business   Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  membership Membership      @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  member     Member          @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  importJob  ImportJob?      @relation(fields: [importJobId], references: [id], onDelete: SetNull)
+  receipt    PaymentReceipt?
 
   @@index([membershipId])
   @@index([businessId, dataSource, paidAt])
@@ -614,6 +626,7 @@ model MemberAttendanceAuditLog {
   performedByUser User?            @relation("AttendanceAuditPerformedBy", fields: [performedByUserId], references: [id], onDelete: SetNull)
 
   @@index([businessId, memberId])
+  @@index([businessId, createdAt])
   @@index([attendanceId])
   @@map("member_attendance_audit_logs")
 }
@@ -779,4 +792,75 @@ model SystemAnnouncementDismissal {
   @@unique([announcementId, userId])
   @@index([userId])
   @@map("system_announcement_dismissals")
+}
+
+// ============================================================================
+// 9. BRANDED A5 PAYMENT RECEIPTS, BIRTHDAY REMINDERS & BUSINESS CLOSURE
+// ============================================================================
+
+model PaymentReceipt {
+  id              String   @id @default(uuid()) @db.Char(36)
+  businessId      String   @map("business_id") @db.Char(36)
+  memberId        String   @map("member_id") @db.Char(36)
+  memberPaymentId String   @unique @map("member_payment_id") @db.Char(36)
+  receiptNumber   String   @map("receipt_number") @db.VarChar(64)
+  snapshotJson    Json     @map("snapshot_json")
+  issuedByUserId  String?  @map("issued_by_user_id") @db.Char(36)
+  issuedByName    String   @default("Business Admin") @map("issued_by_name") @db.VarChar(160)
+  issuedAt        DateTime @default(now()) @map("issued_at") @db.DateTime(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  member        Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  memberPayment MemberPayment @relation(fields: [memberPaymentId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, receiptNumber])
+  @@index([businessId, issuedAt])
+  @@index([memberId, issuedAt])
+  @@map("payment_receipts")
+}
+
+model BirthdayReminderLog {
+  id            String    @id @default(uuid()) @db.Char(36)
+  businessId    String    @map("business_id") @db.Char(36)
+  memberId      String    @map("member_id") @db.Char(36)
+  birthdayDate  DateTime  @map("birthday_date") @db.Date
+  status        String    @default("pending") @db.VarChar(24)
+  sentAt        DateTime? @map("sent_at") @db.DateTime(3)
+  dismissedAt   DateTime? @map("dismissed_at") @db.DateTime(3)
+  actedByUserId String?   @map("acted_by_user_id") @db.Char(36)
+  actedByName   String?   @map("acted_by_name") @db.VarChar(160)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, memberId, birthdayDate])
+  @@index([businessId, birthdayDate, status])
+  @@map("birthday_reminder_logs")
+}
+
+model BusinessClosureRequest {
+  id                  String    @id @default(uuid()) @db.Char(36)
+  businessId          String    @map("business_id") @db.Char(36)
+  status              String    @default("requested") @db.VarChar(32)
+  reason              String    @db.Text
+  requestedByUserId   String?   @map("requested_by_user_id") @db.Char(36)
+  requestedByName     String    @default("Business Admin") @map("requested_by_name") @db.VarChar(160)
+  exportWindowEndsAt  DateTime? @map("export_window_ends_at") @db.DateTime(3)
+  scheduledDeletionAt DateTime? @map("scheduled_deletion_at") @db.DateTime(3)
+  reviewedByUserId    String?   @map("reviewed_by_user_id") @db.Char(36)
+  reviewedByName      String?   @map("reviewed_by_name") @db.VarChar(160)
+  reviewedAt          DateTime? @map("reviewed_at") @db.DateTime(3)
+  reviewNotes         String?   @map("review_notes") @db.Text
+  exportCompletedAt   DateTime? @map("export_completed_at") @db.DateTime(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+  @@index([status, createdAt])
+  @@map("business_closure_requests")
 }

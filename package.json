@@ -8,7 +8,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build:stack": "npm --prefix backend run build && npm --prefix frontend run build",
+    "start:stack": "npm --prefix backend run start"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
